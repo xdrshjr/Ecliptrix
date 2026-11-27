@@ -18,7 +18,7 @@ from .approvals import (CONSENT_WAIT_S, HANDOFF_WAIT_S, RISKY_WAIT_S,
 
 MAX_TABS_TRACKED = 64
 MAX_HANDOFF_ATTEMPTS = 3
-ACTION_TIMEOUT_S = 20
+ACTION_TIMEOUT_S, OPEN_TIMEOUT_S = 20, 60  # open 内层最坏 42 s，只有它放宽
 EXTRA_KEYS = ("changed", "settled", "new_tabs", "scroll", "dialog", "url",
               "title")
 
@@ -163,7 +163,8 @@ class BrowserWorkspaceService:
         await self._ensure_consent(run, autonomy, url)
         snap = await self._run_command(
             run, "open", {"url": url, "new_tab": bool(new_tab),
-                          "max_elements": settings["max_elements"]})
+                          "max_elements": settings["max_elements"]},
+            timeout_s=OPEN_TIMEOUT_S)
         tab_id = snap.get("tab_id")
         if not tab_id:
             raise WebResearchError("browser_session_lost", status_code=410)

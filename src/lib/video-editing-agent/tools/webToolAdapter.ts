@@ -81,6 +81,10 @@ function errorDetailsOf(value: unknown): ResearchErrorDetails {
 export function shouldRememberFailure(error: unknown): boolean {
   const details = errorDetailsOf(error);
   if (details.sticky === false) return false;
+  // `transient` (timeout / disconnect) is retryable by definition — remembering it
+  // would let one jitter kill every retry of that call. Same condition as
+  // run_registry.py:144, which only blocks configuration|policy.
+  if (details.failure_class === 'transient') return false;
   return details.failure_class !== 'configuration';
 }
 

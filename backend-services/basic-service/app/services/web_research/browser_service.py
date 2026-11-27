@@ -354,9 +354,9 @@ class BrowserService:
         url = normalize_url(url)
         session = None
         try:
-            async with asyncio.timeout(20):
+            async with asyncio.timeout(60):
                 session = await self._create(run)
-                async with self._operation(session, network=True):
+                async with self._operation(session, network=True, timeout=60):
                     await session.snapshot.invalidate()
                     await session.page.goto(url, wait_until='domcontentloaded',
                                             timeout=18000)

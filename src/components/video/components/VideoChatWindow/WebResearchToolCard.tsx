@@ -170,6 +170,7 @@ function researchStatus(toolCall: AgentToolCallRecord, details: Record<string, u
     failure_class: string(details.failureClass || details.failure_class ||
       object(details.error_details).failure_class),
     status: toolCall.status, success: details.success === false ? false : undefined,
+    source: toolCall.name.startsWith('browser') ? 'browser' : 'search',
   });
 }
 

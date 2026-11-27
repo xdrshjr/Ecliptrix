@@ -149,6 +149,11 @@ it('memoises only a sticky failure a settings change cannot fix (AC-G04)', () =>
     .toBe(false);
   expect(shouldRememberFailure({ error_details: { failure_class: 'configuration' } })).toBe(false);
   expect(shouldRememberFailure({ error_details: { failure_class: 'policy' } })).toBe(true);
+  // 一次抖动不能毁掉一整轮重试（与 run_registry.py:144 同义）。
+  expect(shouldRememberFailure({ error_details: { failure_class: 'transient',
+    sticky: true } })).toBe(false);
+  expect(shouldRememberFailure({ error_details: { failure_class: 'transient' } }))
+    .toBe(false);
   expect(shouldRememberFailure({ error_details: { failure_class: 'user_input', sticky: true } }))
     .toBe(true);
   expect(shouldRememberFailure(undefined)).toBe(true);

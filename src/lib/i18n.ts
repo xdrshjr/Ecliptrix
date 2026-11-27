@@ -46,6 +46,8 @@ export interface Translations {
     searchQuotaExceeded: string;
     searchResponseInvalid: string;
     searchTimeout: string;
+    browserTimeout: string;
+    blockedRepeat: string;
     searchConnectionFailed: string;
     connectionBusy: string;
     searchConfigured: string;
@@ -4930,6 +4932,8 @@ export const translations: Record<string, Translations> = {
   "searchQuotaExceeded": "Search quota is exhausted",
   "searchResponseInvalid": "Search service returned an invalid response",
   "searchTimeout": "Search service timed out",
+  "browserTimeout": "Browser navigation timed out (no page loaded). Retry, or try another site",
+  "blockedRepeat": "Same request already failed",
   "searchConnectionFailed": "Unable to connect to search service",
   "connectionBusy": "Connection test is busy. Try again later",
   "searchConfigured": "Configured",
@@ -9633,6 +9637,8 @@ export const translations: Record<string, Translations> = {
   "searchQuotaExceeded": "搜索服务额度不足，请检查服务商账户",
   "searchResponseInvalid": "搜索服务返回异常，请稍后重试",
   "searchTimeout": "搜索服务响应超时，请稍后重试",
+  "browserTimeout": "浏览器打开超时（没拿到页面），可重试或换一个站点",
+  "blockedRepeat": "同一请求已失败过",
   "searchConnectionFailed": "无法连接搜索服务，请检查网络",
   "connectionBusy": "连接测试繁忙，请稍后再试",
   "searchConfigured": "已配置",

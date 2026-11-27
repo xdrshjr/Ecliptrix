@@ -30,7 +30,7 @@ def set_workspace_service(service):
     _service = service
 
 
-ISOLATED_TIMEOUT_S = 20  # 沙盒卡死仍应 20 s 报错（路由层放大到 135 s 只为等人）
+ISOLATED_TIMEOUT_S, OPEN_TIMEOUT_S = 20, 65  # open:65（内层 60）; 其余 20
 
 
 def _isolated():
@@ -45,10 +45,10 @@ def require_isolated_enabled():
         raise WebResearchError("browser_disabled", status_code=403)
 
 
-async def _bounded(call):
+async def _bounded(call, limit=ISOLATED_TIMEOUT_S):
     require_isolated_enabled()
     try:
-        async with asyncio.timeout(ISOLATED_TIMEOUT_S):
+        async with asyncio.timeout(limit):
             return await call
     except TimeoutError:
         raise WebResearchError("upstream_timeout") from None
@@ -109,7 +109,7 @@ class Dispatch:
         mode, reason = await pick_mode(run, header_mode, autonomy, service)
         if mode == "workspace":
             return await service.open(run, url, new_tab, autonomy)
-        result = await _bounded(_isolated().open(run, url))
+        result = await _bounded(_isolated().open(run, url), OPEN_TIMEOUT_S)
         result["mode"] = "isolated"
         if reason in NOTABLE_FALLBACKS:
             result["fallback_reason"] = reason

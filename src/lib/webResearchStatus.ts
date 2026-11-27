@@ -8,6 +8,8 @@ interface ResearchStatusInput {
   failure_class?: ResearchFailureClass | string;
   status?: string;
   success?: boolean;
+  /** Which tool family failed: `upstream_timeout` is shared by both. */
+  source?: 'browser' | 'search' | string;
 }
 
 const CODES: Record<string, CopyKey> = {
@@ -25,6 +27,8 @@ const CODES: Record<string, CopyKey> = {
   browser_unavailable: 'offline', research_unavailable: 'offline',
   url_forbidden: 'blocked', robots_disallowed: 'blocked',
   browser_action_blocked: 'blocked',
+  // Our own dedup, not the site refusing us: the sentence must not blame the site.
+  blocked_repeat: 'blockedRepeat',
   // Browser workspace (spec §6.3): refusals are policy, an absent/locked workspace is offline.
   workspace_unavailable: 'offline', workspace_locked: 'offline',
   navigation_blocked: 'blocked', private_network_blocked: 'blocked',
@@ -89,7 +93,14 @@ export function resolveResearchStatus(input: ResearchStatusInput): {
   else if (['browser_disabled', 'downloads_disabled'].includes(code)) special = 'capabilityDisabled';
   else if (['artifact_expired', 'artifact_not_found', 'candidate_expired'].includes(code)) special = 'expired';
   if (special) return { key: special, role: 'status', hint: null };
-  const exact = Object.prototype.hasOwnProperty.call(CODES, code) ? CODES[code] : undefined;
+  // `upstream_timeout` comes from `browser_*` and from the search/fetch domain alike;
+  // only the caller knows which, so the browser sentence is chosen by source.
+  const browserOnly: Record<string, CopyKey> = {
+    upstream_timeout: 'browserTimeout', timeout: 'browserTimeout',
+  };
+  const table = input.source === 'browser' &&
+    Object.prototype.hasOwnProperty.call(browserOnly, code) ? browserOnly : CODES;
+  const exact = Object.prototype.hasOwnProperty.call(table, code) ? table[code] : undefined;
   if (!exact && !code && input.status !== 'error' && input.success !== false) return null;
   const fallback: Record<string, CopyKey> = {
     configuration: 'configuration', policy: 'blocked', transient: 'offline',
