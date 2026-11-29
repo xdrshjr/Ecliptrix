@@ -258,3 +258,122 @@ describe('原稿与读取失败隔离', () => {
     expect(String(result.details.next_step)).not.toContain('timeout_ms');
   });
 });
+
+/**
+ * 终结感知的流解析契约（缺陷 agent-llm-incomplete-stream-on-clean-eof 的回归矩阵）。
+ *
+ * 契约边界：**传输层关闭 ≠ 协议层未完成**。只有整条流从未出现任何终止帧
+ * （`data: [DONE]` / 非空 `finish_reason` / `message_stop`）才算真截断；
+ * 已达终止帧的流即使连接随后立刻关闭、且末帧不带尾随换行，也判为成功。
+ * 本块只新增断言，不修改上方既有用例。
+ */
+describe('流终止帧与 EOF 的判定矩阵', () => {
+  const collect = async (body: string | ReadableStream<Uint8Array>, apiType: 'openai' | 'anthropic' = 'openai') => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { headers: { 'content-type': 'text/event-stream' } })));
+    const events: Array<Record<string, unknown>> = [];
+    for await (const event of streamLlmChat({ config: { apiUrl: 'https://fixture.invalid', apiKey: 'key', model: 'fixture', apiType }, messages: [] })) {
+      events.push(event as unknown as Record<string, unknown>);
+    }
+    return events;
+  };
+  const OPENAI_CONTENT = 'data: {"choices":[{"delta":{"content":"分析完成"}}]}\n\n';
+  const OPENAI_STOP = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n';
+
+  it('1. content + stop + [DONE] 无尾随换行 → 成功，不产生 error 事件', async () => {
+    const events = await collect(OPENAI_CONTENT + OPENAI_STOP + 'data: [DONE]');
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  it('2. content + [DONE] 带尾随换行 → 成功', async () => {
+    const events = await collect(OPENAI_CONTENT + 'data: [DONE]\n\n');
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  it('3. content + stop，无 [DONE]，直接 EOF → 成功（协议已完整）', async () => {
+    const events = await collect(OPENAI_CONTENT + 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}');
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  it('4. content + finish_reason=length → 独立错误码 LLM_OUTPUT_TRUNCATED，不冒充流不完整', async () => {
+    const events = await collect(OPENAI_CONTENT + 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n');
+    expect(events[events.length - 1]).toMatchObject({ kind: 'error', status: 502, code: 'LLM_OUTPUT_TRUNCATED' });
+    expect(JSON.stringify(events)).not.toContain('LLM_INCOMPLETE_STREAM');
+  });
+
+  it('5. 无任何终止帧（真断流）→ 仍报 LLM_INCOMPLETE_STREAM', async () => {
+    const events = await collect(OPENAI_CONTENT, 'openai');
+    expect(events[events.length - 1]).toMatchObject({ kind: 'error', code: 'LLM_INCOMPLETE_STREAM' });
+  });
+
+  it('6. 只有终止帧没有正文 → LLM_EMPTY_OUTPUT', async () => {
+    const events = await collect('data: [DONE]');
+    expect(events).toEqual([{ kind: 'error', status: 502, code: 'LLM_EMPTY_OUTPUT', message: 'LLM_EMPTY_OUTPUT' }]);
+  });
+
+  it('7. content 后立即 EOF，无终止帧 → LLM_INCOMPLETE_STREAM', async () => {
+    const events = await collect('data: {"choices":[{"delta":{"content":"half"}}]}');
+    expect(events[events.length - 1]).toMatchObject({ kind: 'error', code: 'LLM_INCOMPLETE_STREAM' });
+  });
+
+  it('8. 多字节中文被切成两半跨块到达 → 不乱码、不误判', async () => {
+    const bytes = new TextEncoder().encode(OPENAI_CONTENT + 'data: [DONE]');
+    const split = 40; // 落在 "分析完成" 的某个 UTF-8 字节之间
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, split));
+        controller.enqueue(bytes.slice(split));
+        controller.close();
+      },
+    });
+    const events = await collect(stream);
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  it('9. stop 帧与 [DONE] 同时出现在同一批字节 → 成功且不重复发事件', async () => {
+    const events = await collect(OPENAI_CONTENT + 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\ndata: [DONE]');
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  it('10. 上游在 stop 帧后断开（帧自成一包）→ 成功', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(OPENAI_CONTENT));
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'));
+        controller.close();
+      },
+    });
+    const events = await collect(stream);
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  it('11. Anthropic message_stop 无尾随换行 → 成功', async () => {
+    const events = await collect(
+      'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"分析完成"}}\n\ndata: {"type":"message_stop"}',
+      'anthropic',
+    );
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  // 评审补充：OpenAI 侧把「非空 finish_reason」当作终止帧修好后，Anthropic
+  // 侧必须按同一规则判定 —— 否则同一缺陷在另一条协议上原样存活。
+  it('12. Anthropic end_turn 后 EOF、无 message_stop → 成功', async () => {
+    const events = await collect(
+      'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"分析完成"}}\n\n'
+      + 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+      'anthropic',
+    );
+    expect(events).toEqual([{ kind: 'content', text: '分析完成' }]);
+  });
+
+  it('13. Anthropic max_tokens → 与 OpenAI length 同码 LLM_OUTPUT_TRUNCATED', async () => {
+    const events = await collect(
+      'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"分析完成"}}\n\n'
+      + 'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n',
+      'anthropic',
+    );
+    expect(events[events.length - 1]).toMatchObject({
+      kind: 'error', status: 502, code: 'LLM_OUTPUT_TRUNCATED',
+    });
+    expect(JSON.stringify(events)).not.toContain('LLM_INCOMPLETE_STREAM');
+  });
+});

@@ -165,74 +165,162 @@ async function* readStream(response: Response, apiType: LlmApiType, signal?: Abo
   const decoder = new TextDecoder()
   let buffer = ''
   let sawText = false
+  // Protocol-level completion (`data: [DONE]`, a `finish_reason`, or
+  // `message_stop`) — as opposed to transport-level completion. A stream that
+  // reached a terminal frame is complete even when the socket closes right
+  // after it with no trailing newline.
+  let sawTerminal = false
+  // Set when a frame already decided the outcome, so the EOF reconciliation
+  // below stays silent instead of appending a second, contradictory error.
+  let settled = false
   const abort = () => { void reader.cancel().catch(() => undefined) }
   signal?.addEventListener('abort', abort, { once: true })
+
+  /**
+   * Parse one SSE line. Returns the events to emit plus whether reading must
+   * stop. The per-chunk loop and the EOF drain both go through this single
+   * function, so a frame split across reads is never handled two different ways.
+   */
+  function handleLine(rawLine: string): { events: StreamLlmEvent[]; stop: boolean } {
+    const line = rawLine.trim()
+    if (!line || !line.startsWith('data:')) return { events: [], stop: false }
+    const data = line.slice(5).trim()
+    if (!data) return { events: [], stop: false }
+    if (apiType === 'openai' && data === '[DONE]') {
+      sawTerminal = true
+      return { events: [], stop: true }
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(data)
+    } catch {
+      settled = true
+      return { events: [streamError(502, 'LLM_PROTOCOL_ERROR')], stop: true }
+    }
+    if (!parsed || typeof parsed !== 'object') {
+      settled = true
+      return { events: [streamError(502, 'LLM_PROTOCOL_ERROR')], stop: true }
+    }
+    const p = parsed as {
+      type?: string
+      delta?: { type?: string; text?: string; thinking?: string; stop_reason?: string }
+      error?: { type?: string; code?: string; status?: number }
+      choices?: Array<{ delta?: { content?: string; reasoning_content?: string }; finish_reason?: string }>
+    }
+    // Anthropic states in `message_delta.stop_reason` the same two facts that
+    // OpenAI states in `finish_reason`, so both protocols must be judged by ONE
+    // rule: judging only the OpenAI side leaves this identical defect live on
+    // the Anthropic path.
+    const stopReason = apiType === 'anthropic' && p.type === 'message_delta'
+      ? p.delta?.stop_reason
+      : undefined
+    if (stopReason === 'max_tokens') {
+      // Really hit the output cap — the Anthropic spelling of OpenAI's
+      // `finish_reason: 'length'`, so it shares that code instead of claiming
+      // the stream was cut off mid-frame.
+      settled = true
+      return { events: [streamError(502, 'LLM_OUTPUT_TRUNCATED')], stop: true }
+    }
+    if (stopReason) {
+      // `end_turn` / `stop_sequence` / `tool_use` / `refusal`: upstream has
+      // declared the turn over. Keep reading — a `message_stop` may still
+      // follow, and closing right here is complete all the same.
+      sawTerminal = true
+    }
+    if (p.error || p.type === 'error') {
+      const type = p.error?.type ?? p.error?.code ?? ''
+      const status = /rate_limit|quota/.test(type) ? 429 : /authentication|permission/.test(type) ? 401
+        : /overloaded/.test(type) ? 503 : p.error?.status ?? 502
+      settled = true
+      return { events: [streamError(status)], stop: true }
+    }
+    if (apiType === 'openai') {
+      const choice = p.choices?.[0]
+      const events: StreamLlmEvent[] = []
+      if (choice?.delta?.content) { sawText = true; events.push({ kind: 'content', text: choice.delta.content }) }
+      if (choice?.delta?.reasoning_content) events.push({ kind: 'reasoning', text: choice.delta.reasoning_content })
+      const finish = choice?.finish_reason
+      if (finish === 'length') {
+        // The reply really hit the token cap: a genuine truncation, but a
+        // separate and actionable condition from a stream that never
+        // terminated, so it must not reuse the "incomplete stream" code.
+        settled = true
+        events.push(streamError(502, 'LLM_OUTPUT_TRUNCATED'))
+        return { events, stop: true }
+      }
+      // Any other non-empty finish_reason IS the protocol's completion signal.
+      // Keep reading anyway: a trailing `data: [DONE]` may still follow, and if
+      // the upstream closes here the stream is complete all the same.
+      if (finish) sawTerminal = true
+      return { events, stop: false }
+    }
+    if (p.type === 'content_block_delta') {
+      const events: StreamLlmEvent[] = []
+      if (p.delta?.type === 'text_delta' && p.delta.text) {
+        sawText = true
+        events.push({ kind: 'content', text: p.delta.text })
+      } else if (p.delta?.type === 'thinking_delta' && p.delta.thinking) {
+        events.push({ kind: 'reasoning', text: p.delta.thinking })
+      }
+      return { events, stop: false }
+    }
+    if (p.type === 'message_stop') {
+      sawTerminal = true
+      return { events: [], stop: true }
+    }
+    return { events: [], stop: false }
+  }
+
+  /** Append a decoded chunk and parse every complete line it contains. */
+  function consume(chunk: string): { events: StreamLlmEvent[]; stop: boolean } {
+    buffer += chunk
+    if (buffer.length > 2_000_000) {
+      settled = true
+      return { events: [streamError(502, 'LLM_PROTOCOL_ERROR')], stop: true }
+    }
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    const events: StreamLlmEvent[] = []
+    for (const rawLine of lines) {
+      const result = handleLine(rawLine)
+      events.push(...result.events)
+      if (result.stop) return { events, stop: true }
+    }
+    return { events, stop: false }
+  }
 
   try {
     while (true) {
       signal?.throwIfAborted()
       const { done, value } = await reader.read()
       signal?.throwIfAborted()
-      if (done) { yield streamError(502, 'LLM_INCOMPLETE_STREAM'); return }
-      buffer += decoder.decode(value, { stream: true })
-      if (buffer.length > 2_000_000) { yield streamError(502, 'LLM_PROTOCOL_ERROR'); return }
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-
-      for (const rawLine of lines) {
-        const line = rawLine.trim()
-        if (!line || !line.startsWith('data:')) continue
-        const data = line.slice(5).trim()
-        if (!data) continue
-        if (apiType === 'openai' && data === '[DONE]') {
-          if (!sawText) yield streamError(502, 'LLM_EMPTY_OUTPUT')
-          return
+      if (done) {
+        // Flush what the decoder still holds (a multi-byte character split
+        // across reads) and drain the residual line, so a final `data: [DONE]`
+        // or `message_stop` sent without a trailing newline is still parsed
+        // instead of being dropped on the floor.
+        const flushed = consume(decoder.decode())
+        for (const event of flushed.events) yield event
+        if (flushed.stop) break
+        const residual = buffer
+        buffer = ''
+        if (residual) {
+          const result = handleLine(residual)
+          for (const event of result.events) yield event
+          if (result.stop) break
         }
-        let parsed: unknown
-        try {
-          parsed = JSON.parse(data)
-        } catch {
-          yield streamError(502, 'LLM_PROTOCOL_ERROR')
-          return
-        }
-        if (!parsed || typeof parsed !== 'object') { yield streamError(502, 'LLM_PROTOCOL_ERROR'); return }
-        const p = parsed as {
-          type?: string
-          delta?: { type?: string; text?: string; thinking?: string; stop_reason?: string }
-          error?: { type?: string; code?: string; status?: number }
-          choices?: Array<{ delta?: { content?: string; reasoning_content?: string }; finish_reason?: string }>
-        }
-        if (apiType === 'anthropic' && p.type === 'message_delta' && p.delta?.stop_reason === 'max_tokens') {
-          yield streamError(502, 'LLM_INCOMPLETE_STREAM')
-          return
-        }
-        if (p.error || p.type === 'error') {
-          const type = p.error?.type ?? p.error?.code ?? ''
-          const status = /rate_limit|quota/.test(type) ? 429 : /authentication|permission/.test(type) ? 401
-            : /overloaded/.test(type) ? 503 : p.error?.status ?? 502
-          yield streamError(status)
-          return
-        }
-        if (apiType === 'openai') {
-          const choice = p.choices?.[0]
-          if (choice?.delta?.content) { sawText = true; yield { kind: 'content', text: choice.delta.content } }
-          if (choice?.delta?.reasoning_content) yield { kind: 'reasoning', text: choice.delta.reasoning_content }
-          if (choice?.finish_reason === 'length') { yield streamError(502, 'LLM_INCOMPLETE_STREAM'); return }
-          continue
-        }
-        if (p.type === 'content_block_delta') {
-          if (p.delta?.type === 'text_delta' && p.delta.text) {
-            sawText = true
-            yield { kind: 'content', text: p.delta.text }
-          } else if (p.delta?.type === 'thinking_delta' && p.delta.thinking) {
-            yield { kind: 'reasoning', text: p.delta.thinking }
-          }
-        } else if (p.type === 'message_stop') {
-          if (!sawText) yield streamError(502, 'LLM_EMPTY_OUTPUT')
-          return
-        }
+        break
       }
+      const chunk = consume(decoder.decode(value, { stream: true }))
+      for (const event of chunk.events) yield event
+      if (chunk.stop) break
     }
+    // Reconcile against protocol state, not transport state: the connection
+    // closing is not by itself a failure. Only a stream that never emitted a
+    // terminal frame is actually incomplete.
+    if (settled) return
+    if (!sawTerminal) { yield streamError(502, 'LLM_INCOMPLETE_STREAM'); return }
+    if (!sawText) yield streamError(502, 'LLM_EMPTY_OUTPUT')
   } finally {
     signal?.removeEventListener('abort', abort)
     await reader.cancel().catch(() => undefined)
