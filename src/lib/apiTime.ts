@@ -24,12 +24,30 @@ const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/;
  *
  * A value without an offset is UTC, never local. Returns `null` for an empty
  * or unparseable value so callers can fall back to their own placeholder.
+ *
+ * `Date` is accepted as well: `MaterialItem.createdAt` is declared as `Date`
+ * but persisted materials come back from disk as ISO strings, so call sites
+ * genuinely see both. Taking the union here keeps a single parser instead of
+ * pushing each caller back to a bare `new Date()`.
  */
-export function parseApiTimestamp(iso: string | null | undefined): number | null {
+export function parseApiTimestamp(
+  iso: string | Date | null | undefined,
+): number | null {
   if (!iso) return null;
+  if (iso instanceof Date) {
+    const time = iso.getTime();
+    return Number.isNaN(time) ? null : time;
+  }
   const trimmed = iso.trim();
   if (!trimmed) return null;
-  const normalised = HAS_OFFSET.test(trimmed) ? trimmed : `${trimmed}Z`;
+  const hasOffset = HAS_OFFSET.test(trimmed);
+  if (!hasOffset && process.env.NODE_ENV !== 'production') {
+    // RH-2: an offset-less value is ASSUMED UTC. That is right for SQLite
+    // round-trips and wrong for datetime.now()/fromtimestamp(). Warn so the
+    // producer gets fixed instead of the symptom being absorbed here.
+    console.warn('[apiTime] offset-less timestamp assumed UTC:', trimmed);
+  }
+  const normalised = hasOffset ? trimmed : `${trimmed}Z`;
   const ms = Date.parse(normalised);
   return Number.isNaN(ms) ? null : ms;
 }

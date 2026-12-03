@@ -1,6 +1,7 @@
 import type { MaterialItem, TimelineItem, Track } from '@/types';
 import type { CoverRevision } from '@/types/videoCover';
 import { CoverError } from '@/types/videoCover';
+import { parseCoverCreatedAt } from './coverResourceUtils';
 import type { TimelineData } from '../timeline/domain/types';
 
 export class CoverTimelineError extends CoverError {
@@ -46,7 +47,7 @@ export function createCoverMaterial(revision: CoverRevision): MaterialItem {
     type: 'image', format: 'png', size: 0, url: revision.url,
     serverUrl: revision.url, thumbnailUrl: revision.url,
     width: revision.width, height: revision.height,
-    createdAt: new Date(revision.createdAt),
+    createdAt: new Date(parseCoverCreatedAt(revision.createdAt) ?? 0),
     metadata: { role: 'video-cover', coverMode: revision.document.mode,
       storageKind: 'local', cover: {
       schemaVersion: 2, projectId: revision.projectId,

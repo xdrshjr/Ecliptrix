@@ -30,6 +30,9 @@ describe('VideoEditorContainer — locale switch', () => {
 
     expect(deps).toContain('projectId');
     expect(deps).not.toMatch(/\bt\./);
-    expect(src).toMatch(/translationsRef\.current\.videoProjects\.loadError/);
+    // RH-3: the failure is stored as an i18n KEY, never a rendered string,
+    // and the render branch resolves it from the live dictionary.
+    expect(src).not.toMatch(/setError\(translationsRef/);
+    expect(src).toMatch(/t\.videoProjects\[/);
   });
 });

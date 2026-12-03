@@ -22,6 +22,7 @@ from app.models.timeline_export_models import (
     MaterialModel
 )
 from app.logger import get_logger
+from app.utils.iso_time import iso_utc
 from app.models.video_cover_v2_models import CoverError, ImportCoverRequest
 
 logger = get_logger(__name__)
@@ -33,7 +34,7 @@ class TimelineImportService:
     def __init__(self):
         logger.info("TimelineImportService initialized", {
             "service": "timeline_import",
-            "timestamp": datetime.now().isoformat()
+            "timestamp": iso_utc(datetime.now(), naive_is_utc=False)
         })
 
     async def validate_import_file(self, file_content: str, task_id: str) -> TimelineImportValidationResult:
@@ -51,7 +52,7 @@ class TimelineImportService:
             logger.info("开始验证导入文件", {
                 "task_id": task_id,
                 "file_size": len(file_content),
-                "timestamp": datetime.now().isoformat()
+                "timestamp": iso_utc(datetime.now(), naive_is_utc=False)
             })
 
             errors = []
@@ -165,7 +166,7 @@ class TimelineImportService:
                 "task_id": request.task_id,
                 "merge_mode": request.merge_mode,
                 "preserve_ids": request.preserve_ids,
-                "timestamp": datetime.now().isoformat()
+                "timestamp": iso_utc(datetime.now(), naive_is_utc=False)
             })
 
             # 1. 验证导入数据
@@ -631,5 +632,5 @@ class TimelineImportService:
             "imported_material_count": len(processed_data.materials),
             "id_mappings_created": len(processed_data.id_mappings),
             "processing_notes_count": len(processed_data.processing_notes),
-            "import_timestamp": datetime.now().isoformat()
+            "import_timestamp": iso_utc(datetime.now(), naive_is_utc=False)
         }

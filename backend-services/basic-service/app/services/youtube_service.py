@@ -758,6 +758,7 @@ class YouTubeService:
         from app.models.youtube_models import YoutubeVideoDownloadAndUploadResponse
         from app.services.storage_service import storage_service
         from datetime import datetime
+        from app.utils.iso_time import iso_utc
         import tempfile
         import os
         import subprocess
@@ -802,7 +803,7 @@ class YouTubeService:
             height = None
             video_metadata = {
                 "original_youtube_url": request.url,
-                "download_time": datetime.now().isoformat(),
+                "download_time": iso_utc(datetime.now(), naive_is_utc=False),
                 "file_size": download_result.file_size,
                 "has_audio": download_result.has_audio,
             }

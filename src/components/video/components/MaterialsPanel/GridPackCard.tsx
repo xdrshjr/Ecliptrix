@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { ImagePack } from '@/lib/api/imagePack';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 
 interface GridPackCardProps {
   pack: ImagePack;
@@ -16,7 +17,7 @@ interface GridPackCardProps {
  * :class:`ImagePack` shape returned by ``/api/image-pack/{type}/list``.
  */
 const GridPackCard: React.FC<GridPackCardProps> = ({ pack, onClick, onDelete }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [imgError, setImgError] = useState(false);
 
   const isFramePack = pack.pack_type === 'frame';
@@ -117,7 +118,7 @@ const GridPackCard: React.FC<GridPackCardProps> = ({ pack, onClick, onDelete }) 
         </h4>
         <div className="flex items-center justify-between text-xs text-muted-foreground mt-0.5">
           <span>{label}</span>
-          <span>{pack.created_at ? new Date(pack.created_at).toLocaleDateString() : ''}</span>
+          <span>{formatAbsoluteDateTime(pack.created_at, locale, t, '')}</span>
         </div>
       </div>
     </div>

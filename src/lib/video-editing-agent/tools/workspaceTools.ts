@@ -2,6 +2,7 @@ import { Type, type Static } from '@mariozechner/pi-ai';
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { MaterialItem } from '@/types';
 import type { ToolContext } from '../types';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import {
   executeToolkitTool,
   resolveProjectId,
@@ -86,7 +87,9 @@ function toMaterialItem(input: ImportedMaterial): MaterialItem | null {
     width: input.width,
     height: input.height,
     duration: input.duration,
-    createdAt: input.created_at ? new Date(input.created_at) : new Date(),
+    createdAt: input.created_at
+      ? new Date(parseApiTimestamp(input.created_at) ?? 0)
+      : new Date(),
     url: input.local_url,
     serverUrl: input.local_url,
     cacheUrl: input.local_url,

@@ -11,7 +11,7 @@ import json
 import shutil
 import subprocess
 import mimetypes
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 
@@ -19,6 +19,7 @@ import aiofiles
 
 from app.config import settings
 from app.logger import get_logger
+from app.utils.iso_time import iso_utc
 
 logger = get_logger(__name__)
 
@@ -357,8 +358,8 @@ class StorageService:
             "path": relative_path,
             "url": self._get_file_url(relative_path),
             "size": stat.st_size,
-            "created_at": datetime.fromtimestamp(stat.st_ctime).isoformat(),
-            "updated_at": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+            "created_at": iso_utc(datetime.fromtimestamp(stat.st_ctime, tz=timezone.utc)),
+            "updated_at": iso_utc(datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)),
             "content_type": content_type,
         }
 

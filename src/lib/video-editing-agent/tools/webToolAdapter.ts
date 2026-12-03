@@ -5,6 +5,7 @@ import { SETUP_CONFIG_UPDATED_EVENT } from '@/lib/setupEvents';
 import { sanitizeResearchValue } from '../researchEventSanitizer';
 import { compactResearchReference, utf8Slice } from '../modelContextBudget';
 import { toolFetch } from './apiHelper';
+import { parseApiTimestamp } from '@/lib/apiTime';
 
 /**
  * 单条工具结果的字节上限。`toolkitAdapter` 与本模块**共用同一个**常量，
@@ -166,7 +167,8 @@ export function localMaterial(input: ResearchMaterial): MaterialItem {
   }
   return { id: input.id, name: input.name, type: input.type, format: input.format,
     size: input.size, width: input.width, height: input.height,
-    duration: input.duration, createdAt: new Date(input.created_at),
+    duration: input.duration,
+    createdAt: new Date(parseApiTimestamp(input.created_at) ?? 0),
     url: input.local_url, serverUrl: input.local_url, cacheUrl: input.local_url,
     ...(input.type === 'image' ? { thumbnailUrl: input.local_url } :
       input.thumbnail_url ? { thumbnailUrl: input.thumbnail_url } : {}),

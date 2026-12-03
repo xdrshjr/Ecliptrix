@@ -3,6 +3,7 @@ import type { EffectApplyIntent, EffectAsset } from '@/types/effects';
 import { EffectError } from '@/types/effects';
 import { assertEffectSourceMatches,
   fingerprintEffectTarget } from '@/lib/effects/provenance';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import type { TimelineData } from '../timeline/domain/types';
 
 export interface EffectsTimelineOptions {
@@ -29,7 +30,8 @@ export function createEffectMaterial(asset: EffectAsset): MaterialItem {
   return { id: `effect-material:${asset.id}`, name: 'Remotion', type: 'video',
     format: 'mp4', size: asset.bytes, duration: asset.durationSeconds,
     width: asset.width, height: asset.height,
-    createdAt: new Date(asset.createdAt), thumbnailUrl: asset.thumbnailUrl,
+    createdAt: new Date(parseApiTimestamp(asset.createdAt) ?? 0),
+    thumbnailUrl: asset.thumbnailUrl,
     url: asset.url, serverUrl: asset.url, cacheUrl: asset.url,
     storageKey: asset.storageKey, metadata: { source: 'remotion',
       storageKind: 'local', storageKey: asset.storageKey,

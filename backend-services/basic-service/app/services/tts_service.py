@@ -23,6 +23,7 @@ from app.models.tts_models import VoiceType, VoiceTypeInfo
 from app.services.integration_credentials_service import credential_property
 from app.services.local_media_resolver import audio_generated_dir
 from app.services.skillrouter.config import get_snapshot, is_routed
+from app.utils.iso_time import iso_utc
 from app.services.storage_service import storage_service
 from app.services.tts_errors import (
     TTSServiceError, ProviderFailureContext, make_tts_error,
@@ -456,7 +457,7 @@ class TTSService:
             'voice_type': options['voice_type'], 'text_length': len(text),
             'speed_ratio': options['speed_ratio'],
             'request_id': str(uuid.uuid4()),
-            'created_at': datetime.now().isoformat(),
+            'created_at': iso_utc(datetime.now(), naive_is_utc=False),
             'segment_id': options.get('segment_id'),
             'task_id': options.get('task_id'), 'mock_mode': MOCK_MODE,
             'duration_method': duration_method, 'storage_upload': False,

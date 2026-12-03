@@ -21,7 +21,7 @@ export interface SaveStatusIndicatorProps {
 const ICON = { size: 14, strokeWidth: 1.75, 'aria-hidden': true } as const;
 
 const SaveStatusIndicator: React.FC<SaveStatusIndicatorProps> = ({ status, lastSavedAt, onRetry }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const copy = t.workbench.topBar;
 
   if (status === 'error') {
@@ -45,7 +45,7 @@ const SaveStatusIndicator: React.FC<SaveStatusIndicatorProps> = ({ status, lastS
   // save timestamp yet). `copy.idle` stays in the dictionary on purpose — see
   // spec §3.1 A-4.
   const savedTitle = status === 'saved' && lastSavedAt
-    ? copy.savedAt.replace('{time}', new Date(lastSavedAt).toLocaleTimeString())
+    ? copy.savedAt.replace('{time}', new Date(lastSavedAt).toLocaleTimeString(locale))
     : undefined;
   return (
     <span className="ws-save-status" data-status={status} role="status" aria-live="polite"

@@ -14,6 +14,7 @@ from app.models.timeline_export_models import (
     TimelineExportDataModel
 )
 from app.logger import get_logger
+from app.utils.iso_time import iso_utc
 
 logger = get_logger(__name__)
 
@@ -184,7 +185,7 @@ class TimelineExportService:
         # 构建导出数据
         export_data = TimelineExportDataModel(
             metadata={
-                "exported_at": datetime.now().isoformat(),
+                "exported_at": iso_utc(datetime.now(), naive_is_utc=False),
                 "version": "1.0.0",
                 "task_id": request.task_id,
                 "total_duration": request.timeline_state.total_duration,

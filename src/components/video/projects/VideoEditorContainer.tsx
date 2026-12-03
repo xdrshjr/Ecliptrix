@@ -7,6 +7,7 @@ import { useNotification } from '@/contexts/NotificationContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { getVideoProject, updateVideoProject } from '@/lib/api/videoProjects';
 import { ApiError } from '@/lib/api/http-client';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog';
 import { useTimelineStore } from '@/components/video/timeline/store';
 import type { Conversation, MaterialItem, VideoEditingTaskContent } from '@/types';
@@ -125,7 +126,10 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
     { isOpen: false, kind: 'restore' },
   );
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // Stored as an i18n KEY rather than a rendered string: the inline branch
+  // re-reads `t.videoProjects[...]` on every render, so a language switch
+  // updates what is already on screen (audit #6).
+  const [loadFailure, setLoadFailure] = useState<{ i18nKey: 'loadError' } | null>(null);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [projectMeta, setProjectMeta] = useState<{ name: string; updatedAt: string } | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
@@ -159,7 +163,7 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setLoadFailure(null);
     setContent(null);
     setProjectMeta(null);
     (async () => {
@@ -187,7 +191,7 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
           lastModified:
             typeof lm === 'string' && lm
               ? new Date(lm)
-              : new Date(record.updated_at),
+              : new Date(parseApiTimestamp(record.updated_at) ?? 0),
           ...(conversations !== undefined ? { conversations } : {}),
         } as VideoEditingTaskContent;
         setContent(hydrated);
@@ -205,10 +209,7 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
           return;
         }
         console.error('[VideoEditorContainer] Failed to load project', err);
-        // Stored as an i18n KEY, not a string, so a language switch re-renders
-        // it in the new locale (audit #6). `setError` keeps a string for the
-        // inline branch, which re-reads `t` on every render anyway.
-        setError(translationsRef.current.videoProjects.loadError);
+        setLoadFailure({ i18nKey: 'loadError' });
         setLoading(false);
         showError({ i18nKey: 'videoProjects.loadError' });
       }
@@ -229,7 +230,8 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
   );
 
   // Autosave (R-C). Suppress saves while still loading.
-  const autosave = useProjectAutosave(loading || error ? null : projectId, content, {
+  const autosave = useProjectAutosave(
+    loading || loadFailure ? null : projectId, content, {
     onSaveStart: () => setSaveStatus('saving'),
     onSaveSuccess: () => {
       setSaveStatus('saved');
@@ -324,10 +326,13 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
     );
   }
 
-  if (error || !content) {
+  if (loadFailure || !content) {
+    // Resolved from the LIVE dictionary on every render; a missing content with
+    // no recorded failure (the transient 404 hand-off) still needs a message.
+    const failureKey = loadFailure?.i18nKey ?? 'loadError';
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-background">
-        <p className="text-sm text-muted-foreground">{error}</p>
+        <p className="text-sm text-muted-foreground">{t.videoProjects[failureKey]}</p>
         <button
           type="button"
           onClick={onCloseProject}

@@ -18,6 +18,7 @@ from app.models.video_understanding_script_models import (
 )
 from app.models.model_settings_models import ModelFunctionType
 from app.services.llm_call_config import resolve_llm_call_config
+from app.utils.iso_time import iso_utc
 from app.services.llm_client import LLMCallConfig, call_chat
 from app.services.video_analysis_storage_service import video_analysis_storage
 
@@ -1242,7 +1243,7 @@ class VideoUnderstandingScriptService:
             "includeVisualElements": request.parameters.includeVisualElements,
             "includeAudioAnalysis": request.parameters.includeAudioAnalysis,
             "referenceTextLength": len(request.referenceText),
-            "generatedAt": datetime.now().isoformat(),
+            "generatedAt": iso_utc(datetime.now(), naive_is_utc=False),
             "videoAnalysisResultsCount": len(analysis_results)
         }
     

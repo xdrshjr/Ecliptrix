@@ -9,6 +9,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Download, Loader2, Redo2, RotateCcw, Sparkles, Undo2 } from './icons';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 import { useTimelineStore } from '../timeline/store';
 import ProjectNameEditor from './ProjectNameEditor';
 import SaveStatusIndicator, { type SaveStatus } from './SaveStatusIndicator';
@@ -52,20 +53,6 @@ export interface EditorTopBarProps {
 }
 
 const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const;
-
-/** Relative "modified" time, mirroring the project list's formatting. */
-export function formatLastUpdated(iso: string | null): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  const minutes = Math.floor((Date.now() - date.getTime()) / 60_000);
-  if (minutes < 1) return date.toLocaleTimeString();
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  return days < 30 ? `${days}d` : date.toLocaleDateString();
-}
 
 function BackupChip({ project }: { project: EditorProjectChrome }) {
   const { t } = useLocale();
@@ -153,9 +140,15 @@ const EditorTopBar: React.FC<EditorTopBarProps> = ({
   project, isAssistantOpen, isAgentBusy, onToggleAssistant, exportState, onExport,
   isYoloArmed = false,
 }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const copy = t.workbench.topBar;
-  const modified = formatLastUpdated(project.updatedAt);
+  // audit #14: the modified time must carry a DATE, so a project edited
+  // yesterday is distinguishable from one edited today. The custom
+  // `3m` / `2h` / `5d` dialect that used to live here is gone - a `''`
+  // fallback keeps the span unmounted when the timestamp is missing.
+  const modified = project.updatedAt
+    ? formatAbsoluteDateTime(project.updatedAt, locale, t, '') || null
+    : null;
   const assistantTitle = isAgentBusy ? copy.assistantBusy : copy.assistantShortcut;
   return (
     <header className="ws-topbar" aria-label={t.workbench.regions.topBar}>

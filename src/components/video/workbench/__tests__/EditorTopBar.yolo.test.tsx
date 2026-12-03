@@ -11,6 +11,7 @@ import {
   compileComponent, compileComponentModule, localeContextModule, reactModules,
 } from '@/components/video/timeline/__tests__/test-utils/compileComponent';
 import { useTimelineStore } from '@/components/video/timeline/store';
+import * as apiTime from '@/lib/apiTime';
 import { useEditorFocusStore } from '@/stores/editorFocusStore';
 import type { EditorProjectChrome, EditorTopBarProps } from '../EditorTopBar';
 
@@ -31,7 +32,8 @@ beforeAll(() => {
     'AlertTriangle', 'CheckCircle2', 'Circle', 'Loader2', 'ChevronLeft', 'Download',
     'Redo2', 'RotateCcw', 'Sparkles', 'Undo2',
   ].map((name) => [name, icon(name)]));
-  const base = { ...reactModules(), ...localeContextModule(() => 'zh-CN'), './icons': icons };
+  const base = { ...reactModules(), ...localeContextModule(() => 'zh-CN'), './icons': icons,
+    '@/lib/apiTime': apiTime };
   EditorTopBar = compileComponent<EditorTopBarProps>(topBarSource, {
     ...base,
     '../timeline/store': { useTimelineStore },

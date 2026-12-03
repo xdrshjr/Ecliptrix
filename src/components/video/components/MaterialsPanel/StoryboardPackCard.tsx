@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { StoryboardPack } from '@/types';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 
 interface StoryboardPackCardProps {
   pack: StoryboardPack;
@@ -22,7 +23,7 @@ const StoryboardPackCard: React.FC<StoryboardPackCardProps> = ({
   onDoubleClick,
   onDelete,
 }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [imgError, setImgError] = useState(false);
 
   const handleDelete = (e: React.MouseEvent) => {
@@ -109,7 +110,7 @@ const StoryboardPackCard: React.FC<StoryboardPackCardProps> = ({
         </h4>
         <div className="flex items-center justify-between text-xs text-muted-foreground mt-0.5">
           <span>{t.materialsPanel.storyboardPack}</span>
-          <span>{new Date(pack.createdAt).toLocaleDateString()}</span>
+          <span>{formatAbsoluteDateTime(pack.createdAt, locale, t, '')}</span>
         </div>
       </div>
     </div>

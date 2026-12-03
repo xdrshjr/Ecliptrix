@@ -23,8 +23,15 @@ import type {
   ServerMeta,
 } from '@/lib/api/authBridge';
 
+// T-FE-4 needs a locale that can change between renders. `vi.hoisted`
+// keeps the holder visible to the hoisted factory above the imports.
+const localeRef = vi.hoisted(() => ({ current: 'en' as 'en' | 'zh-CN' }));
+
 vi.mock('@/contexts/LocaleContext', () => ({
-  useLocale: () => ({ t: translations.en, locale: 'en' }),
+  useLocale: () => {
+    const locale = localeRef.current;
+    return { t: translations[locale], locale, setLocale: () => {} };
+  },
 }));
 
 const bridgeRef: { current: AuthBridge | null } = { current: null };
@@ -317,6 +324,61 @@ describe('AccountCentreDialog', () => {
       <AccountCentreDialog open={false} onClose={() => {}} onOpenBrowser={() => {}} />,
     );
     expect(container.firstChild).toBeNull();
+  });
+
+  it('renders relative time in the active locale without throwing', async () => {
+    // P0-2 regression: the component used to hand `formatRelativeTime` the
+    // `auth` SUBTREE, which has no `common.relativeTime`. Sub-minute and
+    // future values read exactly those keys, so they threw a TypeError.
+    const justNow = new Date(Date.now() - 5_000).toISOString();
+    const future = new Date(Date.now() + 3_600_000).toISOString();
+    const threeMinutesAgo = new Date(Date.now() - 3 * 60_000).toISOString();
+    bridgeRef.current = fullBridge({
+      listSessions: vi.fn(async () => ({
+        ok: true as const,
+        items: [
+          {
+            id: 's1', client: 'desktop' as const, deviceName: 'Just now device',
+            platform: 'win32', appVersion: '1.0.1', deviceKey: 'k',
+            ip: '1.2.x.x', userAgent: 'x', createdAt: justNow,
+            lastSeenAt: justNow, expiresAt: future, current: true,
+          },
+          {
+            id: 's2', client: 'desktop' as const, deviceName: 'Future device',
+            platform: 'win32', appVersion: '1.0.1', deviceKey: 'k2',
+            ip: '1.2.x.x', userAgent: 'x', createdAt: threeMinutesAgo,
+            lastSeenAt: threeMinutesAgo, expiresAt: future, current: false,
+          },
+          {
+            id: 's3', client: 'desktop' as const, deviceName: 'Ahead device',
+            platform: 'win32', appVersion: '1.0.1', deviceKey: 'k3',
+            ip: '1.2.x.x', userAgent: 'x', createdAt: future,
+            lastSeenAt: future, expiresAt: future, current: false,
+          },
+        ],
+        currentId: 's1',
+      })),
+    });
+
+    localeRef.current = 'en';
+    const { unmount } = render(
+      <AccountCentreDialog open onClose={() => {}} onOpenBrowser={() => {}} />,
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: copy.tabs.devices }));
+    expect(await screen.findByText(/3 minutes ago/)).toBeTruthy();
+    unmount();
+
+    localeRef.current = 'zh-CN';
+    try {
+      render(<AccountCentreDialog open onClose={() => {}} onOpenBrowser={() => {}} />);
+      const zhCopy = translations['zh-CN'].auth.account;
+      fireEvent.click(await screen.findByRole('tab', { name: zhCopy.tabs.devices }));
+      // Same instant, new language - and no crash on the sub-minute or
+      // future rows that used to read `t.common` off the `auth` subtree.
+      expect(await screen.findByText(/3分钟前/)).toBeTruthy();
+    } finally {
+      localeRef.current = 'en';
+    }
   });
 
   it('shows the activity timeline with masked addresses only', async () => {

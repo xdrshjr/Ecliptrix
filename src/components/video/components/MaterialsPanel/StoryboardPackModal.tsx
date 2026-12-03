@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { StoryboardPack, StoryboardFrame } from '@/types';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 
 interface StoryboardPackModalProps {
   isOpen: boolean;
@@ -27,7 +28,7 @@ const StoryboardPackModal: React.FC<StoryboardPackModalProps> = ({
   onFrameClick,
   onAddAllFramesToMaterials,
 }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [originalImgExpanded, setOriginalImgExpanded] = useState(false);
   const [selectedFrameIndex, setSelectedFrameIndex] = useState<number | null>(null);
 
@@ -115,7 +116,7 @@ const StoryboardPackModal: React.FC<StoryboardPackModalProps> = ({
                   {' '}
                   {t.storyboardPack.frames}
                 </span>
-                <span>{new Date(pack.createdAt).toLocaleDateString()}</span>
+                <span>{formatAbsoluteDateTime(pack.createdAt, locale, t, '')}</span>
                 {isPartial && (
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border border-yellow-500/30">
                     {t.storyboardPack.partialBadge}

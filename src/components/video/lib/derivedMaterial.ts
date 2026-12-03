@@ -12,6 +12,7 @@
  */
 
 import type { MaterialItem } from '@/types';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import { isLocalMediaReference, stripLocalOrigin } from './selectPlaybackUrl';
 
 export interface DerivedFileRef {
@@ -183,8 +184,8 @@ function inheritedSegmentMembership(
   if (typeof segmentId !== 'string' || segmentId === '') return false;
   const stamp: unknown = metadata.segment_assigned_at;
   // createdAt is typed Date but persisted materials come back as ISO strings.
-  const createdAt = new Date(material.createdAt).getTime();
-  if (hasFiniteTime(stamp) && Number.isFinite(createdAt)) return stamp < createdAt;
+  const createdAt = parseApiTimestamp(material.createdAt);
+  if (hasFiniteTime(stamp) && createdAt !== null) return stamp < createdAt;
   const originalId: unknown = metadata.originalMaterialId;
   const original = typeof originalId === 'string' ? byId.get(originalId) : undefined;
   return original?.metadata?.segment_id === segmentId;

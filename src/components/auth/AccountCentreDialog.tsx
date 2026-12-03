@@ -11,6 +11,7 @@ import {
 import { useLocale } from '@/contexts/LocaleContext';
 import { trapTabKey } from '@/components/ui/focusTrap';
 import { translations } from '@/lib/i18n';
+import { formatRelativeTime } from '@/lib/apiTime';
 
 /**
  * The desktop account centre.
@@ -30,19 +31,6 @@ import { translations } from '@/lib/i18n';
  */
 
 type TabKey = 'profile' | 'devices' | 'security' | 'activity';
-
-/** Format a relative time without pulling a date library in (client-only). */
-function relative(iso: string): string {
-  const at = Date.parse(iso);
-  if (!Number.isFinite(at)) return '';
-  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
-}
 
 /**
  * Action label for one activity row.
@@ -81,7 +69,11 @@ export default function AccountCentreDialog({
     revokeSession,
   } = useSession();
   const { locale } = useLocale();
-  const t = translations[locale].auth;
+  // formatRelativeTime reads `t.common.relativeTime.*`, which the `auth`
+  // subtree does not have - passing it would throw for any value under a
+  // minute. Keep `full` for the helper and `t` for the component's copy.
+  const full = translations[locale];
+  const t = full.auth;
   const copy = t.account;
 
   const [tab, setTab] = useState<TabKey>('profile');
@@ -446,7 +438,7 @@ export default function AccountCentreDialog({
                         )}
                       </p>
                       <p className="text-2xs text-[var(--muted)]">
-                        {item.ip} · {relative(item.lastSeenAt)}
+                        {item.ip} · {formatRelativeTime(item.lastSeenAt, locale, full)}
                       </p>
                     </div>
                     {!item.current && (
@@ -483,7 +475,7 @@ export default function AccountCentreDialog({
                   <li key={item.id} className="flex items-center justify-between gap-3 text-xs">
                     <span className="truncate">{actionLabel(item.action)}</span>
                     <span className="mono shrink-0 text-2xs text-[var(--muted)]">
-                      {item.ipMasked} · {relative(item.createdAt)}
+                      {item.ipMasked} · {formatRelativeTime(item.createdAt, locale, full)}
                     </span>
                   </li>
                 ))}

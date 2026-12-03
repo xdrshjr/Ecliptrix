@@ -14,6 +14,7 @@ import {
   relativeSortValue,
 } from '../apiTime';
 import { translations } from '../i18n';
+import { formatRelativeTime as viaForwardingShell } from '../relativeTime';
 
 const t = translations['en'];
 const tZh = translations['zh-CN'];
@@ -49,6 +50,34 @@ describe('parseApiTimestamp', () => {
     expect(relativeSortValue(null)).toBe(0);
     expect(relativeSortValue('2026-12-03T02:16:54Z')).toBeGreaterThan(0);
   });
+
+  it('accepts a Date as well as an ISO string', () => {
+    // `MaterialItem.createdAt` is typed `Date` but persisted rows come back as
+    // ISO strings, so both reach this parser. Taking the union keeps one
+    // entry point instead of pushing callers back to a bare `new Date()`.
+    const iso = '2026-12-03T02:16:54Z';
+    expect(parseApiTimestamp(new Date(iso))).toBe(Date.parse(iso));
+    expect(parseApiTimestamp(new Date('not-a-date'))).toBeNull();
+  });
+
+  it('warns in development when the producer forgot the offset (RH-2)', () => {
+    // The warning is what surfaces "producer still emits local wall clock";
+    // absorbing the symptom silently is what let the defect survive round one.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      parseApiTimestamp('2026-12-03T02:16:54');
+      expect(warn).toHaveBeenCalledWith(
+        '[apiTime] offset-less timestamp assumed UTC:',
+        '2026-12-03T02:16:54',
+      );
+      warn.mockClear();
+      // A value that already carries an offset must NOT warn.
+      parseApiTimestamp('2026-12-03T02:16:54Z');
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe('formatRelativeTime', () => {
@@ -77,6 +106,27 @@ describe('formatRelativeTime', () => {
 
   it('falls back to the caller placeholder for a missing value', () => {
     expect(formatRelativeTime(null, 'en', t, 'never')).toBe('never');
+  });
+});
+
+describe('editor and list point at the same instant (T-FE-3)', () => {
+  it('resolves one updated_at to one epoch along both display paths', () => {
+    // audit #14's second half: the editor top bar and the project card must
+    // refer to the SAME moment. They differ in FORMAT (the editor is absolute,
+    // the card is relative), so comparing rendered strings is unreachable -
+    // the contract is that both resolve to the same epoch.
+    const updatedAt = '2026-12-03T02:16:54';
+
+    // Editor path: absolute format (formatAbsoluteDateTime is built on this).
+    const fromEditor = parseApiTimestamp(updatedAt);
+    // List path: ProjectCard -> @/lib/relativeTime (a forwarding shell) ->
+    // formatRelativeTime, which parses with the same rule.
+    const sortValueFromList = relativeSortValue(updatedAt);
+
+    expect(fromEditor).not.toBeNull();
+    expect(sortValueFromList).toBe(fromEditor);
+    // The forwarding shell really is the same function, not a second dialect.
+    expect(viaForwardingShell).toBe(formatRelativeTime);
   });
 });
 

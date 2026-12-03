@@ -10,6 +10,8 @@ import saveSource from '../SaveStatusIndicator.tsx?raw';
 import {
   compileComponent, compileComponentModule, localeContextModule, reactModules,
 } from '@/components/video/timeline/__tests__/test-utils/compileComponent';
+import * as apiTime from '@/lib/apiTime';
+import { translations } from '@/lib/i18n';
 import { useTimelineStore } from '@/components/video/timeline/store';
 import { useEditorFocusStore } from '@/stores/editorFocusStore';
 import type { EditorProjectChrome, EditorTopBarProps } from '../EditorTopBar';
@@ -26,7 +28,10 @@ beforeAll(() => {
     'AlertTriangle', 'CheckCircle2', 'Circle', 'Loader2', 'ChevronLeft', 'Download',
     'Redo2', 'RotateCcw', 'Sparkles', 'Undo2',
   ].map((name) => [name, icon(name)]));
-  const base = { ...reactModules(), ...localeContextModule(() => 'zh-CN'), './icons': icons };
+  const base = {
+    ...reactModules(), ...localeContextModule(() => 'zh-CN'), './icons': icons,
+    '@/lib/apiTime': apiTime,
+  };
   EditorTopBar = compileComponent<EditorTopBarProps>(topBarSource, {
     ...base,
     '../timeline/store': { useTimelineStore },
@@ -102,6 +107,27 @@ describe('EditorTopBar', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(project.onRenameProject).not.toHaveBeenCalled();
     expect(screen.getByText('约克夏')).toBeTruthy();
+  });
+
+  it('shows_a_date_bearing_modified_time_not_the_old_shorthand', () => {
+    // audit #14: the top bar used to print `3m` / `2h` / `5d`, which cannot
+    // tell a project edited yesterday from one edited today.
+    const today = new Date();
+    today.setHours(9, 5, 0, 0);
+    renderBar(chrome({ updatedAt: today.toISOString() }));
+
+    const todayLabel = translations['zh-CN'].common.relativeTime.today;
+    const meta = document.querySelector('.ws-meta')!;
+    const shown = meta.textContent ?? '';
+    expect(shown).toContain(todayLabel);
+    expect(shown).toMatch(/\d{1,2}:\d{2}/);
+    expect(shown).not.toMatch(/^\d+[mhd]$/);
+  });
+
+  it('no longer ships its own formatLastUpdated dialect', () => {
+    // RH-1/RH-5: one formatter (apiTime) for every modified time.
+    expect(topBarSource).not.toMatch(/formatLastUpdated/);
+    expect(topBarSource).toMatch(/formatAbsoluteDateTime\(/);
   });
 
   it('rename_failure_reverts_and_reports', async () => {
