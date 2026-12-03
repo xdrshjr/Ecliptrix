@@ -1,7 +1,7 @@
 {
-  "measuredAt": "2026-12-05",
+  "measuredAt": "2026-12-06",
   "method": "translated-twice + no-literal-reference + namespace-not-computed + alias-index (D3)",
-  "ceiling": 200,
+  "ceiling": 124,
   "keys": [
     {
       "key": "accessKey",
@@ -17,10 +17,6 @@
     },
     {
       "key": "addFramesToPackInFlight",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "addToTimelineTooltip",
       "namespace": "materialsPanel"
     },
     {
@@ -40,30 +36,6 @@
       "namespace": "scriptGenerationModal.videoChatWindow"
     },
     {
-      "key": "aiAutoMixTooltip",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "aiImageTitle",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "aiVideoTitle",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "alignCenter",
-      "namespace": "videoCoverModal.textTools"
-    },
-    {
-      "key": "alignLeft",
-      "namespace": "videoCoverModal.textTools"
-    },
-    {
-      "key": "alignRight",
-      "namespace": "videoCoverModal.textTools"
-    },
-    {
       "key": "analyzingIntent",
       "namespace": "scriptGenerationModal.chatMessageBubble"
     },
@@ -78,14 +50,6 @@
     {
       "key": "appKey",
       "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "atTime",
-      "namespace": "videoCoverModal.scrubber"
-    },
-    {
-      "key": "audioCount",
-      "namespace": "videoPlayerPanel.playback"
     },
     {
       "key": "audioInfoLabel",
@@ -116,14 +80,6 @@
       "namespace": "scriptGenerationModal.audioSearchModal"
     },
     {
-      "key": "batchAnalyzing",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "browse",
-      "namespace": "videoCoverModal.upload"
-    },
-    {
       "key": "cancelHint",
       "namespace": "editing"
     },
@@ -144,36 +100,12 @@
       "namespace": "emptyState"
     },
     {
-      "key": "clickToSelect",
-      "namespace": "videoSearchModal"
-    },
-    {
-      "key": "closePanel",
-      "namespace": "common"
-    },
-    {
-      "key": "colorInvalid",
-      "namespace": "videoCoverModal.textTools"
-    },
-    {
-      "key": "colorSwatch",
-      "namespace": "videoCoverModal.textTools"
-    },
-    {
       "key": "column",
       "namespace": "scriptGenerationModal.storyboardPack"
     },
     {
-      "key": "compositionPlay",
-      "namespace": "videoPlayerPanel.playback"
-    },
-    {
       "key": "createWorkflowFirst",
       "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
-    },
-    {
-      "key": "currentAspectRatio",
-      "namespace": "videoPlayerPanel.info"
     },
     {
       "key": "customModel",
@@ -188,28 +120,8 @@
       "namespace": "scriptGenerationModal.integrations.field"
     },
     {
-      "key": "deleteAll",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "deleteAllTooltip",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "deleteMaterialTooltip",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "downloadFilename",
-      "namespace": "videoCoverModal.actions"
-    },
-    {
       "key": "durationFilterLabel",
       "namespace": "scriptGenerationModal.audioSearchModal"
-    },
-    {
-      "key": "durationShort",
-      "namespace": "videoSearchModal"
     },
     {
       "key": "durationTo",
@@ -244,40 +156,8 @@
       "namespace": "scriptGenerationModal.videoChatWindow"
     },
     {
-      "key": "emptyDescription",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "emptyTimeline",
-      "namespace": "videoPlayerPanel.export"
-    },
-    {
       "key": "emptyWorkflowHint",
       "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
-    },
-    {
-      "key": "enterKeywordPrompt",
-      "namespace": "videoSearchModal"
-    },
-    {
-      "key": "export",
-      "namespace": "timeline.toolbar"
-    },
-    {
-      "key": "exportVideoWithRatio",
-      "namespace": "videoPlayerPanel.accessibility"
-    },
-    {
-      "key": "exportingProgress",
-      "namespace": "timeline.toolbar"
-    },
-    {
-      "key": "exportingProgress",
-      "namespace": "videoPlayerPanel.export"
-    },
-    {
-      "key": "exportingVideoWithRatio",
-      "namespace": "videoPlayerPanel.accessibility"
     },
     {
       "key": "extractingFrame",
@@ -316,10 +196,6 @@
       "namespace": "timeline.cameraMotion"
     },
     {
-      "key": "filterSubtitle",
-      "namespace": "materialsPanel"
-    },
-    {
       "key": "formatLabel",
       "namespace": "scriptGenerationModal.audioSearchModal"
     },
@@ -330,14 +206,6 @@
     {
       "key": "frameCountLabel",
       "namespace": "scriptGenerationModal.storyboardPack"
-    },
-    {
-      "key": "frameRate",
-      "namespace": "videoPlayerPanel.info"
-    },
-    {
-      "key": "frameSlider",
-      "namespace": "videoCoverModal.a11y"
     },
     {
       "key": "generateScriptTooltip",
@@ -424,34 +292,6 @@
       "namespace": "aiVideoScript"
     },
     {
-      "key": "layerBadge",
-      "namespace": "videoCoverModal.a11y"
-    },
-    {
-      "key": "layerCta",
-      "namespace": "videoCoverModal.a11y"
-    },
-    {
-      "key": "layerEyebrow",
-      "namespace": "videoCoverModal.a11y"
-    },
-    {
-      "key": "layerGeneric",
-      "namespace": "videoCoverModal.a11y"
-    },
-    {
-      "key": "layerSubtitle",
-      "namespace": "videoCoverModal.a11y"
-    },
-    {
-      "key": "layerTitle",
-      "namespace": "videoCoverModal.a11y"
-    },
-    {
-      "key": "library",
-      "namespace": "common"
-    },
-    {
       "key": "licenseLabel",
       "namespace": "scriptGenerationModal.audioSearchModal"
     },
@@ -460,20 +300,8 @@
       "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
     },
     {
-      "key": "materialLibrary",
-      "namespace": "materialsPanel"
-    },
-    {
       "key": "materialLibraryLoginRequired",
       "namespace": "materialsPanel"
-    },
-    {
-      "key": "materialLibraryTooltip",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "materialsStreamingNotice",
-      "namespace": "videoPlayerPanel.playback"
     },
     {
       "key": "mediaShortcutsClose",
@@ -484,10 +312,6 @@
       "namespace": "scriptGenerationModal.mediaPreview"
     },
     {
-      "key": "menuMaterialManagement",
-      "namespace": "materialsPanel"
-    },
-    {
       "key": "mobile",
       "namespace": "scriptGenerationModal.mobileWarning"
     },
@@ -496,32 +320,12 @@
       "namespace": "scriptGenerationModal.mobileWarning"
     },
     {
-      "key": "noContentToExport",
-      "namespace": "videoExport"
-    },
-    {
-      "key": "noContentToExportDesc",
-      "namespace": "videoExport"
-    },
-    {
-      "key": "noContentToExportFull",
-      "namespace": "videoExport"
-    },
-    {
       "key": "noQueryHint",
       "namespace": "scriptGenerationModal.audioSearchModal"
     },
     {
       "key": "noQueryTitle",
       "namespace": "scriptGenerationModal.audioSearchModal"
-    },
-    {
-      "key": "noSelectionDesc",
-      "namespace": "videoSearchModal"
-    },
-    {
-      "key": "noVideoItems",
-      "namespace": "videoCoverModal.scrubber"
     },
     {
       "key": "noWorkflows",
@@ -540,40 +344,12 @@
       "namespace": "timeline.cameraMotion"
     },
     {
-      "key": "operational",
-      "namespace": "common"
-    },
-    {
-      "key": "paste",
-      "namespace": "timeline.toolbar"
-    },
-    {
       "key": "pasteShortcut",
       "namespace": "timeline.shortcuts"
     },
     {
-      "key": "playbackSpeed",
-      "namespace": "videoPlayerPanel.controls"
-    },
-    {
-      "key": "previewMaterial",
-      "namespace": "materialsPanel"
-    },
-    {
       "key": "previewTitle",
       "namespace": "scriptGenerationModal.audioSearchModal"
-    },
-    {
-      "key": "professionalModeFeatures",
-      "namespace": "aiMixingModal"
-    },
-    {
-      "key": "projects",
-      "namespace": "common"
-    },
-    {
-      "key": "quickModeFeatures",
-      "namespace": "aiMixingModal"
     },
     {
       "key": "referencePickerClear",
@@ -616,30 +392,6 @@
       "namespace": "scriptGenerationModal.videoChatWindow"
     },
     {
-      "key": "searchAudiosTooltip",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "searchHighQualityPrompt",
-      "namespace": "videoSearchModal"
-    },
-    {
-      "key": "searchImagesTooltip",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "searchVideosTooltip",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "searchingVideos",
-      "namespace": "videoSearchModal"
-    },
-    {
-      "key": "selectAspectRatio",
-      "namespace": "videoPlayerPanel.accessibility"
-    },
-    {
       "key": "selectShortcut",
       "namespace": "timeline.shortcuts"
     },
@@ -650,10 +402,6 @@
     {
       "key": "sentenceAiVideoSuccessToast",
       "namespace": "aiVideoScript"
-    },
-    {
-      "key": "sizeClamped",
-      "namespace": "videoCoverModal.textTools"
     },
     {
       "key": "sortByCreatedAsc",
@@ -704,10 +452,6 @@
       "namespace": "scriptGenerationModal.aiChat.conversationList"
     },
     {
-      "key": "systemStatus",
-      "namespace": "common"
-    },
-    {
       "key": "tablet",
       "namespace": "scriptGenerationModal.mobileWarning"
     },
@@ -724,28 +468,8 @@
       "namespace": "scriptGenerationModal.videoChatWindow"
     },
     {
-      "key": "tooLarge",
-      "namespace": "videoCoverModal.upload"
-    },
-    {
-      "key": "tooltip",
-      "namespace": "videoCoverModal.scrubber"
-    },
-    {
-      "key": "trackVolumeControl",
-      "namespace": "timeline.toolbar"
-    },
-    {
       "key": "ttsResourceId",
       "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "underline",
-      "namespace": "videoCoverModal.textTools"
-    },
-    {
-      "key": "uploadTooltip",
-      "namespace": "materialsPanel"
     },
     {
       "key": "useDesktop",
@@ -754,30 +478,6 @@
     {
       "key": "useInScript",
       "namespace": "scriptGenerationModal.storyboardPack"
-    },
-    {
-      "key": "validationErrorDesc",
-      "namespace": "videoSearchModal"
-    },
-    {
-      "key": "videoCompositionPlayback",
-      "namespace": "videoPlayerPanel.playback"
-    },
-    {
-      "key": "videoPreviewPlayback",
-      "namespace": "videoPlayerPanel.playback"
-    },
-    {
-      "key": "videoProcessingTitle",
-      "namespace": "materialsPanel"
-    },
-    {
-      "key": "videosCount",
-      "namespace": "videoPlayerPanel.playback"
-    },
-    {
-      "key": "volumeAriaLabel",
-      "namespace": "videoPlayerPanel.controls"
     },
     {
       "key": "willGenerate",
@@ -798,10 +498,6 @@
     {
       "key": "workflowsAvailableWithEmpty",
       "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
-    },
-    {
-      "key": "wrongType",
-      "namespace": "videoCoverModal.upload"
     }
   ],
   "dispositions": [

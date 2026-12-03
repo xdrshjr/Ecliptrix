@@ -794,15 +794,10 @@ export interface Translations {
   };
   common: {
     newTask: string;
-    projects: string;
-    library: string;
     privacy: string;
     terms: string;
     support: string;
-    systemStatus: string;
-    operational: string;
     close: string;
-    closePanel: string;
     closeTab: string;
     cancel: string;
     confirm: string;
@@ -1200,6 +1195,8 @@ export interface Translations {
     clearFilters: string;
     sortLabel: string;
     startFromSample: string;
+    /** audit #5 follow-up: the created project name, never the button copy. */
+    sampleProjectName: string;
     deletedWithUndo: string;
     restore: string;
     trashFilter: string;
@@ -1228,16 +1225,13 @@ export interface Translations {
         select: string;
         cut: string;
         copy: string;
-        paste: string;
         delete: string;
         organizeMaterials: string;
         motion: string;
         effects: string;
         transitions: string;
         subtitles: string;
-        export: string;
         exporting: string;
-        exportingProgress: string;
         zoomHint: string;
         importProject: string;
         exportJson: string;
@@ -1245,7 +1239,6 @@ export interface Translations {
         extractingSubtitles: string;
         invalidJsonFile: string;
         volumeControl: string;
-        trackVolumeControl: string;
         comingSoonBadge: string;
       };
     shortcuts: {
@@ -1550,13 +1543,11 @@ export interface Translations {
     filterVideo: string;
     filterAudio: string;
     filterImage: string;
-    filterSubtitle: string;
     typeVideo: string;
     typeAudio: string;
     typeImage: string;
     typeSubtitle: string;
     noMaterials: string;
-    emptyDescription: string;
     empty: {
       allTitle: string;        allDesc: string;
       videoTitle: string;      videoDesc: string;
@@ -1570,24 +1561,12 @@ export interface Translations {
     };
     searchVideos: string;
     searchAudios: string;
-    searchAudiosTooltip: string;
     searchImages: string;
-    searchImagesTooltip: string;
-    materialLibrary: string;
-    materialLibraryTooltip: string;
-    deleteAll: string;
     materialsCount: string;
-    aiAutoMixTooltip: string;
-    uploadTooltip: string;
     uploadingProgress: string;
     uploadingMaterial: string;
-    searchVideosTooltip: string;
-    deleteMaterialTooltip: string;
-    addToTimelineTooltip: string;
-    deleteAllTooltip: string;
     subtitleContentError: string;
     subtitleDownloadError: string;
-    batchAnalyzing: string;
     batchAnalysisTooltip: string;
     downloadingVideo: string;
     downloadFailed: string;
@@ -1605,7 +1584,6 @@ export interface Translations {
     aiVideoAnalysis: string;
     preview: string;
     download: string;
-    previewMaterial: string;
     downloadMaterial: string;
     aiMixing: string;
     aiMixingTooltip: string;
@@ -1620,9 +1598,7 @@ export interface Translations {
     selectedCount: string;
     addToMaterialManagement: string;
     totalMaterials: string;
-    aiImageTitle: string;
     aiImage: string;
-    aiVideoTitle: string;
     aiVideo: string;
     aiAudioTitle: string;
     aiAudio: string;
@@ -1635,7 +1611,6 @@ export interface Translations {
     aiAudioStartSynthesis: string;
     aiAudioSuccess: string;
     aiAudioFailed: string;
-    videoProcessingTitle: string;
     videoProcessing: string;
     watermarkRemovalTab: string;
     selectVideoForWatermark: string;
@@ -1697,7 +1672,6 @@ export interface Translations {
     kenBurnsZoomInDesc: string;
     kenBurnsZoomOut: string;
     kenBurnsZoomOutDesc: string;
-    menuMaterialManagement: string;
     clearAllMaterials: string;
     clearAllConfirmTitle: string;
     clearAllConfirmMessage: string;
@@ -1712,12 +1686,10 @@ export interface Translations {
     subtitle: string;
     quickMode: string;
     quickModeDesc: string;
-    quickModeFeatures: string;
     quickModeFast: string;
     quickModeLowResource: string;
     professionalMode: string;
     professionalModeDesc: string;
-    professionalModeFeatures: string;
     professionalModeHighPrecision: string;
     professionalModeBetterResults: string;
     frameIntervalLabel: string;
@@ -1903,9 +1875,6 @@ export interface Translations {
     orientationPortrait: string;
     searchButton: string;
     searching: string;
-    searchingVideos: string;
-    enterKeywordPrompt: string;
-    searchHighQualityPrompt: string;
     clickToPreview: string;
     clickToPreviewDesc: string;
     previewUnavailable: string;
@@ -1917,14 +1886,10 @@ export interface Translations {
     openInBrowser: string;
     selectedVideos: string;
     noSelection: string;
-    noSelectionDesc: string;
-    clickToSelect: string;
     author: string;
-    durationShort: string;
     reselectButton: string;
     confirmAddButton: string;
     validationErrorTitle: string;
-    validationErrorDesc: string;
     officialLibrary: string;
     youtubeLibrary: string;
     youtubeSearchPlaceholder: string;
@@ -1965,25 +1930,17 @@ export interface Translations {
       ultrawide: string;
     };
     playback: {
-      videoCompositionPlayback: string;
-      videoPreviewPlayback: string;
-      videosCount: string;
-      audioCount: string;
       play: string;
       pause: string;
-      compositionPlay: string;
       volumeBoostUnavailable: string;
       // Round-2 client-preview readiness gate (spec §3.3.6)
       materialsDownloading: string;
-      materialsStreamingNotice: string;
       localMediaOverBudget: string;
     };
     controls: {
       volume: string;
-      playbackSpeed: string;
       fullscreen: string;
       seekAriaLabel: string;
-      volumeAriaLabel: string;
       previewVolumeAriaLabel: string;
       mute: string;
       unmute: string;
@@ -1991,17 +1948,13 @@ export interface Translations {
     info: {
       title: string;
       resolution: string;
-      frameRate: string;
       format: string;
       aspectRatio: string;
-      currentAspectRatio: string;
       unknown: string;
     };
     export: {
       exportVideo: string;
       exporting: string;
-      exportingProgress: string;
-      emptyTimeline: string;
     };
     placeholders: {
       noMaterialsInTimeline: string;
@@ -2010,9 +1963,6 @@ export interface Translations {
     };
     accessibility: {
       videoCompositionPanel: string;
-      exportingVideoWithRatio: string;
-      exportVideoWithRatio: string;
-      selectAspectRatio: string;
       selected: string;
     };
     errorNoPlayableSource: string;
@@ -2050,36 +2000,22 @@ export interface Translations {
       noFramesAvailable: string;
     };
     scrubber: {
-      tooltip: string;
-      atTime: string;
-      noVideoItems: string;
     };
     textTools: {
       font: string;
       size: string;
       color: string;
       align: string;
-      alignLeft: string;
-      alignCenter: string;
-      alignRight: string;
       bold: string;
       italic: string;
-      underline: string;
-      colorSwatch: string;
-      colorInvalid: string;
-      sizeClamped: string;
     };
     upload: {
       hint: string;
       drop: string;
-      browse: string;
-      tooLarge: string;
-      wrongType: string;
     };
     actions: {
       cancel: string;
       download: string;
-      downloadFilename: string;
     };
     errors: {
       extractFailed: string;
@@ -2088,13 +2024,6 @@ export interface Translations {
       renderFailed: string;
     };
     a11y: {
-      layerBadge: string;
-      layerTitle: string;
-      layerSubtitle: string;
-      layerEyebrow: string;
-      layerCta: string;
-      layerGeneric: string;
-      frameSlider: string;
     };
   };
   videoExport: {
@@ -2107,9 +2036,6 @@ export interface Translations {
     degradedEmbeddedAudio: string;
     blackTailNotice: string;
     moreItems: string;
-    noContentToExport: string;
-    noContentToExportDesc: string;
-    noContentToExportFull: string;
     exportCompletedButDownloadFailed: string;
     exportTimeout: string;
     exportFailed: string;
@@ -2876,8 +2802,12 @@ export interface Translations {
       subtitle: string;
       creativeAssistantTitle: string;
       creativeAssistantDesc: string;
+      /** audit #22: the prompt handed to the composer, not the card blurb. */
+      creativeAssistantPrompt: string;
       knowledgeAssistantTitle: string;
       knowledgeAssistantDesc: string;
+      /** audit #22: the prompt handed to the composer, not the card blurb. */
+      knowledgeAssistantPrompt: string;
     };
     emptyConversation: {
       title: string;
@@ -5324,15 +5254,10 @@ export const translations: Record<string, Translations> = {
     },
     common: {
       newTask: 'New Task',
-      projects: 'Projects',
-      library: 'Library',
       privacy: 'Privacy',
       terms: 'Terms',
       support: 'Support',
-      systemStatus: 'System Status',
-      operational: 'Operational',
       close: 'Close',
-      closePanel: 'Close panel',
       closeTab: 'Close tab {title}',
       cancel: 'Cancel',
       confirm: 'Confirm',
@@ -5729,6 +5654,7 @@ export const translations: Record<string, Translations> = {
       clearFilters: 'Clear filters',
       sortLabel: 'Sort',
       startFromSample: 'Start from an example',
+      sampleProjectName: 'Sample project',
       deletedWithUndo: 'Moved to trash — you can undo within 30 days',
       restore: 'Restore',
       trashFilter: 'Trash',
@@ -5768,13 +5694,11 @@ export const translations: Record<string, Translations> = {
       filterVideo: 'Video',
       filterAudio: 'Audio',
       filterImage: 'Image',
-      filterSubtitle: 'Subtitle',
       typeVideo: 'Video',
       typeAudio: 'Audio',
       typeImage: 'Image',
       typeSubtitle: 'Subtitle',
       noMaterials: 'No Materials',
-      emptyDescription: 'Materials library is empty. Click the \'Search Videos\' button below to add high-quality video materials.',
       empty: {
         allTitle: 'No materials yet',
         allDesc: 'Library is empty. Use "Upload" or "AI Create" to start adding.',
@@ -5796,24 +5720,12 @@ export const translations: Record<string, Translations> = {
       },
       searchVideos: 'Search Videos',
       searchAudios: 'Search Audios',
-      searchAudiosTooltip: 'Search Online Audios',
       searchImages: 'Search Images',
-      searchImagesTooltip: 'Search Online Images',
-      materialLibrary: 'Material Library',
-      materialLibraryTooltip: 'Access material library with videos, audios and images',
-      deleteAll: 'Delete All',
       materialsCount: ' materials',
-      aiAutoMixTooltip: 'Auto-mix',
-      uploadTooltip: 'Import Materials',
       uploadingProgress: 'Saving locally...',
       uploadingMaterial: 'Saving locally...',
-      searchVideosTooltip: 'Search Online Videos',
-      deleteMaterialTooltip: 'Delete material: {name}',
-      addToTimelineTooltip: 'Add to timeline',
-      deleteAllTooltip: 'Delete all materials in current tab ({count} items)',
       subtitleContentError: 'Cannot get subtitle content',
       subtitleDownloadError: 'Subtitle file download failed',
-              batchAnalyzing: 'Batch analyzing videos...',
         batchAnalysisTooltip: 'AI analyze all video materials to generate detailed content descriptions',
       downloadingVideo: 'Downloading video...',
       downloadFailed: 'Download failed',
@@ -5831,7 +5743,6 @@ export const translations: Record<string, Translations> = {
       aiVideoAnalysis: 'AI Video Analysis',
       preview: 'Preview',
       download: 'Download',
-      previewMaterial: 'Preview Material',
       downloadMaterial: 'Download Material',
       aiMixing: 'AI Mixing',
       aiMixingTooltip: 'Auto-generate editing plan based on current materials, intelligently mix video content',
@@ -5846,9 +5757,7 @@ export const translations: Record<string, Translations> = {
       selectedCount: '{count} selected',
       addToMaterialManagement: 'Add to Material Management',
       totalMaterials: 'Total {count} materials',
-      aiImageTitle: 'AI Image Generation (Seedream)',
       aiImage: 'AI Image',
-      aiVideoTitle: 'AI Video Generation (Seedance)',
       aiVideo: 'AI Video',
       aiAudioTitle: 'AI Audio Generation',
       aiAudio: 'AI Audio',
@@ -5861,7 +5770,6 @@ export const translations: Record<string, Translations> = {
       aiAudioStartSynthesis: 'Start Synthesis',
       aiAudioSuccess: 'AI audio generated successfully',
       aiAudioFailed: 'AI audio generation failed',
-      videoProcessingTitle: 'Video Processing (cut silences, etc.)',
       videoProcessing: 'Video Processing',
       watermarkRemovalTab: 'Watermark Removal',
       selectVideoForWatermark: 'Select a video to remove watermark',
@@ -5923,7 +5831,6 @@ export const translations: Record<string, Translations> = {
       kenBurnsZoomInDesc: 'Gradually zoom in to the set focal position (smooth gradient effect)',
       kenBurnsZoomOut: 'Ken Burns - Zoom Out',
       kenBurnsZoomOutDesc: 'Zoom out from zoomed state to normal size (smooth gradient effect)',
-      menuMaterialManagement: 'Material Management',
       clearAllMaterials: 'Clear All Materials',
       clearAllConfirmTitle: 'Clear All Materials',
       clearAllConfirmMessage: 'Are you sure you want to clear all {count} materials? This action cannot be undone.',
@@ -5938,12 +5845,10 @@ export const translations: Record<string, Translations> = {
       subtitle: 'Choose the mixing method that best suits your needs',
       quickMode: 'Quick Mixing',
       quickModeDesc: 'Extract 1 frame per video for AI analysis, quickly generate editing plan. Suitable for previewing or scenarios with low precision requirements.',
-      quickModeFeatures: 'Features',
       quickModeFast: 'Fast processing',
       quickModeLowResource: 'Low resource consumption',
       professionalMode: 'Professional Mixing',
       professionalModeDesc: 'Extract multiple frames at specified intervals for deep AI analysis, generate high-quality editing plan. Suitable for professional production or scenarios requiring high quality.',
-      professionalModeFeatures: 'Features',
       professionalModeHighPrecision: 'High precision analysis',
       professionalModeBetterResults: 'Better results',
       frameIntervalLabel: 'Video Analysis Frame Interval (seconds)',
@@ -6124,16 +6029,13 @@ export const translations: Record<string, Translations> = {
         select: 'Select',
         cut: 'Cut',
         copy: 'Copy',
-        paste: 'Paste',
         delete: 'Delete',
         organizeMaterials: 'Organize Materials',
         motion: 'Camera Motion',
         effects: 'Effects',
         transitions: 'Transitions',
         subtitles: 'Subtitles',
-        export: 'Export',
         exporting: 'Exporting',
-        exportingProgress: 'Exporting ({progress}%)',
         zoomHint: 'Hold Ctrl + Scroll to zoom timeline',
         importProject: 'Import Project File',
         exportJson: 'Export as JSON',
@@ -6141,7 +6043,6 @@ export const translations: Record<string, Translations> = {
         extractingSubtitles: 'Extracting Subtitles...',
         invalidJsonFile: 'Please select a JSON format project file',
         volumeControl: 'Volume Control',
-        trackVolumeControl: '{type} Volume Control ({volume}%)',
         comingSoonBadge: 'Soon',
       },
       shortcuts: {
@@ -6442,9 +6343,6 @@ export const translations: Record<string, Translations> = {
       orientationPortrait: 'Portrait',
       searchButton: 'Search',
       searching: 'Searching...',
-      searchingVideos: 'Searching for videos...',
-      enterKeywordPrompt: 'Enter keywords to start searching',
-      searchHighQualityPrompt: 'Search for high-quality free video materials',
       clickToPreview: 'Click video to preview',
       clickToPreviewDesc: 'Select a video from the left to view details',
       previewUnavailable: 'Preview unavailable',
@@ -6456,14 +6354,10 @@ export const translations: Record<string, Translations> = {
       openInBrowser: 'Open in browser',
       selectedVideos: 'Selected Videos',
       noSelection: 'No selection',
-      noSelectionDesc: 'Click videos to select',
-      clickToSelect: 'Click to select',
       author: 'Author:',
-      durationShort: 'Duration insufficient',
       reselectButton: 'Reselect',
       confirmAddButton: 'Confirm Add',
       validationErrorTitle: 'Video duration insufficient',
-      validationErrorDesc: 'Please select more videos or videos with longer duration.',
       officialLibrary: 'Official Library',
       youtubeLibrary: 'YouTube Library',
       youtubeSearchPlaceholder: 'Search YouTube videos, e.g.: nature landscape, city night, timelapse...',
@@ -6504,24 +6398,16 @@ export const translations: Record<string, Translations> = {
         ultrawide: 'Ultrawide (21:9)',
       },
       playback: {
-        videoCompositionPlayback: 'Play Composition',
-        videoPreviewPlayback: 'Play Preview',
-        videosCount: 'videos',
-        audioCount: 'audios',
         play: 'Play',
         pause: 'Pause',
-        compositionPlay: 'Composition Play',
         volumeBoostUnavailable: 'Volume above 100% is not audible in preview until this clip is downloaded; the export applies it.',
         materialsDownloading: 'Materials downloading, please wait ({ready}/{total} ready)',
-        materialsStreamingNotice: '{count} clip(s) will stream',
         localMediaOverBudget: 'Preview media exceeds the memory budget; playback stability may be affected',
       },
       controls: {
         volume: 'Volume',
-        playbackSpeed: 'Playback Speed',
         fullscreen: 'Fullscreen',
         seekAriaLabel: 'Seek within video',
-        volumeAriaLabel: 'Volume',
         previewVolumeAriaLabel: 'Preview Volume',
         mute: 'Mute',
         unmute: 'Unmute',
@@ -6529,17 +6415,13 @@ export const translations: Record<string, Translations> = {
       info: {
         title: 'Video Info',
         resolution: 'Resolution',
-        frameRate: 'Frame Rate',
         format: 'Format',
         aspectRatio: 'Aspect Ratio',
-        currentAspectRatio: 'Current Aspect Ratio',
         unknown: 'Unknown',
       },
       export: {
         exportVideo: 'Export Video',
         exporting: 'Exporting',
-        exportingProgress: 'Exporting ({progress}%)',
-        emptyTimeline: 'Add video, image, or audio materials to the timeline before exporting',
       },
              placeholders: {
          noMaterialsInTimeline: 'No video materials in timeline\nPlease add video materials to timeline before playing',
@@ -6548,9 +6430,6 @@ export const translations: Record<string, Translations> = {
        },
       accessibility: {
         videoCompositionPanel: 'Video Composition Panel',
-        exportingVideoWithRatio: 'Exporting video with aspect ratio',
-        exportVideoWithRatio: 'Export video with aspect ratio',
-        selectAspectRatio: 'Select aspect ratio',
         selected: 'selected',
       },
       errorNoPlayableSource: 'Video source not playable. Please re-import the material or check the network.',
@@ -6588,36 +6467,22 @@ export const translations: Record<string, Translations> = {
         noFramesAvailable: 'No frames available — upload an image instead.',
       },
       scrubber: {
-        tooltip: 'Drag to pick a frame',
-        atTime: 'At {time}',
-        noVideoItems: 'No video clips on the timeline',
       },
       textTools: {
         font: 'Font',
         size: 'Size',
         color: 'Color',
         align: 'Align',
-        alignLeft: 'Left',
-        alignCenter: 'Center',
-        alignRight: 'Right',
         bold: 'Bold',
         italic: 'Italic',
-        underline: 'Underline',
-        colorSwatch: 'Color picker',
-        colorInvalid: 'Use a hex like #fff or #ffffff',
-        sizeClamped: 'Clamped {from} → {to}',
       },
       upload: {
         hint: 'PNG / JPG up to 10 MB',
         drop: 'Drop an image here',
-        browse: 'Browse',
-        tooLarge: 'File too large (max 10 MB)',
-        wrongType: 'Unsupported file type',
       },
       actions: {
         cancel: 'Cancel',
         download: 'Download Cover',
-        downloadFilename: '{slug}-cover.png',
       },
       errors: {
         extractFailed: 'Failed to extract frame',
@@ -6626,13 +6491,6 @@ export const translations: Record<string, Translations> = {
         renderFailed: 'Failed to render cover',
       },
       a11y: {
-        layerBadge: 'Badge text',
-        layerTitle: 'Title text',
-        layerSubtitle: 'Subtitle text',
-        layerEyebrow: 'Eyebrow text',
-        layerCta: 'Call-to-action text',
-        layerGeneric: '{key} text',
-        frameSlider: 'Drag to pick a frame',
       },
     },
     videoExport: {
@@ -6645,9 +6503,6 @@ export const translations: Record<string, Translations> = {
       degradedEmbeddedAudio: 'Original video sound not mixed in: {names}',
       blackTailNotice: 'The last {seconds} s of the video have no picture and will be black',
       moreItems: 'and {count} more',
-      noContentToExport: 'No content to export',
-      noContentToExportDesc: 'Please add video materials to the timeline before exporting',
-      noContentToExportFull: 'No content to export. Please add video materials to the timeline before exporting.',
       exportCompletedButDownloadFailed: 'Video export completed but download failed. Please refresh the page and try again, or contact support.',
       exportTimeout: 'The export made no progress for 10 minutes and was stopped. Try again, or export a shorter timeline.',
       exportFailed: 'Video export failed',
@@ -7408,8 +7263,10 @@ export const translations: Record<string, Translations> = {
         subtitle: 'Create a new chat session to start an AI conversation. Ask questions, get help, or have a friendly chat.',
         creativeAssistantTitle: 'Creative Assistant',
         creativeAssistantDesc: 'Assist with writing, brainstorming, and creative projects',
+        creativeAssistantPrompt: 'Help me brainstorm ideas for…',
         knowledgeAssistantTitle: 'Knowledge Assistant',
         knowledgeAssistantDesc: 'Ask questions and get detailed explanations on any topic',
+        knowledgeAssistantPrompt: 'Explain in depth how… works',
       },
       emptyConversation: {
         title: 'Ready to Chat',
@@ -10059,15 +9916,10 @@ export const translations: Record<string, Translations> = {
     },
     common: {
       newTask: '新建任务',
-      projects: '项目',
-      library: '资源库',
       privacy: '隐私',
       terms: '条款',
       support: '支持',
-      systemStatus: '系统状态',
-      operational: '正常运行',
       close: '关闭',
-      closePanel: '关闭面板',
       closeTab: '关闭标签 {title}',
       cancel: '取消',
       confirm: '确定',
@@ -10464,6 +10316,7 @@ export const translations: Record<string, Translations> = {
       clearFilters: '清除筛选',
       sortLabel: '排序',
       startFromSample: '从示例项目开始',
+      sampleProjectName: '示例项目',
       deletedWithUndo: '已移入回收站，30 天内可撤销',
       restore: '恢复',
       trashFilter: '已删除',
@@ -10503,13 +10356,11 @@ export const translations: Record<string, Translations> = {
       filterVideo: '视频',
       filterAudio: '音频',
       filterImage: '图片',
-      filterSubtitle: '字幕',
       typeVideo: '视频',
       typeAudio: '音频',
       typeImage: '图片',
       typeSubtitle: '字幕',
       noMaterials: '暂无素材',
-      emptyDescription: '素材库为空，点击下方「搜索视频」按钮来添加高质量的视频素材',
       empty: {
         allTitle: '暂无素材',
         allDesc: '素材库为空，使用「上传素材」或「AI 创建」开始添加',
@@ -10531,24 +10382,12 @@ export const translations: Record<string, Translations> = {
       },
       searchVideos: '搜索视频',
       searchAudios: '搜索音频',
-      searchAudiosTooltip: '搜索在线音频',
       searchImages: '图片搜索',
-      searchImagesTooltip: '搜索在线图片',
-      materialLibrary: '素材库',
-      materialLibraryTooltip: '访问包含视频、音频和图片的素材库',
-      deleteAll: '删除全部',
       materialsCount: '个素材',
-      aiAutoMixTooltip: '自动混剪',
-      uploadTooltip: '导入素材',
       uploadingProgress: '本地保存中...',
       uploadingMaterial: '本地保存中...',
-      searchVideosTooltip: '搜索在线视频',
-      deleteMaterialTooltip: '删除素材: {name}',
-      addToTimelineTooltip: '添加到轨道中',
-      deleteAllTooltip: '删除当前选项卡的所有素材 ({count}个)',
       subtitleContentError: '无法获取字幕内容',
       subtitleDownloadError: '字幕文件下载失败',
-              batchAnalyzing: '正在批量解析视频...',
         batchAnalysisTooltip: '对所有视频素材进行AI解析，生成详细的内容描述',
       downloadingVideo: '正在下载视频...',
       downloadFailed: '下载失败',
@@ -10566,7 +10405,6 @@ export const translations: Record<string, Translations> = {
         aiVideoAnalysis: 'AI视频解析',
         preview: '预览',
         download: '下载',
-        previewMaterial: '预览素材',
         downloadMaterial: '下载素材',
       aiMixing: 'AI混剪',
       aiMixingTooltip: '基于当前素材自动生成剪辑方案，智能混剪视频内容',
@@ -10581,9 +10419,7 @@ export const translations: Record<string, Translations> = {
       selectedCount: '已选择 {count} 个',
       addToMaterialManagement: '添加到素材管理',
       totalMaterials: '共 {count} 个素材',
-      aiImageTitle: 'AI 图像生成（Seedream）',
       aiImage: 'AI图像',
-      aiVideoTitle: 'AI 视频生成（Seedance）',
       aiVideo: 'AI视频',
       aiAudioTitle: 'AI 音频生成',
       aiAudio: 'AI音频',
@@ -10596,7 +10432,6 @@ export const translations: Record<string, Translations> = {
       aiAudioStartSynthesis: '开始合成',
       aiAudioSuccess: 'AI音频生成成功',
       aiAudioFailed: 'AI音频生成失败',
-      videoProcessingTitle: '视频处理（切气口等）',
       videoProcessing: '视频处理',
       watermarkRemovalTab: '去除水印',
       selectVideoForWatermark: '选择视频进行去除水印操作',
@@ -10658,7 +10493,6 @@ export const translations: Record<string, Translations> = {
       kenBurnsZoomInDesc: '逐渐放大到设置的聚焦位置（稳定渐变效果）',
       kenBurnsZoomOut: 'Ken Burns - 缩小',
       kenBurnsZoomOutDesc: '从放大状态缩小到正常大小（稳定渐变效果）',
-      menuMaterialManagement: '素材管理',
       clearAllMaterials: '清除所有素材',
       clearAllConfirmTitle: '清除所有素材',
       clearAllConfirmMessage: '确定要清除所有 {count} 个素材吗？此操作不可撤销。',
@@ -10673,12 +10507,10 @@ export const translations: Record<string, Translations> = {
       subtitle: '选择最适合您需求的混剪方式',
       quickMode: '快速混剪',
       quickModeDesc: '每个视频提取1帧进行AI分析，快速生成剪辑方案。适合预览效果或对精度要求不高的场景。',
-      quickModeFeatures: '特点',
       quickModeFast: '处理速度快',
       quickModeLowResource: '资源消耗低',
       professionalMode: '专业混剪',
       professionalModeDesc: '按指定时间间隔提取多帧进行深度AI分析，生成高质量剪辑方案。适合专业制作或对效果要求较高的场景。',
-      professionalModeFeatures: '特点',
       professionalModeHighPrecision: '分析精度高',
       professionalModeBetterResults: '效果更佳',
       frameIntervalLabel: '视频解析帧间隔（秒）',
@@ -10859,16 +10691,13 @@ export const translations: Record<string, Translations> = {
         select: '选择',
         cut: '剪切',
         copy: '复制',
-        paste: '粘贴',
         delete: '删除',
         organizeMaterials: '整理轨道中素材',
         motion: '运镜',
         effects: '特效',
         transitions: '转场',
         subtitles: '字幕',
-        export: '导出',
         exporting: '导出中',
-        exportingProgress: '导出中 ({progress}%)',
         zoomHint: '按住 Ctrl + 滚轮可缩放时间轴',
         importProject: '导入项目文件',
         exportJson: '导出为JSON',
@@ -10876,7 +10705,6 @@ export const translations: Record<string, Translations> = {
         extractingSubtitles: '提取字幕中...',
         invalidJsonFile: '请选择JSON格式的项目文件',
         volumeControl: '音量控制',
-        trackVolumeControl: '{type}音量控制 ({volume}%)',
         comingSoonBadge: '即将推出',
       },
       shortcuts: {
@@ -11175,9 +11003,6 @@ export const translations: Record<string, Translations> = {
       orientationPortrait: '竖屏',
       searchButton: '搜索',
       searching: '搜索中...',
-      searchingVideos: '正在搜索视频...',
-      enterKeywordPrompt: '输入关键词开始搜索',
-      searchHighQualityPrompt: '搜索高质量的免费视频素材',
       clickToPreview: '点击视频进行预览',
       clickToPreviewDesc: '在左侧选择一个视频来查看详情',
       previewUnavailable: '预览不可用',
@@ -11189,14 +11014,10 @@ export const translations: Record<string, Translations> = {
       openInBrowser: '在浏览器中打开',
       selectedVideos: '已选择的视频',
       noSelection: '暂无选择',
-      noSelectionDesc: '点击视频进行选择',
-      clickToSelect: '点击选择',
       author: '作者:',
-      durationShort: '视频时长不足',
       reselectButton: '重新选择',
       confirmAddButton: '确认添加',
       validationErrorTitle: '视频时长不足',
-      validationErrorDesc: '请选择更多视频或时长更长的视频素材。',
       officialLibrary: '官方视频库',
       youtubeLibrary: 'Youtube视频库',
       youtubeSearchPlaceholder: '搜索Youtube视频，如：自然风景、城市夜景、延时摄影...',
@@ -11237,24 +11058,16 @@ export const translations: Record<string, Translations> = {
         ultrawide: '超宽屏 (21:9)',
       },
       playback: {
-        videoCompositionPlayback: '播放组合',
-        videoPreviewPlayback: '预览播放',
-        videosCount: '个视频',
-        audioCount: '个音频',
         play: '播放',
         pause: '暂停',
-        compositionPlay: '组合播放',
         volumeBoostUnavailable: '该片段下载完成前，预览中听不出超过 100% 的音量；导出会按设置生效。',
         materialsDownloading: '素材下载中，请稍候（已就绪 {ready}/{total}）',
-        materialsStreamingNotice: '{count} 个片段将以流式预览',
         localMediaOverBudget: '预览素材已超出内存预算，可能影响播放稳定性',
       },
       controls: {
         volume: '音量',
-        playbackSpeed: '播放速度',
         fullscreen: '全屏',
         seekAriaLabel: '视频进度条',
-        volumeAriaLabel: '音量',
         previewVolumeAriaLabel: '预览音量',
         mute: '静音',
         unmute: '取消静音',
@@ -11262,17 +11075,13 @@ export const translations: Record<string, Translations> = {
       info: {
         title: '视频信息',
         resolution: '分辨率',
-        frameRate: '帧率',
         format: '格式',
         aspectRatio: '宽高比',
-        currentAspectRatio: '当前宽高比',
         unknown: '未知',
       },
       export: {
         exportVideo: '导出视频',
         exporting: '导出中',
-        exportingProgress: '导出中 ({progress}%)',
-        emptyTimeline: '请先添加视频/图片/音频素材到时间轴后再导出',
       },
              placeholders: {
          noMaterialsInTimeline: '时间轴中没有视频素材\n请在时间轴中添加视频素材后播放',
@@ -11281,9 +11090,6 @@ export const translations: Record<string, Translations> = {
        },
       accessibility: {
         videoCompositionPanel: '视频组合面板',
-        exportingVideoWithRatio: '导出带宽高比的影片',
-        exportVideoWithRatio: '导出带宽高比的影片',
-        selectAspectRatio: '选择宽高比',
         selected: '已选中',
       },
       errorNoPlayableSource: '视频源不可播放，请重新导入素材或检查网络。',
@@ -11321,36 +11127,22 @@ export const translations: Record<string, Translations> = {
         noFramesAvailable: '暂无可用帧 —— 请上传一张图片',
       },
       scrubber: {
-        tooltip: '拖动选择封面帧',
-        atTime: '当前 {time}',
-        noVideoItems: '时间轴上没有视频片段',
       },
       textTools: {
         font: '字体',
         size: '字号',
         color: '颜色',
         align: '对齐',
-        alignLeft: '左对齐',
-        alignCenter: '居中',
-        alignRight: '右对齐',
         bold: '加粗',
         italic: '斜体',
-        underline: '下划线',
-        colorSwatch: '颜色选择器',
-        colorInvalid: '请输入十六进制颜色，如 #fff 或 #ffffff',
-        sizeClamped: '已自动调整：{from} → {to}',
       },
       upload: {
         hint: 'PNG / JPG，最大 10 MB',
         drop: '拖入图片或点击浏览',
-        browse: '浏览',
-        tooLarge: '文件过大（上限 10 MB）',
-        wrongType: '不支持的文件类型',
       },
       actions: {
         cancel: '取消',
         download: '下载封面',
-        downloadFilename: '{slug}-cover.png',
       },
       errors: {
         extractFailed: '抽帧失败',
@@ -11359,13 +11151,6 @@ export const translations: Record<string, Translations> = {
         renderFailed: '生成封面失败',
       },
       a11y: {
-        layerBadge: '徽章文字',
-        layerTitle: '标题文字',
-        layerSubtitle: '副标题文字',
-        layerEyebrow: '眉头文字',
-        layerCta: '行动号召文字',
-        layerGeneric: '{key} 文字',
-        frameSlider: '拖动以选取一帧',
       },
     },
     videoExport: {
@@ -11378,9 +11163,6 @@ export const translations: Record<string, Translations> = {
       degradedEmbeddedAudio: '视频原声未混入：{names}',
       blackTailNotice: '视频末尾 {seconds} 秒没有画面，将显示为黑屏',
       moreItems: '等 {count} 个',
-      noContentToExport: '没有视频内容可导出',
-      noContentToExportDesc: '请先添加视频素材到时间轴',
-      noContentToExportFull: '没有视频内容可导出，请先添加视频素材到时间轴',
       exportCompletedButDownloadFailed: '视频导出已完成但下载失败。请刷新页面后重试，或联系技术支持。',
       exportTimeout: '导出已 10 分钟没有进展，已停止。请重试，或先导出较短的时间轴。',
       exportFailed: '视频导出失败',
@@ -12141,8 +11923,10 @@ export const translations: Record<string, Translations> = {
         subtitle: '创建新的聊天会话开始 AI 对话。提问、获取帮助或进行友好的交流。',
         creativeAssistantTitle: '创意助手',
         creativeAssistantDesc: '协助写作、头脑风暴和创意项目',
+        creativeAssistantPrompt: '帮我围绕……做一次头脑风暴',
         knowledgeAssistantTitle: '知识助手',
         knowledgeAssistantDesc: '提问并获取任何主题的详细解释',
+        knowledgeAssistantPrompt: '详细解释一下……的原理',
       },
       emptyConversation: {
         title: '准备开始聊天',

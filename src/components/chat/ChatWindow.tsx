@@ -12,7 +12,8 @@ interface ChatWindowProps {
   /** audit #22: the ONE primary action of the empty state. */
   onStartConversation: () => void;
   /** Preset cards create a conversation and pre-fill the composer — never
-   *  auto-send, which would spend quota before the user can edit the prompt. */
+   *  auto-send, which would spend quota before the user can edit the prompt.
+   *  The argument is a ready-to-send PROMPT, never the card title or blurb. */
   onUsePreset: (prompt: string) => void;
   /** The preset prompt to place in the composer, if any. */
   presetPrompt?: string | null;
@@ -278,7 +279,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
           <div className="grid grid-cols-1 gap-3 text-sm">
             <button
               type="button"
-              onClick={() => onUsePreset(t.aiChat.welcomePage.creativeAssistantDesc)}
+              onClick={() => onUsePreset(t.aiChat.welcomePage.creativeAssistantPrompt)}
               className="text-left rounded-md p-4 border border-border hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex items-center space-x-3 mb-2">
@@ -293,7 +294,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onUsePreset(t.aiChat.welcomePage.knowledgeAssistantDesc)}
+              onClick={() => onUsePreset(t.aiChat.welcomePage.knowledgeAssistantPrompt)}
               className="text-left rounded-md p-4 border border-border hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex items-center space-x-3 mb-2">

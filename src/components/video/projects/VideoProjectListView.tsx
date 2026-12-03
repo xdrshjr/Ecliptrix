@@ -28,6 +28,7 @@ import ProjectCard from './ProjectCard';
 import ProjectEmptyState from './ProjectEmptyState';
 import ProjectFormDialog, { type ProjectFormValues } from './ProjectFormDialog';
 import CategoryFormDialog, { type CategoryFormValues } from './CategoryFormDialog';
+import { uniquifyName } from './projectName';
 
 type SortKey = 'recent' | 'created' | 'name';
 
@@ -223,18 +224,39 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
   };
 
   /**
+   * Names of EVERY project, not just the ones the current filter returns.
+   * Backend maximum page size is 200; a collision probe does not need to
+   * page beyond it, and a failed probe must never block the create (the
+   * backend has no unique constraint on project names, so a duplicate is
+   * cosmetic while a dead end is not).
+   */
+  const fetchAllProjectNames = useCallback(async (): Promise<string[]> => {
+    try {
+      const res = await listVideoProjects({ sort: 'name', limit: 200 });
+      return res.items.map((item) => item.name);
+    } catch {
+      return projects.map((item) => item.name);
+    }
+  }, [projects]);
+
+  /**
    * Secondary empty-state path (audit #19): create a project that already has
    * usable content, so the AI/sample story is reachable before the user has to
    * understand the empty editor. The segments are the SAME source the editor's
    * "load sample" link uses, and each carries `origin: 'sample'` so the panel
    * can label them (audit #5).
+   *
+   * AC-D3: the name is probed against the UNFILTERED list, never against
+   * `projects` — that state only holds the current search/category/sort
+   * window, so a same-named project hidden by the active query would be
+   * missed and the new one would collide on the next unfiltered view.
    */
   const handleStartFromSample = async () => {
     try {
       const sampleSegments: ScriptSegment[] = getMockScriptSegments(locale)
         .map((segment) => ({ ...segment, origin: 'sample' as const }));
       const created = await createVideoProject({
-        name: t.videoProjects.startFromSample,
+        name: uniquifyName(await fetchAllProjectNames(), t.videoProjects.sampleProjectName),
         project_data: {
           markdownContent: '',
           scriptSegments: sampleSegments,
