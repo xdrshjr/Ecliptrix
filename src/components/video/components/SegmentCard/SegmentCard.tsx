@@ -44,6 +44,14 @@ export interface SegmentCardState {
   isVoiceBusy: boolean;
 }
 
+/**
+ * Where a card's duration figure came from (audit #21). A timeline range
+ * is measured, so it renders bare; a script field or a voice-over length
+ * is only an estimate and must say so instead of claiming a precision it
+ * does not have.
+ */
+export type SegmentDurationSource = 'timeline' | 'estimate';
+
 export interface SegmentCardProps {
   visualMaterials?: readonly MaterialItem[];
   segment: ScriptSegment;
@@ -51,6 +59,8 @@ export interface SegmentCardProps {
   /** Null for the placeholder script. */
   status: SegmentStatus | null;
   durationSeconds: number | null;
+  /** Defaults to `'timeline'` (bare value) when a caller omits it. */
+  durationSource?: SegmentDurationSource;
   state: SegmentCardState;
   actions: SegmentCardActions;
   menuItems: SegmentMenuItem[];
@@ -113,6 +123,7 @@ const SegmentThumbnail: React.FC<{
 const SegmentCardHeader: React.FC<SegmentCardProps & { bodyId: string; onEnter(): void }> = (props) => {
   const { t } = useLocale();
   const { segment, index, durationSeconds, state, actions, bodyId, onEnter } = props;
+  const durationSource = props.durationSource ?? 'timeline';
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -162,7 +173,10 @@ const SegmentCardHeader: React.FC<SegmentCardProps & { bodyId: string; onEnter()
       {durationSeconds !== null && (
         <span className="segment-card__duration ws-tabular">
           <Clock size={12} strokeWidth={1.75} aria-hidden="true" />
-          {t.workbench.segmentCard.duration.replace('{value}', durationSeconds.toFixed(1))}
+          {(durationSource === 'estimate'
+            ? t.workbench.segmentCard.estimatedDuration
+            : t.workbench.segmentCard.duration
+          ).replace('{value}', durationSeconds.toFixed(1))}
         </span>
       )}
       <SegmentMoreMenu items={props.menuItems} label={t.workbench.segmentCard.more} />

@@ -1256,7 +1256,6 @@ export interface Translations {
       deleteShortcut: string;
       motionShortcut: string;
       effectsShortcut: string;
-      transitionsShortcut: string;
       subtitlesShortcut: string;
       exportShortcut: string;
     };
@@ -2136,8 +2135,6 @@ export interface Translations {
     };
     header: {
       title: string;
-      segmentsCount: string;
-      sentencesCount: string;
       generateScript: string;
       convertAllSpeech: string;
       progress: string;
@@ -3902,6 +3899,7 @@ export interface Translations {
       subtitleNone: string;
       visualDescriptions: string;
       duration: string;
+      estimatedDuration: string;
       segmentLabel: string;
     };
     side: {
@@ -6154,7 +6152,6 @@ export const translations: Record<string, Translations> = {
         deleteShortcut: 'Del',
         motionShortcut: 'M',
         effectsShortcut: 'E',
-        transitionsShortcut: 'T',
         subtitlesShortcut: 'S',
         exportShortcut: 'Ctrl+E',
       },
@@ -6676,8 +6673,6 @@ export const translations: Record<string, Translations> = {
        },
        header: {
          title: 'Copy / Script',
-         segmentsCount: '{count} Seg',
-         sentencesCount: '{count} Seq',
          generateScript: 'Generate Script',
          convertAllSpeech: 'Convert All Speech',
          progress: 'Progress',
@@ -8603,6 +8598,10 @@ export const translations: Record<string, Translations> = {
         subtitleNone: 'No subtitles',
         visualDescriptions: 'Shot descriptions ({count})',
         duration: '{value}s',
+        /* audit #21: an estimated length (script field or voice-over) must
+           not read like the timeline's measured one. Measured keeps
+           `duration`; only the estimate gets this key. */
+        estimatedDuration: 'Est. {value}s',
         segmentLabel: 'Segment {index}',
       },
       side: {
@@ -10888,7 +10887,6 @@ export const translations: Record<string, Translations> = {
         deleteShortcut: 'Del',
         motionShortcut: 'M',
         effectsShortcut: 'E',
-        transitionsShortcut: 'T',
         subtitlesShortcut: 'S',
         exportShortcut: 'Ctrl+E',
       },
@@ -11408,8 +11406,6 @@ export const translations: Record<string, Translations> = {
        },
        header: {
          title: '文案/脚本',
-         segmentsCount: '{count} 个片段',
-         sentencesCount: '{count} 句话',
          generateScript: '生成脚本',
          convertAllSpeech: '转换全部语音',
          progress: '进度',
@@ -13334,6 +13330,9 @@ export const translations: Record<string, Translations> = {
         subtitleNone: '字幕未生成',
         visualDescriptions: '画面描述 ({count})',
         duration: '{value}s',
+        /* 审计 #21：来自脚本字段或配音的估计时长不能与时间轴实测时长同形。
+           实测仍用 `duration`，只有估计值用本键。 */
+        estimatedDuration: '预估 {value}s',
         segmentLabel: '第 {index} 段',
       },
       side: {

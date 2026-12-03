@@ -63,7 +63,7 @@ interface ToolbarButtonConfig {
   /** Why the button is disabled; appended to the tooltip. */
   disabledHint?: string;
   comingSoon?: boolean;
-  /** `soon` renders a corner dot + dimmed button, weaker than its neighbours. */
+  /** `soon` renders a text badge + dimmed button, weaker than its neighbours. */
   badge?: 'soon';
   loading?: boolean;
   /** A two-state tool (e.g. Cut): exposes `aria-pressed`. */
@@ -383,10 +383,11 @@ const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
           }
         }}
         className={`
-          relative p-1.5 rounded-md transition-all duration-200 flex items-center justify-center w-7 h-7
+          relative rounded-md transition-all duration-200 flex items-center justify-center w-7 h-7
+          ${button.badge === 'soon' ? 'p-0.5' : 'p-1.5'}
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1
           ${button.disabled
-            ? `text-muted-foreground cursor-not-allowed bg-muted${button.badge === 'soon' ? ' opacity-40' : ''}`
+            ? `text-muted-foreground cursor-not-allowed bg-muted`
             : button.isActive
               ? 'text-primary bg-primary-a/15 border border-transparent shadow-inner'
               : button.className || 'text-foreground hover:text-foreground hover:bg-muted active:bg-accent border border-transparent'
@@ -400,15 +401,31 @@ const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
             : (button.shortcut ? `${button.label} (${button.shortcut})` : button.label)
         }
       >
-        <span className={button.disabled ? 'opacity-50' : ''}>
+        <span className={button.badge === 'soon' ? 'opacity-30' : button.disabled ? 'opacity-50' : ''}>
           {button.icon}
         </span>
-        {/* audit #12: a corner dot marks "not shipped yet" without extra copy. */}
+        {/* audit #12: a dimmed icon alone never says why the button is dead, and
+            the `disabled` button produces no hover chain for the tooltip, so the
+            badge spells it out. Two constraints shape it:
+            1. It stays inside the padding box - `.timeline-toolbar button` sets
+               `overflow: hidden`, so an outward `-top-1 / -right-1` offset would be
+               clipped away entirely.
+            2. It wraps instead of overflowing, so the button must not force a
+               single line. The value is `'Soon'` in en (about 18 px at 9 px) but
+               `'即将推出'` in zh - four full-width glyphs, about 36 px, which is
+               wider than the 28 px button even with zero padding. A `p-1.5`
+               content box is 16 px, i.e. one glyph per line and four clipped
+               lines; the coming-soon button therefore drops to `p-0.5` (26 px
+               content box) so the zh badge makes two 2-glyph lines (18 x 20 px)
+               inside `leading-[10px]`. Never add `whitespace-nowrap` or
+               `leading-none` back here - both reintroduce the clipping. */}
         {button.badge === 'soon' && (
           <span
             aria-hidden="true"
-            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-amber-500"
-          />
+            className="absolute inset-0 flex items-center justify-center text-center text-[9px] font-medium leading-[10px] text-amber-500"
+          >
+            {t.timeline.toolbar.comingSoonBadge}
+          </span>
         )}
       </button>
     </PortalTooltip>

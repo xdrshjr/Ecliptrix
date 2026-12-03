@@ -20,6 +20,7 @@ import type { SegmentCommands } from '../../hooks/useSegmentCommands';
 import { useSegmentAudition } from '../../hooks/useSegmentAudition';
 import type { SegmentAudition } from '../../hooks/useSegmentAudition';
 import SegmentCard from './SegmentCard';
+import type { SegmentDurationSource } from './SegmentCard';
 import type { SegmentMenuItem } from './SegmentMoreMenu';
 import { useSegmentListFocus } from './useSegmentListFocus';
 import type { SegmentListFocus } from './useSegmentListFocus';
@@ -165,6 +166,12 @@ function renderCard(segment: ScriptSegment, position: number, context: CardConte
   const isPlaceholder = links.isPlaceholderScript;
   const isAuditioning = audition.auditioningSegmentId === segment.id;
   const range = links.segmentRanges.get(segment.id) ?? null;
+  /* audit #21: `resolveSegmentDuration` prefers the timeline range, then
+     `segment.duration`, then the voice-over length. Only the first is a
+     measurement; the other two are estimates and must be labelled. */
+  const durationSeconds = resolveSegmentDuration(segment, range, latestVoice);
+  const durationSource: SegmentDurationSource =
+    range && range.end > range.start ? 'timeline' : 'estimate';
   const index = links.segmentIndex.get(segment.id) ?? fallbackIndexEntry(segment, position);
   const count = props.segments.length;
   const canReorder = !isPlaceholder && commands !== null && count > 1;
@@ -178,7 +185,8 @@ function renderCard(segment: ScriptSegment, position: number, context: CardConte
         visualMaterials={links.visualsById?.get(segment.id)}
         index={index}
         status={isPlaceholder ? null : links.statusById.get(segment.id) ?? null}
-        durationSeconds={resolveSegmentDuration(segment, range, latestVoice)}
+        durationSeconds={durationSeconds}
+        durationSource={durationSource}
         state={{
           isSelected: focus.selectedSegmentId === segment.id,
           isExpanded: focus.expandedSegmentId === segment.id,

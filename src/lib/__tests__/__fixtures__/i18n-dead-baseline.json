@@ -1,0 +1,839 @@
+{
+  "measuredAt": "2026-12-05",
+  "method": "translated-twice + no-literal-reference + namespace-not-computed + alias-index (D3)",
+  "ceiling": 200,
+  "keys": [
+    {
+      "key": "accessKey",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "accessKeys",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "accessToken",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "addFramesToPackInFlight",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "addToTimelineTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "addingAudios",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "addingButton",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "agentToolCancelled",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "aiAnalyzingLabel",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "aiAutoMixTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "aiImageTitle",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "aiVideoTitle",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "alignCenter",
+      "namespace": "videoCoverModal.textTools"
+    },
+    {
+      "key": "alignLeft",
+      "namespace": "videoCoverModal.textTools"
+    },
+    {
+      "key": "alignRight",
+      "namespace": "videoCoverModal.textTools"
+    },
+    {
+      "key": "analyzingIntent",
+      "namespace": "scriptGenerationModal.chatMessageBubble"
+    },
+    {
+      "key": "apiKeys",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "appId",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "appKey",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "atTime",
+      "namespace": "videoCoverModal.scrubber"
+    },
+    {
+      "key": "audioCount",
+      "namespace": "videoPlayerPanel.playback"
+    },
+    {
+      "key": "audioInfoLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "audioTypeAll",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "audioTypeAmbient",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "audioTypeMusic",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "audioTypeNature",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "audioTypeSoundEffect",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "audioTypeSpeech",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "batchAnalyzing",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "browse",
+      "namespace": "videoCoverModal.upload"
+    },
+    {
+      "key": "cancelHint",
+      "namespace": "editing"
+    },
+    {
+      "key": "candidateFailed",
+      "namespace": "storyboardScriptTab"
+    },
+    {
+      "key": "candidateSucceeded",
+      "namespace": "storyboardScriptTab"
+    },
+    {
+      "key": "channelsLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "clickGenerate",
+      "namespace": "emptyState"
+    },
+    {
+      "key": "clickToSelect",
+      "namespace": "videoSearchModal"
+    },
+    {
+      "key": "closePanel",
+      "namespace": "common"
+    },
+    {
+      "key": "colorInvalid",
+      "namespace": "videoCoverModal.textTools"
+    },
+    {
+      "key": "colorSwatch",
+      "namespace": "videoCoverModal.textTools"
+    },
+    {
+      "key": "column",
+      "namespace": "scriptGenerationModal.storyboardPack"
+    },
+    {
+      "key": "compositionPlay",
+      "namespace": "videoPlayerPanel.playback"
+    },
+    {
+      "key": "createWorkflowFirst",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "currentAspectRatio",
+      "namespace": "videoPlayerPanel.info"
+    },
+    {
+      "key": "customModel",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "customProfile",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "defaultModel",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "deleteAll",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "deleteAllTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "deleteMaterialTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "downloadFilename",
+      "namespace": "videoCoverModal.actions"
+    },
+    {
+      "key": "durationFilterLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "durationShort",
+      "namespace": "videoSearchModal"
+    },
+    {
+      "key": "durationTo",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "easingEaseIn",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "easingEaseInOut",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "easingEaseOut",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "easingLinear",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "editHint",
+      "namespace": "editing"
+    },
+    {
+      "key": "editingSuggestionsDesc",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "editingSuggestionsTitle",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "emptyDescription",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "emptyTimeline",
+      "namespace": "videoPlayerPanel.export"
+    },
+    {
+      "key": "emptyWorkflowHint",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "enterKeywordPrompt",
+      "namespace": "videoSearchModal"
+    },
+    {
+      "key": "export",
+      "namespace": "timeline.toolbar"
+    },
+    {
+      "key": "exportVideoWithRatio",
+      "namespace": "videoPlayerPanel.accessibility"
+    },
+    {
+      "key": "exportingProgress",
+      "namespace": "timeline.toolbar"
+    },
+    {
+      "key": "exportingProgress",
+      "namespace": "videoPlayerPanel.export"
+    },
+    {
+      "key": "exportingVideoWithRatio",
+      "namespace": "videoPlayerPanel.accessibility"
+    },
+    {
+      "key": "extractingFrame",
+      "namespace": "aiVideoScript"
+    },
+    {
+      "key": "failedToLoadWorkflows",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "fieldDolly",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "fieldRoll",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "fieldRotateX",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "fieldRotateY",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "fieldScale",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "fieldX",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "fieldY",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "filterSubtitle",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "formatLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "frameCountLabel",
+      "namespace": "scriptGenerationModal.gridSizeSelectorTab"
+    },
+    {
+      "key": "frameCountLabel",
+      "namespace": "scriptGenerationModal.storyboardPack"
+    },
+    {
+      "key": "frameRate",
+      "namespace": "videoPlayerPanel.info"
+    },
+    {
+      "key": "frameSlider",
+      "namespace": "videoCoverModal.a11y"
+    },
+    {
+      "key": "generateScriptTooltip",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "generateScriptTooltipGenerating",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "goToSettings",
+      "namespace": "scriptGenerationModal.setupGuide"
+    },
+    {
+      "key": "gridLabel",
+      "namespace": "scriptGenerationModal.storyboardTab"
+    },
+    {
+      "key": "gridSizeLabel",
+      "namespace": "scriptGenerationModal.storyboardPack"
+    },
+    {
+      "key": "gridUnit",
+      "namespace": "scriptGenerationModal.gridSizeSelectorTab"
+    },
+    {
+      "key": "gridWillGenerate",
+      "namespace": "scriptGenerationModal.storyboardPack"
+    },
+    {
+      "key": "gridWillUse",
+      "namespace": "scriptGenerationModal.storyboardPack"
+    },
+    {
+      "key": "historyUnknown",
+      "namespace": "scriptGenerationModal.integrations.videoGeneration"
+    },
+    {
+      "key": "idLabel",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "imageMouseDrag",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "imageMouseWheel",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "imageShortcuts",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "imageShortcutsClose",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "imageShortcutsReset",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "imageShortcutsZoom",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "ingestCancel",
+      "namespace": "scriptGenerationModal.videoProcessing.frameExtraction"
+    },
+    {
+      "key": "ingestFailed",
+      "namespace": "scriptGenerationModal.videoProcessing.frameExtraction"
+    },
+    {
+      "key": "ingestProgress",
+      "namespace": "scriptGenerationModal.videoProcessing.frameExtraction"
+    },
+    {
+      "key": "ingestRetry",
+      "namespace": "scriptGenerationModal.videoProcessing.frameExtraction"
+    },
+    {
+      "key": "invalidImageUrl",
+      "namespace": "aiVideoScript"
+    },
+    {
+      "key": "layerBadge",
+      "namespace": "videoCoverModal.a11y"
+    },
+    {
+      "key": "layerCta",
+      "namespace": "videoCoverModal.a11y"
+    },
+    {
+      "key": "layerEyebrow",
+      "namespace": "videoCoverModal.a11y"
+    },
+    {
+      "key": "layerGeneric",
+      "namespace": "videoCoverModal.a11y"
+    },
+    {
+      "key": "layerSubtitle",
+      "namespace": "videoCoverModal.a11y"
+    },
+    {
+      "key": "layerTitle",
+      "namespace": "videoCoverModal.a11y"
+    },
+    {
+      "key": "library",
+      "namespace": "common"
+    },
+    {
+      "key": "licenseLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "loadingWorkflows",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "materialLibrary",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "materialLibraryLoginRequired",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "materialLibraryTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "materialsStreamingNotice",
+      "namespace": "videoPlayerPanel.playback"
+    },
+    {
+      "key": "mediaShortcutsClose",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "mediaShortcutsSpace",
+      "namespace": "scriptGenerationModal.mediaPreview"
+    },
+    {
+      "key": "menuMaterialManagement",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "mobile",
+      "namespace": "scriptGenerationModal.mobileWarning"
+    },
+    {
+      "key": "mobileDevice",
+      "namespace": "scriptGenerationModal.mobileWarning"
+    },
+    {
+      "key": "noContentToExport",
+      "namespace": "videoExport"
+    },
+    {
+      "key": "noContentToExportDesc",
+      "namespace": "videoExport"
+    },
+    {
+      "key": "noContentToExportFull",
+      "namespace": "videoExport"
+    },
+    {
+      "key": "noQueryHint",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "noQueryTitle",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "noSelectionDesc",
+      "namespace": "videoSearchModal"
+    },
+    {
+      "key": "noVideoItems",
+      "namespace": "videoCoverModal.scrubber"
+    },
+    {
+      "key": "noWorkflows",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "normalChat",
+      "namespace": "scriptGenerationModal.chatMessageBubble"
+    },
+    {
+      "key": "notRouterNote",
+      "namespace": "scriptGenerationModal.setupWizard.manualOnlyStep"
+    },
+    {
+      "key": "openPanel",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "operational",
+      "namespace": "common"
+    },
+    {
+      "key": "paste",
+      "namespace": "timeline.toolbar"
+    },
+    {
+      "key": "pasteShortcut",
+      "namespace": "timeline.shortcuts"
+    },
+    {
+      "key": "playbackSpeed",
+      "namespace": "videoPlayerPanel.controls"
+    },
+    {
+      "key": "previewMaterial",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "previewTitle",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "professionalModeFeatures",
+      "namespace": "aiMixingModal"
+    },
+    {
+      "key": "projects",
+      "namespace": "common"
+    },
+    {
+      "key": "quickModeFeatures",
+      "namespace": "aiMixingModal"
+    },
+    {
+      "key": "referencePickerClear",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "referencePickerLoadFailed",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "referencePickerLocalUpload",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "resourceId",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "resultsCount",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "resultsTitle",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sameRatio",
+      "namespace": "scriptGenerationModal.workbench.canvasFit"
+    },
+    {
+      "key": "sampleRateLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "scriptOptimizationDesc",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "scriptOptimizationTitle",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "searchAudiosTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "searchHighQualityPrompt",
+      "namespace": "videoSearchModal"
+    },
+    {
+      "key": "searchImagesTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "searchVideosTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "searchingVideos",
+      "namespace": "videoSearchModal"
+    },
+    {
+      "key": "selectAspectRatio",
+      "namespace": "videoPlayerPanel.accessibility"
+    },
+    {
+      "key": "selectShortcut",
+      "namespace": "timeline.shortcuts"
+    },
+    {
+      "key": "sentenceAiVideoFailedToast",
+      "namespace": "aiVideoScript"
+    },
+    {
+      "key": "sentenceAiVideoSuccessToast",
+      "namespace": "aiVideoScript"
+    },
+    {
+      "key": "sizeClamped",
+      "namespace": "videoCoverModal.textTools"
+    },
+    {
+      "key": "sortByCreatedAsc",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sortByCreatedDesc",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sortByDownloads",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sortByDurationAsc",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sortByDurationDesc",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sortByLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sortByRating",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "sortByScore",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "stageTitle",
+      "namespace": "timeline.cameraMotion"
+    },
+    {
+      "key": "startChatDesc",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "startChatTitle",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "startNewChat",
+      "namespace": "scriptGenerationModal.aiChat.conversationList"
+    },
+    {
+      "key": "systemStatus",
+      "namespace": "common"
+    },
+    {
+      "key": "tablet",
+      "namespace": "scriptGenerationModal.mobileWarning"
+    },
+    {
+      "key": "tagsLabel",
+      "namespace": "scriptGenerationModal.audioSearchModal"
+    },
+    {
+      "key": "thinkingComplete",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "thinkingInProgress",
+      "namespace": "scriptGenerationModal.videoChatWindow"
+    },
+    {
+      "key": "tooLarge",
+      "namespace": "videoCoverModal.upload"
+    },
+    {
+      "key": "tooltip",
+      "namespace": "videoCoverModal.scrubber"
+    },
+    {
+      "key": "trackVolumeControl",
+      "namespace": "timeline.toolbar"
+    },
+    {
+      "key": "ttsResourceId",
+      "namespace": "scriptGenerationModal.integrations.field"
+    },
+    {
+      "key": "underline",
+      "namespace": "videoCoverModal.textTools"
+    },
+    {
+      "key": "uploadTooltip",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "useDesktop",
+      "namespace": "scriptGenerationModal.mobileWarning"
+    },
+    {
+      "key": "useInScript",
+      "namespace": "scriptGenerationModal.storyboardPack"
+    },
+    {
+      "key": "validationErrorDesc",
+      "namespace": "videoSearchModal"
+    },
+    {
+      "key": "videoCompositionPlayback",
+      "namespace": "videoPlayerPanel.playback"
+    },
+    {
+      "key": "videoPreviewPlayback",
+      "namespace": "videoPlayerPanel.playback"
+    },
+    {
+      "key": "videoProcessingTitle",
+      "namespace": "materialsPanel"
+    },
+    {
+      "key": "videosCount",
+      "namespace": "videoPlayerPanel.playback"
+    },
+    {
+      "key": "volumeAriaLabel",
+      "namespace": "videoPlayerPanel.controls"
+    },
+    {
+      "key": "willGenerate",
+      "namespace": "scriptGenerationModal.gridSizeSelectorTab"
+    },
+    {
+      "key": "willUse",
+      "namespace": "scriptGenerationModal.gridSizeSelectorTab"
+    },
+    {
+      "key": "workflowTab",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "workflowsAvailable",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "workflowsAvailableWithEmpty",
+      "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
+    },
+    {
+      "key": "wrongType",
+      "namespace": "videoCoverModal.upload"
+    }
+  ],
+  "dispositions": [
+    {
+      "key": "timeline.toolbar.comingSoonBadge",
+      "action": "wire",
+      "reason": "审计 #12 要求可见的「即将推出」文字标记；已接线到转场按钮的内缩角标（TimelineToolbar.tsx），接线后不再是死键，故不计入 keys",
+      "ref": "src/components/video/timeline/TimelineToolbar.tsx"
+    },
+    {
+      "key": "timeline.shortcuts.transitionsShortcut",
+      "action": "delete",
+      "reason": "值为 T 但全仓无任何 T 键处理器；转场尚未上线，渲染一个不生效的快捷键比不渲染更糟",
+      "ref": "src/lib/i18n.ts"
+    },
+    {
+      "key": "scriptPanel.header.segmentsCount",
+      "action": "delete",
+      "reason": "ScriptPanel.tsx 实际使用 workbench.script.summary，同一事实两份实现",
+      "ref": "src/components/video/ScriptPanel.tsx"
+    },
+    {
+      "key": "scriptPanel.header.sentencesCount",
+      "action": "delete",
+      "reason": "同上，与 segmentsCount 同族，替代实现见 workbench.script.summary",
+      "ref": "src/components/video/ScriptPanel.tsx"
+    },
+    {
+      "key": "workbench.segmentRefusals.notOnTimeline",
+      "action": "live",
+      "reason": "扫描器假阳性（D3 别名读取）：useSegmentCommands.ts:180 把 tRef.current.workbench.segmentRefusals 赋给局部变量 refusals，:181 以 refusals[REFUSAL_KEYS[reason]] 读取，:250/300/309 渲染为 toast。键必须存在，不计入 keys",
+      "ref": "src/components/video/hooks/useSegmentCommands.ts"
+    }
+  ]
+}
