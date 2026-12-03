@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 import { useNotification } from '@/contexts/NotificationContext';
 import SettingsSectionCard from './components/SettingsSectionCard';
 import ResetDefaultsButton from './components/ResetDefaultsButton';
@@ -29,7 +30,7 @@ interface YoutubeRuntimeStatus {
 }
 /* ── Main Panel ── */
 const YouTubeSettingsPanel: React.FC = () => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { showSuccess, showError } = useNotification();
   const { settings, loading, saving, isDirty, updateSetting, saveSettings, resetToDefaults } = useSettingsPanel('youtube');
   const [runtime, setRuntime] = useState<YoutubeRuntimeStatus | null>(null);
@@ -128,11 +129,11 @@ const YouTubeSettingsPanel: React.FC = () => {
             <dl className="grid grid-cols-2 gap-2 text-sm">
               <dt>{t.adminSettings.ytActiveVersion}</dt><dd>{runtime.active_version}</dd>
               <dt>{t.adminSettings.ytAvailableVersion}</dt><dd>{runtime.available_version || '—'}</dd>
-              <dt>{t.adminSettings.ytLastChecked}</dt><dd>{runtime.last_checked_at ? new Date(runtime.last_checked_at).toLocaleString() : '—'}</dd>
-              <dt>{t.adminSettings.ytLastUpdated}</dt><dd>{runtime.last_updated_at ? new Date(runtime.last_updated_at).toLocaleString() : '—'}</dd>
+              <dt>{t.adminSettings.ytLastChecked}</dt><dd>{formatAbsoluteDateTime(runtime.last_checked_at, locale, t, '—')}</dd>
+              <dt>{t.adminSettings.ytLastUpdated}</dt><dd>{formatAbsoluteDateTime(runtime.last_updated_at, locale, t, '—')}</dd>
             </dl>
             {runtime.error && <p className="text-sm text-destructive">{runtime.error}</p>}
-            <ul className="space-y-1 text-xs text-muted-foreground">{runtime.history.slice(-5).reverse().map((item, index) => <li key={index}>{item.old_version} → {item.new_version || '—'} · {t.adminSettings.ytRuntimeStates[item.result] || item.result} · {item.checked_at ? new Date(item.checked_at).toLocaleString() : '—'}</li>)}</ul>
+            <ul className="space-y-1 text-xs text-muted-foreground">{runtime.history.slice(-5).reverse().map((item, index) => <li key={index}>{item.old_version} → {item.new_version || '—'} · {t.adminSettings.ytRuntimeStates[item.result] || item.result} · {formatAbsoluteDateTime(item.checked_at, locale, t, '—')}</li>)}</ul>
           </>}
           <button type="button" onClick={checkUpdates} disabled={checking || runtime?.status === 'checking' || runtime?.status === 'installing'} className="rounded-md border border-border px-3 py-2 text-sm disabled:opacity-50">{t.adminSettings.ytCheckUpdates}</button>
         </SettingsSectionCard>

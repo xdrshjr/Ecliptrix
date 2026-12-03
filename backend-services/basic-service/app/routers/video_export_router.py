@@ -11,6 +11,7 @@ from app.logger import get_logger
 from app.models.model_settings_models import ModelFunctionType
 from app.services.llm_call_config import LLMNotConfiguredError, resolve_llm_call_config
 from app.services.llm_client import call_chat
+from app.utils.iso_time import iso_utc
 import json
 
 logger = get_logger(__name__)
@@ -331,13 +332,13 @@ async def export_videos_to_materials(request: VideoExportRequest):
                 width=estimated_width,
                 height=estimated_height,
                 size=None,
-                createdAt=datetime.now().isoformat(),
+                createdAt=iso_utc(datetime.now(), naive_is_utc=False),
                 metadata={
                     'source': 'workflow-video-export',
                     'workflowNodeId': request.nodeId,
                     'workflowTaskId': request.taskId,
                     'originalUrl': url,
-                    'exportedAt': datetime.now().isoformat(),
+                    'exportedAt': iso_utc(datetime.now(), naive_is_utc=False),
                     'description': description,
                     'tags': tags,
                     'enhanced_by_llm': is_enhanced,

@@ -78,6 +78,22 @@ describe('parseApiTimestamp', () => {
       warn.mockRestore();
     }
   });
+
+  // audit-261202-time-dialect-closure §4.1 / T-FE-14: epoch MILLISECONDS are a
+  // first-class input. `SaveStatusIndicator.lastSavedAt` and `SegmentCard`'s
+  // `appliedVoiceAt` are already millisecond numbers, and without this branch
+  // each call site keeps a bare `new Date(n)` of its own.
+  it('accepts epoch milliseconds unchanged (T-FE-14)', () => {
+    expect(parseApiTimestamp(1712345678000)).toBe(1712345678000);
+    expect(relativeSortValue(1712345678000)).toBe(1712345678000);
+  });
+
+  it('rejects a non-finite number rather than propagating NaN (T-FE-14)', () => {
+    expect(parseApiTimestamp(NaN)).toBeNull();
+    expect(parseApiTimestamp(Infinity)).toBeNull();
+    expect(relativeSortValue(NaN)).toBe(0);
+  });
+
 });
 
 describe('formatRelativeTime', () => {
@@ -88,7 +104,7 @@ describe('formatRelativeTime', () => {
     vi.useRealTimers();
   });
 
-  it('never renders a future time as "N later" (audit #2 acceptance)', () => {
+  it('never renders a future time as "N later" (audit #2 acceptance / T-FE-15)', () => {
     // A-FE-2: system clock at 21:19 local; the value is 5 hours ahead.
     vi.setSystemTime(new Date('2026-12-02T21:19:00Z'));
     const future = new Date(Date.now() + 5 * 3600_000).toISOString();
@@ -151,4 +167,22 @@ describe('formatAbsoluteDateTime', () => {
     const lastYear = new Date('2025-03-04T10:00:00Z').toISOString();
     expect(formatAbsoluteDateTime(lastYear, 'en', t)).toMatch(/2025/);
   });
+
+  // audit-261202-time-dialect-closure T-FE-14: the number branch must reach the
+  // formatter too (D-6 feeds it `lastSavedAt`, a millisecond number).
+  it('formats epoch milliseconds without throwing (T-FE-14)', () => {
+    vi.setSystemTime(new Date('2026-12-02T21:19:00Z'));
+    const epochMs = Date.parse('2026-12-02T10:00:00Z');
+    expect(() => formatAbsoluteDateTime(epochMs, 'en', t)).not.toThrow();
+    expect(formatAbsoluteDateTime(epochMs, 'en', t)).toMatch(/Today /);
+  });
+
+  it('carries the date for a different day, not just a clock time (audit #14)', () => {
+    vi.setSystemTime(new Date('2026-12-02T21:19:00Z'));
+    const twoDaysAgo = new Date('2026-11-30T10:00:00Z').toISOString();
+    const out = formatAbsoluteDateTime(twoDaysAgo, 'en', t);
+    expect(out).not.toMatch(/Today /);
+    expect(out).toMatch(/\d{1,2}/);
+  });
+
 });

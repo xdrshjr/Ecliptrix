@@ -20,6 +20,18 @@ const intlMap: Record<SupportedLocale, string> = { en: 'en', 'zh-CN': 'zh-CN' };
 const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/;
 
 /**
+ * Everything this module accepts: an ISO string, **epoch milliseconds**, a
+ * `Date`, or nothing.
+ *
+ * `number` is epoch MILLISECONDS, never seconds. `SaveStatusIndicator`'s
+ * `lastSavedAt` and `SegmentCard`'s `appliedVoiceAt` are already millisecond
+ * stamps, and without this branch each of those call sites would keep a bare
+ * `new Date(n)` of its own — neither a parse defect nor a dialect defect, yet
+ * enough to keep the ratchets arguing about allowlists forever.
+ */
+export type ApiTimestampInput = string | number | Date | null | undefined;
+
+/**
  * Parse an API timestamp to epoch milliseconds.
  *
  * A value without an offset is UTC, never local. Returns `null` for an empty
@@ -30,10 +42,9 @@ const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/;
  * genuinely see both. Taking the union here keeps a single parser instead of
  * pushing each caller back to a bare `new Date()`.
  */
-export function parseApiTimestamp(
-  iso: string | Date | null | undefined,
-): number | null {
-  if (!iso) return null;
+export function parseApiTimestamp(iso: ApiTimestampInput): number | null {
+  if (iso === null || iso === undefined || iso === '') return null;
+  if (typeof iso === 'number') return Number.isFinite(iso) ? iso : null;
   if (iso instanceof Date) {
     const time = iso.getTime();
     return Number.isNaN(time) ? null : time;
@@ -56,7 +67,7 @@ export function parseApiTimestamp(
  * Sort key for timestamps. Always compare millisecond numbers, never the
  * formatted strings — formatting is locale-dependent and would reorder rows.
  */
-export function relativeSortValue(iso: string | null | undefined): number {
+export function relativeSortValue(iso: ApiTimestampInput): number {
   return parseApiTimestamp(iso) ?? 0;
 }
 
@@ -70,7 +81,7 @@ export function relativeSortValue(iso: string | null | undefined): number {
  * that has not happened yet.
  */
 export function formatRelativeTime(
-  iso: string | null | undefined,
+  iso: ApiTimestampInput,
   locale: SupportedLocale,
   t: Translations,
   fallback?: string,
@@ -106,7 +117,7 @@ export function formatRelativeTime(
  * day → "今天 HH:mm"; same year → "M月D日 HH:mm"; otherwise the full date.
  */
 export function formatAbsoluteDateTime(
-  iso: string | null | undefined,
+  iso: ApiTimestampInput,
   locale: SupportedLocale,
   t: Translations,
   fallback?: string,

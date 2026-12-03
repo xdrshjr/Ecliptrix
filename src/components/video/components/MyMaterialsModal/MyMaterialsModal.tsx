@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { getUserMaterials, UserMaterial } from '@/lib/api/userMaterials';
 import { LOCAL_OWNER_ID } from '@/lib/localOwner';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 import { VideoEditingLogger } from '../../utils/logger';
 
 interface MyMaterialsModalProps {
@@ -19,7 +20,7 @@ const MyMaterialsModal: React.FC<MyMaterialsModalProps> = ({
   onAddMaterials,
   taskId
 }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [logger] = useState(() => new VideoEditingLogger({ taskId, component: 'MyMaterialsModal' }));
 
   const [materials, setMaterials] = useState<UserMaterial[]>([]);
@@ -178,20 +179,10 @@ const MyMaterialsModal: React.FC<MyMaterialsModalProps> = ({
   };
 
   // Format date
-  const formatDate = (dateString: string): string => {
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleString('zh-CN', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    } catch {
-      return dateString;
-    }
-  };
+  // audit #6 / #14: this used to hard-code 'zh-CN', so an English interface
+  // still showed a Chinese date. The locale now comes from `useLocale()`.
+  const formatDate = (dateString: string): string =>
+    formatAbsoluteDateTime(dateString, locale, t, dateString);
 
   if (!isOpen) return null;
 

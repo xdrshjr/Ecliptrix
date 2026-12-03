@@ -3,6 +3,7 @@ import React from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import type { CoverRevision, CoverRevisionEntry } from '@/types/videoCover';
 import { parseCoverCreatedAt } from './coverResourceUtils';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 
 interface HistoryProps {
   entries: CoverRevisionEntry[]; appliedRevisionId?: string;
@@ -37,9 +38,11 @@ function RevisionCard({ entry, ...props }: Omit<HistoryProps, 'entries'> & {
         </button>
         <strong>{c[revision.document.templateId]}</strong>
         <small>{c[revision.document.mode]} · {revision.document.aspectRatio}</small>
+        {/* `dateTime` keeps the machine-readable instant; only the DISPLAY
+            side moves to apiTime so the revision strip follows the language. */}
         <time dateTime={timestamp === null ? undefined
-          : new Date(timestamp).toISOString()}>{timestamp === null
-          ? c.unknownDate : new Date(timestamp).toLocaleString(locale)}</time>
+          : new Date(timestamp).toISOString()}>
+          {formatAbsoluteDateTime(timestamp, locale, t, c.unknownDate)}</time>
         {entry.backgroundStatus === 'unavailable' &&
           <p className="cover-muted">{c.backgroundMissing}</p>}
         <div className="cover-revision-actions">

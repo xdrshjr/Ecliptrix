@@ -19,6 +19,7 @@ from app.services.audio_search_service import AudioSearchService
 from app.logger import get_logger
 from app.services.credential_errors import require_configured
 from app.services.skillrouter.errors import RouterError
+from app.utils.iso_time import iso_utc
 
 # Initialize router and logger
 router = APIRouter(prefix="/audio", tags=["Audio Transcription", "Audio Search"])
@@ -321,7 +322,7 @@ async def health_check():
         service_status = {
             "service": "audio_transcription",
             "status": "healthy",
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": iso_utc(datetime.now(), naive_is_utc=False),
             "config": {
                 "appid_configured": bool(audio_transcription_service.appid),
                 "access_token_configured": bool(audio_transcription_service.access_token),
@@ -340,7 +341,7 @@ async def health_check():
             "service": "audio_transcription",
             "status": "unhealthy",
             "error": str(e),
-            "timestamp": datetime.now().isoformat()
+            "timestamp": iso_utc(datetime.now(), naive_is_utc=False)
         }
 
 

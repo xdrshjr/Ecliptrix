@@ -17,6 +17,8 @@
  * credential or server URL of its own.
  */
 
+import { parseApiTimestamp } from '@/lib/apiTime';
+
 /** Lifecycle of the desktop identity gate. `booting` is cold-start only. */
 export type AuthState = 'booting' | 'unauthenticated' | 'authenticated' | 'blocked';
 
@@ -627,16 +629,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function offlineDaysLeft(graceUntil: string | null, now: number = Date.now()): number | null {
   if (!graceUntil) return null;
-  const deadline = Date.parse(graceUntil);
-  if (!Number.isFinite(deadline)) return null;
+  const deadline = parseApiTimestamp(graceUntil);
+  if (deadline === null) return null;
   return Math.max(0, Math.ceil((deadline - now) / DAY_MS));
 }
 
 /** Seconds left until `deadline` (ISO string); `0` when it has already passed. */
 export function secondsUntil(deadline: string | null, now: number = Date.now()): number {
   if (!deadline) return 0;
-  const at = Date.parse(deadline);
-  if (!Number.isFinite(at)) return 0;
+  const at = parseApiTimestamp(deadline);
+  if (at === null) return 0;
   return Math.max(0, Math.ceil((at - now) / 1000));
 }
 

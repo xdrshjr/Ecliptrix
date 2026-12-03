@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { VideoAnalysisResponse, FrameAnalysis } from '../../services/videoAnalysisService';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 
 interface VideoAnalysisModalProps {
   isOpen: boolean;
@@ -19,7 +20,7 @@ const VideoAnalysisModal: React.FC<VideoAnalysisModalProps> = ({
   analysisResult,
   videoUrl
 }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
 
   const formatTimestamp = useCallback((seconds: number): string => {
@@ -116,7 +117,7 @@ const VideoAnalysisModal: React.FC<VideoAnalysisModalProps> = ({
                     </div>
                     <div>
                       <span className="text-muted-foreground">{t.videoAnalysisModal.analysisTime}</span>
-                      <p className="font-medium text-foreground">{new Date(analysisResult.timestamp).toLocaleTimeString()}</p>
+                      <p className="font-medium text-foreground">{formatAbsoluteDateTime(analysisResult.timestamp, locale, t, '')}</p>
                     </div>
                   </div>
                 </div>

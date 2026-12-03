@@ -56,6 +56,7 @@ from app.services.queue_manager import queue_manager
 from app.services.simple_queue_decorator import _wait_for_simple_task_completion
 from app.config import settings
 from app.logger import get_logger
+from app.utils.iso_time import iso_utc
 
 logger = get_logger(__name__)
 
@@ -501,7 +502,7 @@ async def upload_video(
             upload_time=datetime.now(),
             metadata={
                 "original_filename": file.filename,
-                "upload_time": datetime.now().isoformat(),
+                "upload_time": iso_utc(datetime.now(), naive_is_utc=False),
                 "file_size": result["file_size"],
             },
         )

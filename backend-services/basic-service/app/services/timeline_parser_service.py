@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Set, Tuple
 from app.logger import get_logger
+from app.utils.iso_time import iso_utc
 from app.models.ai_mixed_editing_models import (
     MAX_SEGMENT_VOLUME_PERCENT,
     SimplifiedTimelineModel,
@@ -304,7 +305,7 @@ class TimelineParserService:
             track_count += len(audio_tracks) - 1
             
         return {
-            "exported_at": datetime.now().isoformat() + "Z",
+            "exported_at": iso_utc(datetime.now(), naive_is_utc=False),
             "version": "1.0.0",
             "task_id": task_id,
             "total_duration": simplified_timeline.total_duration,

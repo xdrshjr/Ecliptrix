@@ -7,6 +7,7 @@
 import type { MaterialItem, ScriptSegment } from '@/types';
 import type { SegmentLinksValue } from '../../lib/segments/SegmentLinksContext';
 import type { SegmentCommands } from '../../hooks/useSegmentCommands';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import { isCandidateStale, voiceLength } from '../../lib/segments/segmentCommands';
 import type { SegmentMenuItem } from './SegmentMoreMenu';
 
@@ -31,9 +32,11 @@ export interface CommandMenuInput {
 }
 
 function formatClock(material: MaterialItem): string {
-  const stamp: unknown = material.metadata?.segment_assigned_at;
-  if (typeof stamp !== 'number' || !Number.isFinite(stamp)) return '--:--';
-  const date = new Date(stamp);
+  const stamp = material.metadata?.segment_assigned_at;
+  if (typeof stamp !== 'number') return '--:--';
+  const ms = parseApiTimestamp(stamp);
+  if (ms === null) return '--:--';
+  const date = new Date(ms);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 

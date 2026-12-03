@@ -2,6 +2,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import type { CoverAsset, CoverJob, CoverJobConnection } from '@/types/videoCover';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import { isCoverJobActive } from './useCoverJobs';
 
 // The clock is separate from the polite phase announcements on purpose.
@@ -15,10 +16,10 @@ function JobElapsed({ job }: { job: CoverJob }) {
     return () => clearInterval(timer);
   }, [active]);
   if (!active || !job.createdAt) return null;
-  const timestamp = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(job.createdAt)
-    ? job.createdAt : `${job.createdAt}Z`;
-  const started = Date.parse(timestamp);
-  if (!Number.isFinite(started)) return null;
+  // `parseApiTimestamp` owns the "no offset means UTC" rule (`HAS_OFFSET`),
+  // so the hand-patched `Z` that used to live here is gone.
+  const started = parseApiTimestamp(job.createdAt);
+  if (started === null) return null;
   return <span className="cover-muted">{t.coverStudio.elapsed.replace(
     '{seconds}', String(Math.max(0, Math.floor((now - started) / 1000))))}</span>;
 }

@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
+import type { SupportedLocale, Translations } from '@/lib/i18n';
 import { useSession } from '@/contexts/SessionContext';
 import { accountCenterUrl, offlineDaysLeft, type SessionInfo } from '@/lib/api/authBridge';
 import AccountCentreDialog from './AccountCentreDialog';
@@ -20,10 +22,9 @@ function fill(template: string, values: Record<string, string | number>): string
   );
 }
 
-function formatTimestamp(iso: string, locale: string): string {
-  const at = Date.parse(iso);
-  if (!Number.isFinite(at)) return iso;
-  return new Date(at).toLocaleString(locale);
+function formatTimestamp(iso: string, locale: SupportedLocale, t: Translations): string {
+  // Unparseable values are shown verbatim, as before (`fallback = iso`).
+  return formatAbsoluteDateTime(iso, locale, t, iso);
 }
 
 type DevicesState =
@@ -87,7 +88,7 @@ function DevicesPanel({ state, pending, onReload, onRevoke }: DevicesPanelProps)
               </button>
             </div>
             <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-              {[item.platform, item.appVersion, formatTimestamp(item.lastSeenAt, locale)]
+              {[item.platform, item.appVersion, formatTimestamp(item.lastSeenAt, locale, t)]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
@@ -309,7 +310,7 @@ export default function AccountMenu() {
             {status.source === 'offline-cache' && status.lastVerifiedAt && (
               <p className="mt-0.5 text-[10px] text-amber-500">
                 {fill(t.auth.offline.lastVerified, {
-                  time: formatTimestamp(status.lastVerifiedAt, locale),
+                  time: formatTimestamp(status.lastVerifiedAt, locale, t),
                 })}
               </p>
             )}

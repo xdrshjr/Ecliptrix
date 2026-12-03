@@ -167,3 +167,64 @@ def test_iso_utc_is_the_single_helper_not_a_copy():
     signature = inspect.signature(iso_utc)
     assert signature.parameters["naive_is_utc"].kind is inspect.Parameter.KEYWORD_ONLY
     assert signature.parameters["naive_is_utc"].default is True
+
+
+# ---------------------------------------------------------------------------
+# T-BE-7 — timeline export's exported_at is REAL UTC (not a faked Z)
+# ---------------------------------------------------------------------------
+def test_exported_at_is_real_utc():
+    """T-BE-7: ``exported_at`` is the real instant, not local wall clock + "Z".
+
+    Before this round the service emitted ``datetime.now().isoformat() + "Z"`` —
+    local wall clock wearing a UTC label. On a UTC+8 box that value was eight
+    hours off, and because of the trailing ``Z`` neither the frontend's
+    "offset-less means UTC" fallback nor its dev warning could catch it.
+
+    Comparing against ``datetime.now(timezone.utc)`` (an AWARE value) keeps this
+    assertion meaningful on a UTC machine too — the trap P1-4 recorded for the
+    previous round's ``skipif(UTC)`` case.
+    """
+    from app.models.ai_mixed_editing_models import SimplifiedTimelineModel
+    from app.services.timeline_parser_service import TimelineParserService
+
+    service = TimelineParserService()
+    timeline = SimplifiedTimelineModel(total_duration=12.0)
+
+    exported_at = service._create_timeline_metadata("task-t-be-7", timeline, [])["exported_at"]
+
+    assert exported_at.endswith("Z"), "exported_at must declare UTC explicitly"
+    parsed = datetime.fromisoformat(exported_at.replace("Z", "+00:00"))
+    assert abs((parsed - datetime.now(timezone.utc)).total_seconds()) < 5, (
+        "exported_at is %.0f s away from real UTC — the fake-Z defect is back"
+        % (parsed - datetime.now(timezone.utc)).total_seconds()
+    )
+
+
+# ---------------------------------------------------------------------------
+# T-BE-10 — a REAL request, not a source-level assertion (residual-hardening I-2)
+# ---------------------------------------------------------------------------
+def test_audio_router_timestamps_are_utc():
+    """T-BE-10: the audio health endpoint emits a Z-suffixed UTC timestamp.
+
+    A source-level ratchet cannot catch a missing ``iso_utc`` import (the
+    residual-hardening round shipped exactly that NameError in
+    ``timeline_import_service``), so this case calls the endpoint for real.
+    """
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.routers import audio_router
+
+    app = FastAPI()
+    app.include_router(audio_router.router, prefix="/api")
+
+    with TestClient(app) as client:
+        response = client.get("/api/audio/health")
+
+    assert response.status_code == 200
+    stamp = response.json()["timestamp"]
+    assert isinstance(stamp, str) and stamp.endswith("Z"), (
+        "audio health timestamp must be UTC+Z, got %r" % (stamp,)
+    )
+    parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    assert abs((parsed - datetime.now(timezone.utc)).total_seconds()) < 5

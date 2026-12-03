@@ -9,6 +9,7 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Loader2 } from './icons';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -45,7 +46,7 @@ const SaveStatusIndicator: React.FC<SaveStatusIndicatorProps> = ({ status, lastS
   // save timestamp yet). `copy.idle` stays in the dictionary on purpose — see
   // spec §3.1 A-4.
   const savedTitle = status === 'saved' && lastSavedAt
-    ? copy.savedAt.replace('{time}', new Date(lastSavedAt).toLocaleTimeString(locale))
+    ? copy.savedAt.replace('{time}', formatAbsoluteDateTime(lastSavedAt, locale, t, ''))
     : undefined;
   return (
     <span className="ws-save-status" data-status={status} role="status" aria-live="polite"

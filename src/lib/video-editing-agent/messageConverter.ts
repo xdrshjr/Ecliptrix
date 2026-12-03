@@ -4,6 +4,13 @@ import type { AgentToolCallRecord } from './types';
 import { compactToolResult } from './compactToolResult';
 import { STEER_WRAPPER } from './promptParts';
 import { wrapCompactionSummary } from './memory/summaryTemplate';
+import { parseApiTimestamp } from '@/lib/apiTime';
+
+/** Message times come from `toISOString()` or historical localStorage; both
+ *  reach this converter, so the parse goes through the single entry point
+ *  (audit #2). An unparseable value keeps the old `0` fallback. */
+const toEpochMs = (value: string | number | Date): number =>
+  parseApiTimestamp(value) ?? 0;
 
 /**
  * Options for `convertToAgentMessages`.
@@ -64,7 +71,7 @@ export function convertToAgentMessages(
         content: msg.skillId
           ? `${msg.content}
 （本轮使用技能：${msg.skillId}）` : msg.content,
-        timestamp: new Date(msg.timestamp).getTime(),
+        timestamp: toEpochMs(msg.timestamp),
       };
       result.push(userMsg);
     } else if (msg.role === 'assistant') {
@@ -97,7 +104,7 @@ export function convertToAgentMessages(
           model: '',
           usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
           stopReason: 'toolUse',
-          timestamp: new Date(msg.timestamp).getTime(),
+          timestamp: toEpochMs(msg.timestamp),
         };
         result.push(assistantMsg);
 
@@ -119,7 +126,7 @@ export function convertToAgentMessages(
               toolName: tc.name,
               content: [{ type: 'text', text: cancelledBody }],
               isError: true,
-              timestamp: new Date(msg.timestamp).getTime(),
+              timestamp: toEpochMs(msg.timestamp),
             };
             result.push(toolResult);
             continue;
@@ -137,7 +144,7 @@ export function convertToAgentMessages(
               toolName: tc.name,
               content: [{ type: 'text', text }],
               isError: tc.status === 'error',
-              timestamp: new Date(msg.timestamp).getTime(),
+              timestamp: toEpochMs(msg.timestamp),
             };
             result.push(toolResult);
           }
@@ -157,7 +164,7 @@ export function convertToAgentMessages(
           model: '',
           usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
           stopReason: 'stop',
-          timestamp: new Date(msg.timestamp).getTime(),
+          timestamp: toEpochMs(msg.timestamp),
         };
         result.push(assistantMsg);
       }
@@ -203,7 +210,7 @@ function digestMessage(msg: ChatMessage): UserMessage {
   return {
     role: 'user',
     content: wrapCompactionSummary(msg.metadata?.compaction?.summaryText ?? ''),
-    timestamp: new Date(msg.timestamp).getTime(),
+    timestamp: toEpochMs(msg.timestamp),
   };
 }
 
@@ -224,7 +231,7 @@ function pushSteers(result: Message[], notes: AppliedSteer[], msg: ChatMessage):
     result.push({
       role: 'user',
       content: STEER_WRAPPER(note.text),
-      timestamp: note.createdAt || new Date(msg.timestamp).getTime(),
+      timestamp: note.createdAt || toEpochMs(msg.timestamp),
     });
   }
 }

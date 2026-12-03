@@ -3,6 +3,7 @@
 import React from 'react';
 import { StoryboardPack } from '@/types';
 import { useLocale } from '@/contexts/LocaleContext';
+import { formatAbsoluteDateTime } from '@/lib/apiTime';
 
 interface PackSelectorProps {
   packs: StoryboardPack[];
@@ -20,19 +21,6 @@ const PackSelector: React.FC<PackSelectorProps> = ({
   onRefresh,
 }) => {
   const { locale, t } = useLocale();
-  const formatTime = (isoStr: string) => {
-    try {
-      const d = new Date(isoStr);
-      return d.toLocaleTimeString(locale === 'zh-CN' ? 'zh-CN' : 'en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-    } catch {
-      return '';
-    }
-  };
-
   return (
     <div className="flex items-center space-x-2">
       <select
@@ -50,7 +38,7 @@ const PackSelector: React.FC<PackSelectorProps> = ({
         </option>
         {packs.map((pack) => (
           <option key={pack.packId} value={pack.packId}>
-            {pack.gridSize}{t.storyboardScriptTab.packInfoSeparator}{formatTime(pack.createdAt)} ({pack.frameCount}{t.storyboardScriptTab.packInfoFrames})
+            {pack.gridSize}{t.storyboardScriptTab.packInfoSeparator}{formatAbsoluteDateTime(pack.createdAt, locale, t, '')} ({pack.frameCount}{t.storyboardScriptTab.packInfoFrames})
           </option>
         ))}
       </select>

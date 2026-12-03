@@ -11,6 +11,7 @@
  */
 
 import type { MaterialItem, ScriptSegment } from '@/types';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import { segmentTextHash } from '../aiMix/segmentTextHash';
 
 /** The minimal timeline item shape the derivation reads. */
@@ -299,8 +300,8 @@ function deriveTimelineVoice(
 }
 
 function readIsoTime(value: string | undefined): number {
-  const parsed = value ? Date.parse(value) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : -Infinity;
+  const parsed = parseApiTimestamp(value);
+  return parsed === null ? -Infinity : parsed;
 }
 
 function voiceMaterialLength(material: MaterialItem): number {

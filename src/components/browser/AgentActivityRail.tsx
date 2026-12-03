@@ -9,6 +9,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
+import { parseApiTimestamp } from '@/lib/apiTime';
 import { fillCopy } from '@/lib/browserWorkspaceCopy';
 import type { BrowserActivityEntry, BrowserActivityKind } from '@/types/browserWorkspace';
 import {
@@ -37,8 +38,8 @@ type Copy = ReturnType<typeof useLocale>['t']['browserWorkspace']['activity'];
 
 /** ISO → local `YYYY-MM-DD HH:mm`; an unparseable value is shown verbatim (never crash). */
 export function formatPublished(value: string): string {
-  const stamp = Date.parse(value);
-  if (!Number.isFinite(stamp)) return value;
+  const stamp = parseApiTimestamp(value);
+  if (stamp === null) return value;
   const date = new Date(stamp);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} `

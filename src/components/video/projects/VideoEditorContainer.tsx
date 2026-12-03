@@ -7,7 +7,8 @@ import { useNotification } from '@/contexts/NotificationContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { getVideoProject, updateVideoProject } from '@/lib/api/videoProjects';
 import { ApiError } from '@/lib/api/http-client';
-import { parseApiTimestamp } from '@/lib/apiTime';
+import { formatAbsoluteDateTime, parseApiTimestamp } from '@/lib/apiTime';
+import type { SupportedLocale, Translations } from '@/lib/i18n';
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog';
 import { useTimelineStore } from '@/components/video/timeline/store';
 import type { Conversation, MaterialItem, VideoEditingTaskContent } from '@/types';
@@ -79,9 +80,8 @@ function repairProjectMaterials(data: Record<string, unknown>): Record<string, u
 }
 
 /** The backup's save time for the restore prompt; the raw value if unparseable. */
-function formatBackupDate(savedAt: string, locale: string): string {
-  const date = new Date(savedAt);
-  return Number.isNaN(date.getTime()) ? savedAt : date.toLocaleString(locale);
+function formatBackupDate(savedAt: string, locale: SupportedLocale, t: Translations): string {
+  return formatAbsoluteDateTime(savedAt, locale, t, savedAt);
 }
 
 type BackupDialogKind = 'restore' | 'discard';
@@ -184,14 +184,18 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
         // Spread first so explicit overrides (Date object, default markdown)
         // win over the persisted string form.
         const lm = data.lastModified;
+        // The field is untyped legacy JSON, so narrow it here rather than cast:
+        // both shapes (ISO string, Date) then go through ONE parser, and an
+        // offset-less persisted value is read as UTC, never local (`#2`).
+        const lmInput =
+          typeof lm === 'string' || typeof lm === 'number' || lm instanceof Date ? lm : null;
         const conversations = rehydrateConversations(data.conversations);
         const hydrated: VideoEditingTaskContent = {
           ...(data as Partial<VideoEditingTaskContent>),
           markdownContent: (data.markdownContent as string) ?? '',
-          lastModified:
-            typeof lm === 'string' && lm
-              ? new Date(lm)
-              : new Date(parseApiTimestamp(record.updated_at) ?? 0),
+          lastModified: new Date(
+            parseApiTimestamp(lmInput) ?? parseApiTimestamp(record.updated_at) ?? 0,
+          ),
           ...(conversations !== undefined ? { conversations } : {}),
         } as VideoEditingTaskContent;
         setContent(hydrated);
@@ -363,7 +367,7 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
         message={backupDialog.kind === 'discard'
           ? t.videoProjects.discardBackupConfirmBody
           : t.videoProjects.restoreBackupConfirmBody
-            .replace('{date}', formatBackupDate(recoveryBackup?.savedAt ?? '', locale))}
+            .replace('{date}', formatBackupDate(recoveryBackup?.savedAt ?? '', locale, t))}
         confirmText={backupDialog.kind === 'discard' ? t.videoProjects.discardBackup : t.videoProjects.restoreBackup}
         cancelText={t.common.cancel}
         type={backupDialog.kind === 'discard' ? 'danger' : 'warning'}
