@@ -21,6 +21,7 @@ from app.logger import get_logger, setup_logging
 from app.routers import api_router
 from app.models import ErrorResponse
 from app.database import init_db, close_db
+from app.errors.http_detail import split_http_detail as _split_http_detail
 from app.models import effects_db_models  # Register before create_all.
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.security.log_redact import redact_headers
@@ -124,6 +125,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             else:
                 logger.error(f"FATAL: Database initialization failed after {MAX_DB_RETRIES} attempts")
                 raise
+
+    # 回收站超期清理的唯一触发点（审计 #13 / 评审 R-07）；实现见 trash_purge。
+    from app.services.trash_purge import purge_expired_trash_on_startup
+    await purge_expired_trash_on_startup()
 
     # Initialize system settings service (load from the database into cache)
     try:
@@ -457,13 +462,11 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         return error_response(_research_http_error(exc, WebResearchError))
     logger.warning(f"HTTP exception: {exc.status_code} - {exc.detail}")
 
+    code, message, details = _split_http_detail(exc)
     return JSONResponse(
         status_code=exc.status_code,
         content=ErrorResponse(
-            success=False,
-            message=exc.detail,
-            error_code=f"HTTP_{exc.status_code}",
-            error_details={"status_code": exc.status_code},
+            success=False, message=message, error_code=code, error_details=details,
         ).model_dump(),
     )
 
@@ -486,19 +489,12 @@ async def fastapi_http_exception_handler(request: Request, exc: HTTPException):
         return error_response(_research_http_error(exc, WebResearchError))
     logger.warning(f"FastAPI HTTP exception: {exc.status_code} - {exc.detail}")
 
-    # Convert detail to string if it's not already
-    message = str(exc.detail) if not isinstance(exc.detail, str) else exc.detail
+    code, message, details = _split_http_detail(exc)
 
     return JSONResponse(
         status_code=exc.status_code,
         content=ErrorResponse(
-            success=False,
-            message=message,
-            error_code=f"HTTP_{exc.status_code}",
-            error_details={
-                "status_code": exc.status_code,
-                "original_detail": exc.detail,
-            },
+            success=False, message=message, error_code=code, error_details=details,
         ).model_dump(),
     )
 

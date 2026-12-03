@@ -110,6 +110,38 @@ function DevicesPanel({ state, pending, onReload, onRevoke }: DevicesPanelProps)
  * administrator" are properties of the session, and the capsule is the one
  * persistent session surface after sign-in.
  */
+/**
+ * Secondary line under the account name (audit #16).
+ *
+ * Only two things may appear here: the local-session note, or a
+ * plain-language development notice with a DEV badge. The internal gate enum
+ * (`gate-disabled`) is never rendered — a user cannot act on it, and the
+ * status strip above the taskbar already explains why there is no sign-in.
+ * In a packaged build this line is omitted entirely: "the gate is off" there
+ * means a broken configuration, which is not a message for the account menu.
+ */
+function AccountSourceNote({ isLocalRoot, source }: { isLocalRoot: boolean; source?: string | null }) {
+  const { t } = useLocale();
+  if (isLocalRoot) {
+    return (
+      <p className="mt-0.5 text-[10px] text-muted-foreground">{t.auth.local.sessionNote}</p>
+    );
+  }
+  if (source !== 'gate-disabled') return null;
+
+  return (
+    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+      <span>{t.auth.gateDisabled.title}</span>
+      <span
+        className="rounded border border-amber-500/40 bg-amber-500/15 px-1 text-[9px] font-semibold text-amber-500"
+        aria-label={t.auth.gateDisabled.devBadge}
+      >
+        {t.auth.gateDisabled.devBadge}
+      </span>
+    </p>
+  );
+}
+
 export default function AccountMenu() {
   const { t, locale } = useLocale();
   const {
@@ -267,9 +299,13 @@ export default function AccountMenu() {
             {user && !user.emailVerified && !isLocalRoot && (
               <p className="mt-0.5 text-[10px] text-amber-500">{t.auth.account.unverified}</p>
             )}
-            <p className="mt-0.5 text-[10px] text-muted-foreground">
-              {isLocalRoot ? t.auth.local.sessionNote : status.source ?? ''}
-            </p>
+            {/* audit #16: this line used to print the raw internal enum
+                ("gate-disabled") of the identity gate. A user cannot act on
+                that. In development it now says what it actually means, with a
+                DEV badge; in a packaged build the line is omitted entirely —
+                "the gate is off" there means a broken configuration, which the
+                status strip already reports. */}
+            <AccountSourceNote isLocalRoot={isLocalRoot} source={status.source} />
             {status.source === 'offline-cache' && status.lastVerifiedAt && (
               <p className="mt-0.5 text-[10px] text-amber-500">
                 {fill(t.auth.offline.lastVerified, {

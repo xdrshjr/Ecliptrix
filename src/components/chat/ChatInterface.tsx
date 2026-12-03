@@ -36,6 +36,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   const [isLoading, setIsLoading] = useState(chatContent.uiState?.isLoading ?? false);
   const [isChatTypeModalOpen, setIsChatTypeModalOpen] = useState(chatContent.uiState?.isChatTypeModalOpen ?? false);
   const hasAutoInitialized = useRef(chatContent.uiState?.hasAutoInitialized ?? false);
+  // audit #22: a preset card's opening prompt, handed to ChatWindow's composer
+  // once, then cleared. Never auto-sent — the user must be able to edit it first.
+  const [pendingPresetPrompt, setPendingPresetPrompt] = useState<string | null>(null);
 
   // Mount/restore log — moved out of the render path into a [taskId] effect
   // so it doesn't fire on every parent re-render. (Previously triggered noisy
@@ -133,6 +136,26 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
       chatType,
     });
   }, [chatContent, onUpdateContent]);
+
+  /**
+   * audit #22: the empty state's ONE primary action. Reuses the existing
+   * conversation factory so a new chat behaves exactly like the taskbar's.
+   */
+  const handleStartConversation = useCallback(() => {
+    handleCreateConversation('chatbot');
+  }, [handleCreateConversation]);
+
+  /**
+   * audit #22: a preset card creates the conversation AND pre-fills the
+   * composer with that preset's opening prompt. It never sends automatically —
+   * that would spend quota before the user can edit a word.
+   */
+  const handleUsePreset = useCallback((prompt: string) => {
+    handleCreateConversation('chatbot');
+    // The composer is owned by ChatWindow; hand the prompt over after it mounts
+    // with the new conversation. A keyed value beats reaching into its refs.
+    setPendingPresetPrompt(prompt);
+  }, [handleCreateConversation]);
 
   const handleCloseModal = useCallback(() => {
     dlog('[ChatInterface] Closing chat type selection modal');
@@ -482,6 +505,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
       <div style={{ width: '85%' }} className="flex flex-col min-h-0">
         <ChatWindow
           conversation={activeConversation}
+          onStartConversation={handleStartConversation}
+          onUsePreset={handleUsePreset}
+          presetPrompt={pendingPresetPrompt}
+          onPresetConsumed={() => setPendingPresetPrompt(null)}
           onSendMessage={handleSendMessage}
           onClearMessages={handleClearMessages}
           isLoading={isLoading}

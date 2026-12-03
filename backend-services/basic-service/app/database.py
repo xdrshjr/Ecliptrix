@@ -177,6 +177,34 @@ def _claim_ownership_for_local_owner(
             )
 
 
+def _add_video_project_deleted_at(
+    sync_connection: sa.Connection, metadata: sa.MetaData
+) -> None:
+    """软删除列的增量迁移（审计 #13）。
+
+    ``create_all`` 不会给已存在的表补列，所以早于软删除的安装需要一次
+    ``ADD COLUMN``。幂等（先判存在）且非破坏性：这里绝不出现 DROP /
+    ALTER ... DROP —— 理由见 ``_claim_ownership_for_local_owner``。
+    """
+    if sync_connection.dialect.name != "sqlite":
+        return
+
+    inspector = sa.inspect(sync_connection)
+    if "video_projects" not in set(inspector.get_table_names()):
+        return
+    columns = {c["name"] for c in inspector.get_columns("video_projects")}
+    if "deleted_at" in columns:
+        return
+
+    sync_connection.execute(sa.text(
+        'ALTER TABLE "video_projects" ADD COLUMN deleted_at DATETIME'
+    ))
+    logger.warning("Added missing soft-delete column deleted_at on video_projects")
+    for index in metadata.tables["video_projects"].indexes:
+        if any(column.name == "deleted_at" for column in index.columns):
+            index.create(sync_connection, checkfirst=True)
+
+
 async def init_db() -> None:
     """Create the schema and claim legacy rows for the local owner."""
     from app.models.research_db_models import ResearchArtifact  # noqa: F401
@@ -195,6 +223,9 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(_claim_ownership_for_local_owner, Base.metadata)
+
+    async with engine.begin() as conn:
+        await conn.run_sync(_add_video_project_deleted_at, Base.metadata)
 
 
 async def close_db() -> None:

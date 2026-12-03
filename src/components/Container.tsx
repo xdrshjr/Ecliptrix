@@ -156,6 +156,16 @@ const Container: React.FC<ContainerProps> = ({ activeTask, onUpdateTask, onChatM
             onUpdateTask(activeTask.id, { selectedProjectId: undefined });
           }
         }}
+        /* Clearing `selectedProjectId` both persists the fix (it writes back
+           `ecliptrix-tasks-state-v1`) and re-renders the list — exactly the
+           recovery the audit asks for (audit #1). Only this one field is
+           touched: clearing all local state would drop legitimate preferences
+           such as `scriptGenerationConfig`. */
+        onProjectUnavailable={() => {
+          if (onUpdateTask) {
+            onUpdateTask(activeTask.id, { selectedProjectId: undefined });
+          }
+        }}
       />
     );
   }

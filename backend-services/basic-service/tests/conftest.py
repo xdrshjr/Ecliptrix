@@ -137,6 +137,14 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402  (after shims on purpose)
 )
 from app.models.db_models import Base  # noqa: E402
 
+# Register the effects tables on Base.metadata. ``effects_db_models`` defines
+# ``EffectRenderJob`` / ``EffectDraft`` / ``EffectAsset`` but nothing imported
+# the module here, so ``create_all`` never created ``effect_render_jobs`` and
+# every test that reached ``delete_project`` failed on
+# ``_mark_effects_cancelling`` with "no such table" (pre-existing, verified by
+# stashing the changes under test). Imported for the side effect only.
+import app.models.effects_db_models  # noqa: E402,F401
+
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 

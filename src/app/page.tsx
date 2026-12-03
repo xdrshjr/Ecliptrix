@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import AppTitleBar from '@/components/shell/AppTitleBar';
 import AccountMenu from '@/components/auth/AccountMenu';
+import { GateNotices } from '@/components/auth/SessionGate';
 import VerticalTaskbar from '@/components/VerticalTaskbar';
 import Container from '@/components/Container';
 import SettingsPage from '@/components/settings/SettingsPage';
@@ -153,6 +154,13 @@ export default function HomePage() {
         showSettingsAttention={setupStatus === 'needs-setup'}
         sessionSlot={<AccountMenu />}
       />
+
+      {/* audit #4: the identity-status strips are a LAYOUT row, not an overlay.
+          Sitting between the title bar and the taskbar means their height
+          pushes the taskbar down instead of covering the top 17px of every tab
+          — a mouse click on a tab's centre now lands on the tab. Height is
+          never hard-coded, so a two-line notice simply pushes further. */}
+      <GateNotices inFlow />
 
       <div className="flex-1 flex overflow-hidden">
         {!hydrated ? (

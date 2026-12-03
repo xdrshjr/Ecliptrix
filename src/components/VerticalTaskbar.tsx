@@ -208,7 +208,9 @@ const VerticalTaskbar: React.FC<VerticalTaskbarProps> = ({
                     onClick={(e) => handleTabClose(e, tab.id)}
                     aria-label={t.common.closeTab.replace('{title}', getTaskLabel(tab.type))}
                     title={t.common.closeTab.replace('{title}', getTaskLabel(tab.type))}
-                    className="tab-close"
+                    /* audit #17: measured 20x20. The padding/negative-margin pair
+                       grows the hit area to 24x24 without moving the glyph. */
+                    className="tab-close inline-flex items-center justify-center p-0.5 -m-0.5 min-w-6 min-h-6"
                   >
                     <svg aria-hidden="true" className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

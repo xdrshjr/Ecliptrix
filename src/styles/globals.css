@@ -423,6 +423,13 @@ html, body {
   transition: background-color 0.15s ease, color 0.15s ease;
   color: var(--muted-foreground);
   position: relative;
+  /* audit #17: the collapsed tab measured 31x32, below the 24px floor and far
+     below the 40px touch target. The hit area grows with min-width/height while
+     the icon stays 20px, so the visual size is unchanged. */
+  min-width: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  justify-content: center;
 }
 
 .taskbar-tab:hover {

@@ -43,11 +43,30 @@ function useGateNotices(): Notice[] {
   return notices;
 }
 
-function GateNotices() {
+/**
+ * The identity-status strips (audit #4).
+ *
+ * Exported because the authenticated shell renders them IN THE FLOW, between
+ * the title bar and the taskbar. They used to be wrapped in
+ * `fixed top-10 z-[9999]` inside this file, which took them out of the layout
+ * and put them on top of the taskbar: the amber strip overlapped the tab by
+ * 17px (53% of its height), so clicking a tab's centre hit the banner instead
+ * and nothing happened.
+ *
+ * `inFlow` also tags the container with `data-native-inflow` so the browser
+ * workspace's occlusion logic knows this overlay is part of the layout rather
+ * than something sitting above the native views.
+ */
+export function GateNotices({ inFlow = false }: { inFlow?: boolean } = {}) {
   const notices = useGateNotices();
   if (notices.length === 0) return null;
   return (
-    <div className="flex flex-col">
+    <div
+      className="flex flex-col shrink-0"
+      // Only the in-flow variant needs the marker; the pre-auth one has no
+      // taskbar to collide with.
+      {...(inFlow ? { 'data-native-inflow': '' } : {})}
+    >
       {notices.map((notice) => (
         <div
           key={notice.tone}
@@ -108,9 +127,9 @@ interface SessionGateProps {
  * Renders exactly one of the four identity states (spec §2.7) and is the only
  * place that decides what a signed-out user may see.
  *
- * `authenticated` renders `children` untouched — the workspace keeps owning the
- * full window — with the status strips laid over the title bar area, because a
- * layout-level strip would shift the editor by its own height.
+ * `authenticated` renders `children` untouched. The status strips are rendered
+ * by the authed shell (`page.tsx`) as an in-flow row, NOT overlaid here — see
+ * `GateNotices` for why (audit #4).
  */
 export default function SessionGate({ children }: SessionGateProps) {
   const { status, urlReason } = useSession();
@@ -144,11 +163,12 @@ export default function SessionGate({ children }: SessionGateProps) {
     );
   }
 
+  // audit #4 / review R-08: the strips are NOT rendered here any more. This
+  // branch keeps the window untouched, and `page.tsx` renders `GateNotices`
+  // once, in the flow, between the title bar and the taskbar. Rendering them
+  // here as well would double every notice and re-create the overlap.
   return (
     <div className="h-screen overflow-hidden">
-      <div className="fixed top-10 inset-x-0 z-[9999] flex flex-col">
-        <GateNotices />
-      </div>
       {children}
       {status.mustChangePassword && <ChangePasswordDialog open />}
     </div>

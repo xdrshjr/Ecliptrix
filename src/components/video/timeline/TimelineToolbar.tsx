@@ -63,6 +63,8 @@ interface ToolbarButtonConfig {
   /** Why the button is disabled; appended to the tooltip. */
   disabledHint?: string;
   comingSoon?: boolean;
+  /** `soon` renders a corner dot + dimmed button, weaker than its neighbours. */
+  badge?: 'soon';
   loading?: boolean;
   /** A two-state tool (e.g. Cut): exposes `aria-pressed`. */
   toggle?: boolean;
@@ -350,8 +352,13 @@ const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
         </svg>
       ),
       label: t.timeline.toolbar.transitions,
-      shortcut: t.timeline.shortcuts.transitionsShortcut,
+      /* audit #12: `E` last belonged to BOTH effects and transitions, so the
+         key was ambiguous. Transitions is not shipped, so it drops out of the
+         shortcut table entirely (R-20: remove the entry, never leave it empty
+         — an empty string still produces an `undefined`-keyed lookup). */
+      shortcut: undefined,
       comingSoon: true,
+      badge: 'soon',
       disabled: true,
     }
   ];
@@ -379,7 +386,7 @@ const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
           relative p-1.5 rounded-md transition-all duration-200 flex items-center justify-center w-7 h-7
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1
           ${button.disabled
-            ? 'text-muted-foreground cursor-not-allowed bg-muted'
+            ? `text-muted-foreground cursor-not-allowed bg-muted${button.badge === 'soon' ? ' opacity-40' : ''}`
             : button.isActive
               ? 'text-primary bg-primary-a/15 border border-transparent shadow-inner'
               : button.className || 'text-foreground hover:text-foreground hover:bg-muted active:bg-accent border border-transparent'
@@ -396,6 +403,13 @@ const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
         <span className={button.disabled ? 'opacity-50' : ''}>
           {button.icon}
         </span>
+        {/* audit #12: a corner dot marks "not shipped yet" without extra copy. */}
+        {button.badge === 'soon' && (
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-amber-500"
+          />
+        )}
       </button>
     </PortalTooltip>
   );

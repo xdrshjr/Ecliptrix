@@ -807,7 +807,9 @@ export interface Translations {
     cancel: string;
     confirm: string;
     colon: string;
-    relativeTime: { justNow: string };
+    /** Generic "try again" action (audit #1: the list error needs a retry). */
+    retry: string;
+    relativeTime: { justNow: string; today: string };
   };
   header: {
     languageSelector: string;
@@ -830,6 +832,10 @@ export interface Translations {
     generalAutoSaveNote: string;
     title: string;
     subtitle: string;
+    searchSettings: string;
+    searchSettingsPlaceholder: string;
+    noMatchingSettings: string;
+    clearSearch: string;
     inactive: string;
     edit: string;
     delete: string;
@@ -1190,6 +1196,21 @@ export interface Translations {
     saveError: string;
     loadError: string;
     cover: string;
+    clearSearch: string;
+    clearFilters: string;
+    sortLabel: string;
+    startFromSample: string;
+    deletedWithUndo: string;
+    restore: string;
+    trashFilter: string;
+    deleteConfirmSoft: string;
+    loadErrorHint: string;
+    sampleBadge: string;
+    clearSample: string;
+    loadSampleScript: string;
+    noScriptYet: string;
+    estimatedTotal: string;
+    segmentCount: string;
   };
   welcome: {
     title: string;
@@ -1225,6 +1246,7 @@ export interface Translations {
         invalidJsonFile: string;
         volumeControl: string;
         trackVolumeControl: string;
+        comingSoonBadge: string;
       };
     shortcuts: {
       selectShortcut: string;
@@ -1243,6 +1265,9 @@ export interface Translations {
       currentTool: string;
     };
     trackBar: {
+      actualDuration: string;
+      scriptNotOnTimeline: string;
+      dismissHint: string;
       tracks: string;
       materials: string;
       duration: string;
@@ -2862,6 +2887,7 @@ export interface Translations {
       subtitle: string;
     };
     messagesLabel: string;
+    startFrom: string;
     replying: string;
     clearChatTooltip: string;
     sendMessageTooltip: string;
@@ -4194,7 +4220,7 @@ export interface Translations {
     changePassword: { title: string; current: string; new: string; signOutOthers: string };
     passwordStrength: { weak: string; fair: string; strong: string; excellent: string };
     maintenance: { title: string; download: string };
-    gateDisabled: { badge: string };
+    gateDisabled: { badge: string; title: string; devBadge: string };
     session: { plaintext: string };
     dev: { badge: string };
     /**
@@ -5313,7 +5339,8 @@ export const translations: Record<string, Translations> = {
       cancel: 'Cancel',
       confirm: 'Confirm',
       colon: ': ',
-      relativeTime: { justNow: 'Just now' },
+      retry: 'Retry',
+      relativeTime: { justNow: 'Just now', today: 'Today' },
     },
     header: {
       languageSelector: 'Language',
@@ -5336,6 +5363,10 @@ export const translations: Record<string, Translations> = {
       generalAutoSaveNote: 'Changes take effect immediately and are remembered on this device.',
       title: 'Admin Settings',
       subtitle: 'Manage system settings and users',
+      searchSettings: 'Search settings',
+      searchSettingsPlaceholder: 'Search settings…',
+      noMatchingSettings: 'No settings match your search.',
+      clearSearch: 'Clear search',
       inactive: 'Inactive',
       edit: 'Edit',
       delete: 'Delete',
@@ -5696,6 +5727,21 @@ export const translations: Record<string, Translations> = {
       saveError: 'Failed to save project',
       loadError: 'Failed to load projects',
       cover: 'Cover',
+      clearSearch: 'Clear search',
+      clearFilters: 'Clear filters',
+      sortLabel: 'Sort',
+      startFromSample: 'Start from an example',
+      deletedWithUndo: 'Moved to trash — you can undo within 30 days',
+      restore: 'Restore',
+      trashFilter: 'Trash',
+      deleteConfirmSoft: 'You can restore it from Trash for 30 days.',
+      loadErrorHint: 'Your projects are still on disk. Nothing was lost.',
+      sampleBadge: 'Sample',
+      clearSample: 'Clear sample',
+      loadSampleScript: 'Load the sample script',
+      noScriptYet: 'No script yet. Click "Generate draft" to start.',
+      estimatedTotal: 'Est. total',
+      segmentCount: '{count} segments',
     },
     welcome: {
       title: 'Welcome to Ecliptrix',
@@ -6098,6 +6144,7 @@ export const translations: Record<string, Translations> = {
         invalidJsonFile: 'Please select a JSON format project file',
         volumeControl: 'Volume Control',
         trackVolumeControl: '{type} Volume Control ({volume}%)',
+        comingSoonBadge: 'Soon',
       },
       shortcuts: {
         selectShortcut: 'V',
@@ -6116,6 +6163,9 @@ export const translations: Record<string, Translations> = {
         currentTool: 'Current tool: {tool}',
       },
       trackBar: {
+        actualDuration: 'Actual',
+        scriptNotOnTimeline: 'The script has not been laid on the timeline yet',
+        dismissHint: 'Dismiss',
         tracks: 'Tracks',
         materials: 'Materials',
         duration: 'Duration',
@@ -7371,6 +7421,7 @@ export const translations: Record<string, Translations> = {
         subtitle: 'Send a message to start the conversation',
       },
       messagesLabel: 'messages',
+      startFrom: 'Start from',
       replying: 'Replying...',
       clearChatTooltip: 'Clear chat history',
       sendMessageTooltip: 'Send message',
@@ -8898,7 +8949,11 @@ export const translations: Record<string, Translations> = {
         excellent: 'Excellent',
       },
       maintenance: { title: 'Maintenance in progress', download: 'Open download page' },
-      gateDisabled: { badge: 'Identity gate is disabled (ECLIPTRIX_AUTH_GATE=off)' },
+      gateDisabled: {
+        badge: 'Identity gate is disabled (ECLIPTRIX_AUTH_GATE=off)',
+        title: 'Local only',
+        devBadge: 'DEV',
+      },
       session: { plaintext: 'This device cannot encrypt the session file; tokens are stored in plain text — do not use it on a shared machine.' },
       dev: { badge: 'Development mode: identity gate disabled' },
       deleted: {
@@ -10018,7 +10073,8 @@ export const translations: Record<string, Translations> = {
       cancel: '取消',
       confirm: '确定',
       colon: '：',
-      relativeTime: { justNow: '刚刚' },
+      retry: '重试',
+      relativeTime: { justNow: '刚刚', today: '今天' },
     },
     header: {
       languageSelector: '语言',
@@ -10041,6 +10097,10 @@ export const translations: Record<string, Translations> = {
       generalAutoSaveNote: '修改立即生效，并保存在本机。',
       title: '管理员设置',
       subtitle: '管理系统设置和用户',
+      searchSettings: '搜索设置',
+      searchSettingsPlaceholder: '搜索设置项…',
+      noMatchingSettings: '没有匹配的设置项。',
+      clearSearch: '清除搜索',
       inactive: '未激活',
       edit: '编辑',
       delete: '删除',
@@ -10401,6 +10461,21 @@ export const translations: Record<string, Translations> = {
       saveError: '保存项目失败',
       loadError: '加载项目失败',
       cover: '封面',
+      clearSearch: '清除搜索',
+      clearFilters: '清除筛选',
+      sortLabel: '排序',
+      startFromSample: '从示例项目开始',
+      deletedWithUndo: '已移入回收站，30 天内可撤销',
+      restore: '恢复',
+      trashFilter: '已删除',
+      deleteConfirmSoft: '删除后 30 天内可从「已删除」恢复。',
+      loadErrorHint: '项目仍在本地磁盘上，没有丢失任何内容。',
+      sampleBadge: '示例',
+      clearSample: '清空样板',
+      loadSampleScript: '载入示例脚本',
+      noScriptYet: '还没有脚本。点击「生成初稿」开始创作。',
+      estimatedTotal: '预估总时长',
+      segmentCount: '{count} 个片段',
     },
     welcome: {
       title: '欢迎使用 Ecliptrix',
@@ -10803,6 +10878,7 @@ export const translations: Record<string, Translations> = {
         invalidJsonFile: '请选择JSON格式的项目文件',
         volumeControl: '音量控制',
         trackVolumeControl: '{type}音量控制 ({volume}%)',
+        comingSoonBadge: '即将推出',
       },
       shortcuts: {
         selectShortcut: 'V',
@@ -10821,6 +10897,9 @@ export const translations: Record<string, Translations> = {
         currentTool: '当前工具: {tool}',
       },
       trackBar: {
+        actualDuration: '实际时长',
+        scriptNotOnTimeline: '脚本还没有生成到时间轴',
+        dismissHint: '知道了',
         tracks: '轨道',
         materials: '素材',
         duration: '时长',
@@ -12074,6 +12153,7 @@ export const translations: Record<string, Translations> = {
         subtitle: '发送消息以开始对话',
       },
       messagesLabel: '条消息',
+      startFrom: '从这里开始',
       replying: '回复中',
       clearChatTooltip: '清空聊天记录',
       sendMessageTooltip: '发送消息',
@@ -13600,7 +13680,11 @@ export const translations: Record<string, Translations> = {
         excellent: '极强',
       },
       maintenance: { title: '维护中', download: '打开下载页' },
-      gateDisabled: { badge: '身份闸门已关闭（ECLIPTRIX_AUTH_GATE=off）' },
+      gateDisabled: {
+        badge: '身份闸门已关闭（ECLIPTRIX_AUTH_GATE=off）',
+        title: '仅限本机使用',
+        devBadge: 'DEV',
+      },
       session: { plaintext: '本机无法加密会话文件，登录凭证以明文保存；请勿在共用电脑上使用。' },
       dev: { badge: '开发模式：身份闸门未启用' },
       deleted: {

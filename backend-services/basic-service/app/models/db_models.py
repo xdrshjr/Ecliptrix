@@ -178,11 +178,15 @@ class VideoProject(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     last_opened_at = Column(DateTime(timezone=True), nullable=True)
+    # 非空 = 已软删除（审计 #13）。"删除"只置这一列，行与 project_data 保留，
+    # 撤销才能连脚本一起恢复；purge_expired_trash 到期后走硬删除的同一级联。
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         Index("ix_video_projects_user_updated", "user_id", "updated_at"),
         Index("ix_video_projects_user_category", "user_id", "category_id"),
         Index("ix_video_projects_user_lastopened", "user_id", "last_opened_at"),
+        Index("ix_video_projects_user_deleted", "user_id", "deleted_at"),
     )
 
 

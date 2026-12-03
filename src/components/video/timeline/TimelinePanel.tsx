@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useImperativeHandle, useRef, useMemo } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TimelineState, Track, TimelineItem, MaterialItem } from '@/types';
 import { useLocale } from '@/contexts/LocaleContext';
@@ -133,6 +133,10 @@ interface TimelinePanelProps {
   materialsLoaded?: boolean;
   /** Forwarded to the bottom bar's left end (workbench panel toggles). */
   footerLeading?: React.ReactNode;
+  /** The project has script segments (audit #21). Combined with an empty
+   *  timeline this is what raises the one-off "script is not on the timeline
+   *  yet" hint — the two durations otherwise look contradictory. */
+  scriptHasSegments?: boolean;
 }
 
 /**
@@ -181,11 +185,30 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
   onRetryLocalDownload,
   materialsLoaded = false,
   footerLeading,
+  scriptHasSegments = false,
 }, ref) => {
   const { t, locale } = useLocale();
   const { showSuccess, showError, showInfo, showWarning } = useNotification();
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
+  /* audit #21: one-off guidance, not a preference — sessionStorage, per project,
+     so switching projects still explains itself while re-opening the same one
+     does not nag. */
+  const hintKey = `ecliptrix-hint-dismissed:${projectId ?? taskId}:script-not-on-timeline`;
+  const [showScriptHint, setShowScriptHint] = useState(() => {
+    // `use client` still renders once on the server: reading `window` in an
+    // initialiser would throw there.
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.sessionStorage.getItem(hintKey) !== '1';
+    } catch {
+      return true; // restricted webview: remind rather than crash
+    }
+  });
+  const dismissScriptHint = useCallback(() => {
+    try { window.sessionStorage.setItem(hintKey, '1'); } catch { /* degrade */ }
+    setShowScriptHint(false);
+  }, [hintKey]);
   const materialsRef = useRef(materials);
   materialsRef.current = materials;
   useEffect(() => {
@@ -331,6 +354,10 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
     useShallow((state) => ({ isDragging: state.isDragging, isResizing: state.isResizing, isInteracting: state.isInteracting })),
   );
   const externalEditLock = useTimelineStore((state) => state.externalEditLock);
+  // audit #21: how many clips actually sit on the timeline right now.
+  const clipCount = useTimelineStore((state) =>
+    state.tracks.reduce((total, track) => total + track.items.length, 0),
+  );
 
   // Fix C: item flagged by a cross-track drag commit to be scrolled into view.
   const pendingScrollItemId = useTimelineStore((state) => state.pendingScrollItemId);
@@ -1526,6 +1553,25 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
         isMaterialMissing={isMaterialMissing} projectId={taskId}
         footerLeading={footerLeading}
       />
+
+      {/* audit #21: script has an estimated length but nothing is on the
+          timeline yet. Shown once per project per session — `localStorage`
+          would make it a preference, and this is guidance, not a setting. */}
+      {scriptHasSegments && clipCount === 0 && showScriptHint && (
+        <div
+          className="flex items-center gap-2 px-3 py-1.5 text-xs bg-primary/10 text-primary border-b border-primary/20"
+          role="status"
+        >
+          <span className="flex-1">{t.timeline.trackBar.scriptNotOnTimeline}</span>
+          <button
+            type="button"
+            onClick={() => dismissScriptHint()}
+            className="px-2 py-0.5 rounded hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {t.timeline.trackBar.dismissHint}
+          </button>
+        </div>
+      )}
 
       <DragTimeBadge containerRef={panelRef} />
       <SelectedSegmentReveal trackScrollRef={trackScrollRef} />

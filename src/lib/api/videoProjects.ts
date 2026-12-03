@@ -97,6 +97,8 @@ export interface ListProjectsParams {
   sort?: 'recent' | 'created' | 'name';
   limit?: number;
   offset?: number;
+  /** Trash filter (audit #13). Default false: deleted projects stay invisible. */
+  includeDeleted?: boolean;
 }
 
 /**
@@ -122,6 +124,7 @@ export async function listVideoProjects(
   if (params.sort) qs.set('sort', params.sort);
   if (params.limit !== undefined) qs.set('limit', String(params.limit));
   if (params.offset !== undefined) qs.set('offset', String(params.offset));
+  if (params.includeDeleted) qs.set('include_deleted', 'true');
 
   const path =
     qs.toString().length > 0
@@ -180,8 +183,22 @@ export async function updateVideoProject(
   return res.data;
 }
 
+/**
+ * Soft-delete a project (audit #13). The row survives the retention window so
+ * `restoreVideoProject` can bring it back with its scripts intact.
+ */
 export async function deleteVideoProject(projectId: string): Promise<void> {
   await http.del(`/api/video-projects/${encodeURIComponent(projectId)}`);
+}
+
+/** Undo a soft delete (§5.4). Idempotent for a live project. */
+export async function restoreVideoProject(
+  projectId: string,
+): Promise<VideoProjectRecord> {
+  const res = await http.post<BaseEnvelope<VideoProjectRecord>>(
+    `/api/video-projects/${encodeURIComponent(projectId)}/restore`,
+  );
+  return res.data;
 }
 
 // ────────────────────────────────────────────────────────────────────────────

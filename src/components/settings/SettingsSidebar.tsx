@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 
 export type SettingsMenuItem =
@@ -46,6 +46,24 @@ const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
   attentionItems = [],
 }) => {
   const { t } = useLocale();
+  // audit #11: 17 categories in one flat column with no way to search them.
+  // Query state stays local — it only affects what this list renders.
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Ctrl/Cmd+K focuses the search, but ONLY while the settings centre is
+  // mounted (never a global shortcut: the editor already owns single letters
+  // such as E / M / S — review R-11).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Three groups instead of nine flat rows: the owner is looking for either an
   // app preference, an AI credential, or a media tool — never all nine at once.
@@ -191,10 +209,61 @@ const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
     },
   ];
 
+  const trimmedQuery = query.trim().toLowerCase();
+  // Match label OR description, case-insensitively; a group with no surviving
+  // entry hides entirely so the result reads as a filtered list, not a list
+  // full of empty headings.
+  // `groups` is rebuilt every render (it reads `t`), so it cannot be a memo
+  // dependency without recomputing anyway. Filtering is cheap (17 items) and
+  // depends only on the query — that keeps the warning away without adding a
+  // second source of truth for the menu.
+  const visibleGroups = trimmedQuery
+    ? groups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter(
+            (item) =>
+              item.label.toLowerCase().includes(trimmedQuery) ||
+              item.description.toLowerCase().includes(trimmedQuery),
+          ),
+        }))
+        .filter((group) => group.items.length > 0)
+    : groups;
+
   return (
     <div className="w-full h-full bg-card border-r border-border overflow-y-auto">
       <div className="p-6 space-y-6">
-        {groups.map((group) => (
+        <div className="relative">
+          <input
+            ref={searchRef}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label={t.adminSettings.searchSettings}
+            placeholder={t.adminSettings.searchSettingsPlaceholder}
+            className="w-full pl-3 pr-8 py-1.5 text-sm bg-muted/40 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label={t.adminSettings.clearSearch}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        {trimmedQuery && visibleGroups.length === 0 && (
+          <p className="px-4 text-xs text-muted-foreground">
+            {t.adminSettings.noMatchingSettings}
+          </p>
+        )}
+
+        {visibleGroups.map((group) => (
           <nav key={group.id} aria-label={group.title}>
             <h2 className="px-4 mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {group.title}

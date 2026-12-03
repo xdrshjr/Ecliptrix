@@ -30,6 +30,7 @@ from app.models.video_project_models import (
     VideoProjectCategoryResponse,
     VideoProjectDeletedData,
     VideoProjectDeletedResponse,
+    RestoreVideoProjectResponse,
     VideoProjectListData,
     VideoProjectListResponse,
     VideoProjectResponse,
@@ -173,6 +174,7 @@ async def list_video_projects(
     sort: str = Query("recent", pattern="^(recent|created|name)$"),
     limit: int = Query(100, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    include_deleted: bool = Query(False),
     accept_language: Optional[str] = Header(None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db_session),
 ) -> VideoProjectListResponse:
@@ -186,6 +188,7 @@ async def list_video_projects(
         limit=limit,
         offset=offset,
         locale=accept_language,
+        include_deleted=include_deleted,
     )
     return VideoProjectListResponse(
         success=True,
@@ -215,20 +218,35 @@ async def create_video_project(
     )
 
 
+def _project_not_found() -> HTTPException:
+    """带显式 ``error_code`` 的 404（评审 R-05）。
+
+    全局处理把字符串 ``detail`` 归一成 ``HTTP_404``；传 dict 才能让真实原因
+    机器可读（仓库既有先例：``frame_pack_router`` / ``media_proxy_router``）。
+    前端 #1 的自愈只判 404 状态码，所以两条路对它都没有影响。
+    """
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail={"error_code": "PROJECT_NOT_FOUND", "message": "Project not found"},
+    )
+
+
 @router.get("/{project_id}", response_model=VideoProjectResponse)
 async def get_video_project(
     project_id: str,
+    include_deleted: bool = Query(False),
     db: AsyncSession = Depends(get_db_session),
 ) -> VideoProjectResponse:
     user_id = LOCAL_OWNER_ID
     record = await video_project_service.get_project(
-        db=db, user_id=user_id, project_id=project_id, touch_last_opened=True
+        db=db,
+        user_id=user_id,
+        project_id=project_id,
+        touch_last_opened=True,
+        include_deleted=include_deleted,
     )
     if record is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+        raise _project_not_found()
     return VideoProjectResponse(
         success=True,
         message="Project loaded successfully",
@@ -247,10 +265,7 @@ async def update_video_project(
         db=db, user_id=user_id, project_id=project_id, payload=payload
     )
     if record is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+        raise _project_not_found()
     return VideoProjectResponse(
         success=True,
         message="Project updated successfully",
@@ -263,17 +278,40 @@ async def delete_video_project(
     project_id: str,
     db: AsyncSession = Depends(get_db_session),
 ) -> VideoProjectDeletedResponse:
+    """软删除（审计 #13）。幂等：第二次调用返回同一 ``deleted_at``
+    （评审 R-11），撤销按钮被连点也不会报错。"""
     user_id = LOCAL_OWNER_ID
-    deleted = await video_project_service.delete_project(
+    details = await video_project_service.soft_delete_project(
         db=db, user_id=user_id, project_id=project_id
     )
-    if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    if details is None:
+        raise _project_not_found()
     return VideoProjectDeletedResponse(
         success=True,
-        message="Project deleted successfully",
-        data=VideoProjectDeletedData(deleted=True, id=project_id),
+        message="Project moved to trash",
+        data=VideoProjectDeletedData(
+            deleted=True,
+            id=details["id"],
+            deleted_at=details["deleted_at"],
+            purge_after=details["purge_after"],
+        ),
+    )
+
+
+@router.post("/{project_id}/restore", response_model=RestoreVideoProjectResponse)
+async def restore_video_project(
+    project_id: str,
+    db: AsyncSession = Depends(get_db_session),
+) -> RestoreVideoProjectResponse:
+    """撤销软删除（§5.4）。对未删除项目幂等。"""
+    user_id = LOCAL_OWNER_ID
+    record = await video_project_service.restore_project(
+        db=db, user_id=user_id, project_id=project_id
+    )
+    if record is None:
+        raise _project_not_found()
+    return RestoreVideoProjectResponse(
+        success=True,
+        message="Project restored successfully",
+        data=record,
     )

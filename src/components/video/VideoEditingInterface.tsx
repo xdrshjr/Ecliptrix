@@ -64,7 +64,7 @@ import type { NarrationCompleteMode } from './types/videoEditingTypes';
 import { useConvertToScript } from './hooks/useConvertToScript';
 import { useVideoUnderstandingScript } from './hooks/useVideoUnderstandingScript';
 import VideoUnderstandingScriptModal from './components/VideoUnderstandingScriptModal';
-import { getMockScriptSegments, mockVideoPreview } from './data';
+import { mockVideoPreview } from './data';
 import { useLocale } from '@/contexts/LocaleContext';
 import type { CoverAspectRatio } from '@/types/videoCover';
 import { CoverStudio } from './cover/CoverStudio';
@@ -2198,8 +2198,16 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
 
   // 段落中心工作台（spec segment-centric-editor-workbench §3）。段落派生唯一来源（RV-01）：
   // 与传给 ScriptPanel / MaterialsPanel 的是同一对值；其余接线在 useWorkbenchWiring。
+  // audit #5: a brand-new project must be genuinely empty. This used to fall
+  // back to `getMockScriptSegments(locale)`, which injected 3 segments / 12
+  // sentences of tutorial copy as if they were the user's own content — while
+  // the panel simultaneously rendered "还没有脚本". Sample copy is now only ever
+  // loaded on an explicit request (empty state → "start from an example").
+  // `getMockScriptSegments` stays exported: `isPlaceholderScript` /
+  // `PLACEHOLDER_SEGMENT_IDS` remain the single source of "is this sample
+  // data?" (review R-01 — remove the injection, never the module).
   const editorSegments = useMemo(
-    () => content?.scriptSegments || getMockScriptSegments(locale), [content?.scriptSegments, locale]);
+    () => content?.scriptSegments ?? [], [content?.scriptSegments]);
   const { links: segmentLinks, playingSegmentId } = useSegmentLinks({ segments: editorSegments,
     materials: materialManagement.allMaterials, isPlaceholderScript: !content?.scriptSegments,
     currentTime: timelineCurrentTime, defaultVoiceId: content?.defaultVoiceId });
@@ -2335,6 +2343,9 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
             onRetryLocalDownload={materialManagement.retryLocalDownload}
             // content 非空即素材库已从项目数据载入；此前不标记「素材缺失」(N-01)
             materialsLoaded={content !== null}
+            /* audit #21: lets the timeline distinguish "no script" from
+               "script exists but was never laid on the timeline". */
+            scriptHasSegments={editorSegments.length > 0}
             footerLeading={<FooterToolbar {...workbench.footerToolbarProps} />}
           />
         }

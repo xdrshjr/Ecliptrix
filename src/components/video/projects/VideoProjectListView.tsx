@@ -12,20 +12,27 @@ import {
   deleteVideoProjectCategory,
   listVideoProjectCategories,
   listVideoProjects,
+  restoreVideoProject,
   updateVideoProject,
   updateVideoProjectCategory,
 } from '@/lib/api/videoProjects';
+import { getMockScriptSegments } from '@/components/video/data/mockScriptSegments';
 import type {
   MaterialItem,
+  ScriptSegment,
   VideoProjectCategory,
   VideoProjectListItem,
 } from '@/types';
 import ProjectSidebar, { type SidebarSelection } from './ProjectSidebar';
 import ProjectCard from './ProjectCard';
+import ProjectEmptyState from './ProjectEmptyState';
 import ProjectFormDialog, { type ProjectFormValues } from './ProjectFormDialog';
 import CategoryFormDialog, { type CategoryFormValues } from './CategoryFormDialog';
 
 type SortKey = 'recent' | 'created' | 'name';
+
+/** Three states, not a bare boolean: "failed" needs its own exit (audit #1). */
+type ListState = 'loading' | 'ready' | 'error';
 
 interface VideoProjectListViewProps {
   /** Called when the user opens a project — typically wires through to
@@ -45,14 +52,19 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
   incomingMaterials,
   onConsumeIncoming,
 }) => {
-  const { t } = useLocale();
-  const { showError, showSuccess } = useNotification();
+  // `locale` is needed to build the sample script in the user's language
+  // (empty state → "start from an example", audit #19).
+  const { t, locale } = useLocale();
+  const { showSuccess, showError } = useNotification();
 
   // ── server data ─────────────────────────────────────────────────────────
   const [categories, setCategories] = useState<VideoProjectCategory[]>([]);
   const [projects, setProjects] = useState<VideoProjectListItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [listState, setListState] = useState<ListState>('loading');
+  // Only a MANUAL retry raises a toast: the inline branch already says it
+  // failed, so raising both is the same fact told twice (audit #1).
+  const retryRef = useRef(false);
 
   // ── filter state ───────────────────────────────────────────────────────
   const [selection, setSelection] = useState<SidebarSelection>({ kind: 'recent' });
@@ -74,6 +86,9 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
     onConfirm: () => void;
   } | null>(null);
 
+  /** True while viewing the trash — cards restore instead of opening (R-06). */
+  const showDeleted = selection.kind === 'trash';
+
   // Fetch categories
   const fetchCategories = useCallback(async () => {
     try {
@@ -86,28 +101,52 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
 
   // Fetch projects (driven by selection / search / sort)
   const fetchProjects = useCallback(async () => {
-    setLoading(true);
+    setListState('loading');
     try {
       const params: {
         category_id?: string;
         search?: string;
         sort: SortKey;
+        includeDeleted?: boolean;
       } = { sort };
       if (selection.kind === 'category') params.category_id = selection.id;
       else if (selection.kind === 'uncategorized')
         params.category_id = '__uncategorized__';
+      if (showDeleted) params.includeDeleted = true;
       if (search.trim()) params.search = search.trim();
 
       const res = await listVideoProjects(params);
-      setProjects(res.items);
-      setTotal(res.total);
+      // `include_deleted=true` is defined as "everything, deleted or not"
+      // (§5.1), because the backend keeps ONE filter list for both modes.
+      // The Trash view is a filter of its own, so the selection happens
+      // here — otherwise live projects appear in Trash, where clicking a
+      // card is a deliberate no-op (review R-06).
+      const rows = showDeleted
+        ? res.items.filter((item) => Boolean(item.deleted_at))
+        : res.items;
+      setProjects(rows);
+      setTotal(showDeleted ? rows.length : res.total);
+      setListState('ready');
+      // A successful load ends the retry episode. Leaving the flag set
+      // would make the NEXT automatic failure raise a toast the user
+      // never asked for (§3.2 B-1 item 7).
+      retryRef.current = false;
     } catch (err) {
       console.error('[VideoProjectListView] Failed to load projects', err);
-      showError(t.videoProjects.loadError);
-    } finally {
-      setLoading(false);
+      // Keep the previous rows: one blip must not wipe a list the user is
+      // looking at. Only the state flips to error.
+      setListState('error');
+      if (retryRef.current) {
+        retryRef.current = false;
+        showError({ i18nKey: 'videoProjects.loadError' });
+      }
     }
-  }, [selection, search, sort, showError, t.videoProjects.loadError]);
+  }, [selection, search, sort, showDeleted, showError]);
+
+  const retryFetch = useCallback(() => {
+    retryRef.current = true;
+    void fetchProjects();
+  }, [fetchProjects]);
 
   // Initial load + refetch on filter change
   useEffect(() => {
@@ -153,7 +192,7 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
       } catch (err) {
         handoffConsumedRef.current = false; // allow retry
         console.error('[VideoProjectListView] Auto-create from handoff failed', err);
-        showError(t.videoProjects.saveError);
+        showError({ i18nKey: 'videoProjects.saveError' });
       }
     })();
   }, [
@@ -175,11 +214,38 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
         category_id: values.category_id || undefined,
       });
       setProjectDialog(null);
-      showSuccess(t.videoProjects.saved);
+      showSuccess({ i18nKey: 'videoProjects.saved' });
       onOpenProject(created.id);
     } catch (err) {
       console.error('[VideoProjectListView] Create project failed', err);
-      showError(t.videoProjects.saveError);
+      showError({ i18nKey: 'videoProjects.saveError' });
+    }
+  };
+
+  /**
+   * Secondary empty-state path (audit #19): create a project that already has
+   * usable content, so the AI/sample story is reachable before the user has to
+   * understand the empty editor. The segments are the SAME source the editor's
+   * "load sample" link uses, and each carries `origin: 'sample'` so the panel
+   * can label them (audit #5).
+   */
+  const handleStartFromSample = async () => {
+    try {
+      const sampleSegments: ScriptSegment[] = getMockScriptSegments(locale)
+        .map((segment) => ({ ...segment, origin: 'sample' as const }));
+      const created = await createVideoProject({
+        name: t.videoProjects.startFromSample,
+        project_data: {
+          markdownContent: '',
+          scriptSegments: sampleSegments,
+          lastModified: new Date().toISOString(),
+        },
+      });
+      void fetchProjects();
+      onOpenProject(created.id);
+    } catch (err) {
+      console.error('[VideoProjectListView] Create sample project failed', err);
+      showError({ i18nKey: 'videoProjects.saveError' });
     }
   };
 
@@ -194,11 +260,11 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
         category_id: values.category_id ?? null,
       });
       setProjectDialog(null);
-      showSuccess(t.videoProjects.saved);
+      showSuccess({ i18nKey: 'videoProjects.saved' });
       void fetchProjects();
     } catch (err) {
       console.error('[VideoProjectListView] Rename project failed', err);
-      showError(t.videoProjects.saveError);
+      showError({ i18nKey: 'videoProjects.saveError' });
     }
   };
 
@@ -211,23 +277,41 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
     const interpolate = (template: string) => template.split('{name}').join(safeName);
     setConfirmation({
       title: interpolate(t.videoProjects.deleteConfirmTitle),
-      message: interpolate(t.videoProjects.deleteConfirm),
+      // Soft delete makes "此操作不可撤销" a lie, so the body now states the
+      // real window (audit #13). The destructive colour is unchanged.
+      message: `${interpolate(t.videoProjects.deleteConfirmSoft)}`,
       onConfirm: async () => {
         try {
           await deleteVideoProject(project.id);
           try { await clearProjectPending(project.id); }
           catch (error) {
             console.error('[effects] Deleted project recovery cleanup failed', error);
-            showError(t.effects.errors.EFFECT_LOCAL_STATE_UNAVAILABLE);
+            showError({ i18nKey: 'effects.errors.EFFECT_LOCAL_STATE_UNAVAILABLE' });
           }
           setConfirmation(null);
           void fetchProjects();
+          // The undo window IS the toast's lifetime — no custom timer.
+          showSuccess({ i18nKey: 'videoProjects.deletedWithUndo' }, 10000, {
+            actionLabel: { i18nKey: 'videoProjects.restore' },
+            onAction: () => { void handleRestoreProject(project.id); },
+          });
         } catch (err) {
           console.error('[VideoProjectListView] Delete project failed', err);
-          showError(t.videoProjects.saveError);
+          showError({ i18nKey: 'videoProjects.saveError' });
         }
       },
     });
+  };
+
+  const handleRestoreProject = async (projectId: string) => {
+    try {
+      await restoreVideoProject(projectId);
+      showSuccess({ i18nKey: 'videoProjects.restore' });
+      void fetchProjects();
+    } catch (err) {
+      console.error('[VideoProjectListView] Restore project failed', err);
+      showError({ i18nKey: 'videoProjects.saveError' });
+    }
   };
 
   const handleCreateCategory = async (values: CategoryFormValues) => {
@@ -237,7 +321,7 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
       void fetchCategories();
     } catch (err) {
       console.error('[VideoProjectListView] Create category failed', err);
-      showError(t.videoProjects.saveError);
+      showError({ i18nKey: 'videoProjects.saveError' });
     }
   };
 
@@ -251,7 +335,7 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
       void fetchCategories();
     } catch (err) {
       console.error('[VideoProjectListView] Rename category failed', err);
-      showError(t.videoProjects.saveError);
+      showError({ i18nKey: 'videoProjects.saveError' });
     }
   };
 
@@ -271,7 +355,7 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
           void fetchProjects();
         } catch (err) {
           console.error('[VideoProjectListView] Delete category failed', err);
-          showError(t.videoProjects.saveError);
+          showError({ i18nKey: 'videoProjects.saveError' });
         }
       },
     });
@@ -283,9 +367,16 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
     if (selection.kind === 'all') return t.videoProjects.all;
     if (selection.kind === 'recent') return t.videoProjects.recent;
     if (selection.kind === 'uncategorized') return t.videoProjects.uncategorized;
+    if (selection.kind === 'trash') return t.videoProjects.trashFilter;
     const cat = categories.find((c) => c.id === selection.id);
     return cat?.name ?? t.videoProjects.cardsHeading;
   }, [selection, categories, t.videoProjects]);
+
+  // audit #7: the toolbar's primary button is demoted only when the EMPTY
+  // STATE is what the user sees. A zero-result search keeps it primary — the
+  // user needs "new project" most at exactly that moment.
+  const isEmptyResult = listState === 'ready' && projects.length === 0;
+  const demoteToolbarCreate = isEmptyResult && !search.trim() && selection.kind !== 'trash';
 
   return (
     <div className="flex-1 flex h-full min-h-0 bg-background">
@@ -306,20 +397,25 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
 
       {/* Right side (~70%) */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Toolbar */}
-        <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+        {/* Toolbar — audit #10: wraps on narrow viewports instead of
+            overflowing off-screen (the old fixed `w-64` search pushed the
+            buttons past innerWidth at 390px). */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 px-3 sm:px-6 py-3 sm:py-4 border-b border-border">
           <h1 className="text-lg font-semibold text-foreground">{headingLabel}</h1>
-          <div className="flex-1" />
-          <div className="relative">
+          <div className="hidden sm:block flex-1" />
+          <div className="relative min-w-0 flex-1 sm:flex-none order-3 sm:order-none w-full sm:w-auto">
             <input
-              type="text"
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.videoProjects.searchPlaceholder}
-              className="w-64 pl-9 pr-3 py-1.5 text-sm bg-muted/40 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/40"
+              /* audit #15: a stable accessible name, independent of the
+                 placeholder (which disappears once typing starts). */
+              aria-label={t.videoProjects.search}
+              className="w-full sm:w-64 pl-9 pr-9 py-1.5 text-sm bg-muted/40 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/40"
             />
             <svg
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -327,11 +423,34 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
             >
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
             </svg>
+            {/* audit #8: the in-field ✕ clears ONLY the search term, so a
+                category filter the user picked survives. "Clear filters" in the
+                empty state is the coarser exit — two granularities, on purpose. */}
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label={t.videoProjects.clearSearch}
+                title={t.videoProjects.clearSearch}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent"
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
           </div>
+          {/* audit #9: a visible prefix separates "sort by recently opened"
+              from the "Recently opened" filter tab; the aria-label removes the
+              same ambiguity for screen readers. */}
+          <span className="hidden sm:inline text-xs text-muted-foreground" aria-hidden="true">
+            {t.videoProjects.sortLabel}
+          </span>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
-            className="px-3 py-1.5 text-sm bg-muted/40 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/40"
+            aria-label={t.videoProjects.sortLabel}
+            className="w-full sm:w-auto px-3 py-1.5 text-sm bg-muted/40 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/40"
           >
             <option value="recent">{t.videoProjects.sortRecent}</option>
             <option value="created">{t.videoProjects.sortCreated}</option>
@@ -340,7 +459,11 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
           <button
             type="button"
             onClick={() => setProjectDialog({ mode: 'create' })}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:opacity-90 transition-opacity"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-opacity ${
+              demoteToolbarCreate
+                ? 'bg-muted text-foreground hover:bg-accent'
+                : 'bg-primary text-primary-foreground hover:opacity-90'
+            }`}
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -350,8 +473,8 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
         </div>
 
         {/* Cards */}
-        <div className="flex-1 overflow-y-auto px-6 py-5">
-          {loading ? (
+        <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-5">
+          {listState === 'loading' && projects.length === 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div
@@ -366,45 +489,54 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
                 </div>
               ))}
             </div>
-          ) : projects.length === 0 ? (
+          ) : listState === 'error' && projects.length === 0 ? (
+            /* audit #1 expectation 3: the LIST failing is the only case that
+               shows an error — and it comes with a retry, not just "back". */
             <div className="h-full flex items-center justify-center">
               <div className="text-center max-w-sm">
-                <div className="w-16 h-16 mx-auto mb-4 rounded-md bg-primary/10 flex items-center justify-center">
-                  <svg className="w-8 h-8 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <h3 className="text-base font-semibold text-foreground mb-2">
-                  {search.trim()
-                    ? t.videoProjects.noResults
-                    : t.videoProjects.emptyTitle}
-                </h3>
-                {!search.trim() && (
-                  <>
-                    <p className="text-sm text-muted-foreground mb-4">
-                      {t.videoProjects.emptyHint}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setProjectDialog({ mode: 'create' })}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:opacity-90"
-                    >
-                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                      </svg>
-                      {t.videoProjects.newProject}
-                    </button>
-                  </>
-                )}
+                <p className="text-sm font-medium text-foreground mb-1">
+                  {t.videoProjects.loadError}
+                </p>
+                <p className="text-xs text-muted-foreground mb-4">
+                  {t.videoProjects.loadErrorHint}
+                </p>
+                <button
+                  type="button"
+                  onClick={retryFetch}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:opacity-90"
+                >
+                  {t.common.retry}
+                </button>
               </div>
             </div>
+          ) : projects.length === 0 ? (
+            <ProjectEmptyState
+              isFiltered={
+        !!search.trim()
+        || selection.kind === 'category'
+        || selection.kind === 'uncategorized'
+        // An empty Trash is "nothing matches this filter", not "no projects
+        // yet" — offering «新建项目» there would answer the wrong question.
+        || selection.kind === 'trash'
+      }
+              onCreateProject={() => setProjectDialog({ mode: 'create' })}
+              onStartFromSample={handleStartFromSample}
+              onClearFilters={() => {
+                setSearch('');
+                setSelection({ kind: 'all' });
+              }}
+            />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {projects.map((p) => (
                 <ProjectCard
                   key={p.id}
                   project={p}
-                  onOpen={() => onOpenProject(p.id)}
+                  /* Kept in the grid so the last row does not reflow on open. */
+                  onOpen={() => {
+                    if (showDeleted) return; // R-06: trash cards restore only
+                    onOpenProject(p.id);
+                  }}
                   onRename={() =>
                     setProjectDialog({
                       mode: 'edit',
@@ -417,6 +549,7 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
                     })
                   }
                   onDelete={() => handleDeleteProject(p)}
+                  onRestore={showDeleted ? () => { void handleRestoreProject(p.id); } : undefined}
                 />
               ))}
             </div>

@@ -1,17 +1,21 @@
 'use client';
 
 import React from 'react';
-import Toast, { ToastProps } from './Toast';
+import Toast from './Toast';
+import type { LocalizedText } from '@/contexts/NotificationContext';
 
 export interface ToastItem {
   id: string;
-  message: string;
+  message: LocalizedText;
   type?: 'success' | 'error' | 'info' | 'warning';
   duration?: number;
+  /** Single inline action (e.g. undo). Mutually exclusive with confirmAction. */
+  actionLabel?: LocalizedText;
+  onAction?: () => void;
   confirmAction?: {
     onConfirm: () => void;
-    confirmLabel?: string;
-    cancelLabel?: string;
+    confirmLabel?: LocalizedText;
+    cancelLabel?: LocalizedText;
   };
 }
 
@@ -35,6 +39,8 @@ const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onRemoveToast }
           type={toast.type}
           duration={toast.duration}
           onClose={onRemoveToast}
+          actionLabel={toast.actionLabel}
+          onAction={toast.onAction}
           confirmAction={toast.confirmAction}
         />
       ))}

@@ -6,6 +6,7 @@ import { resetVideoEditingStore } from '@/stores/videoEditingStore';
 import { useNotification } from '@/contexts/NotificationContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { getVideoProject, updateVideoProject } from '@/lib/api/videoProjects';
+import { ApiError } from '@/lib/api/http-client';
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog';
 import { useTimelineStore } from '@/components/video/timeline/store';
 import type { Conversation, MaterialItem, VideoEditingTaskContent } from '@/types';
@@ -93,6 +94,11 @@ interface VideoEditorContainerProps {
   /** Called when the user clicks "Back to projects" — should clear the
    *  parent task's `selectedProjectId`. */
   onCloseProject: () => void;
+  /** Called when the project does not exist (HTTP 404). The id in local state
+   *  is stale — deleted elsewhere or from a migrated database — so the parent
+   *  must forget it and fall back to the list instead of stranding the user on
+   *  a dead end (audit #1). */
+  onProjectUnavailable?: () => void;
 }
 
 /** Hydrates a saved project into the editor and wires up autosave.
@@ -109,6 +115,7 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
   projectId,
   taskId,
   onCloseProject,
+  onProjectUnavailable,
 }) => {
   const { t, locale } = useLocale();
   const { showError, showWarning, showSuccess } = useNotification();
@@ -126,6 +133,12 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
   // Read by the load effect, which must not refetch the project on a locale change.
   const translationsRef = useRef(t);
   translationsRef.current = t;
+  // Same treatment for the 404 callback (review R-04): Container passes an
+  // inline arrow, so its identity changes every render. Putting it in the
+  // fetch effect's dependency array would re-run the fetch on every parent
+  // render — an infinite refetch loop precisely when the project is missing.
+  const onUnavailableRef = useRef(onProjectUnavailable);
+  onUnavailableRef.current = onProjectUnavailable;
 
   // Reset Zustand state BEFORE hydration on every project switch (R-F).
   useEffect(() => {
@@ -182,11 +195,22 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
         announceHydration(hydration);
       } catch (err) {
         if (cancelled) return;
+        const status = err instanceof ApiError ? err.status : 0;
+        if (status === 404) {
+          // A missing project is NOT an error state: the id in local state is
+          // stale (deleted elsewhere / migrated DB). Forget it and fall back to
+          // the list instead of stranding the user on a dead end (audit #1).
+          setLoading(false);
+          onUnavailableRef.current?.();
+          return;
+        }
         console.error('[VideoEditorContainer] Failed to load project', err);
-        const loadError = translationsRef.current.videoProjects.loadError;
-        setError(loadError);
+        // Stored as an i18n KEY, not a string, so a language switch re-renders
+        // it in the new locale (audit #6). `setError` keeps a string for the
+        // inline branch, which re-reads `t` on every render anyway.
+        setError(translationsRef.current.videoProjects.loadError);
         setLoading(false);
-        showError(loadError);
+        showError({ i18nKey: 'videoProjects.loadError' });
       }
     })();
     return () => {

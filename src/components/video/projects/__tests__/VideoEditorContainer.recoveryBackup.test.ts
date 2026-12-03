@@ -47,7 +47,12 @@ describe('VideoEditorContainer hydration wiring', () => {
   });
 
   it('editor content updates keep the backup the container holds', () => {
-    expect(src).toMatch(/setContent\(\(current\) => withCurrentRecoveryBackup\(current, next\)\)/);
+    // The update handler composes two wrappers, and `withCoverSchemaVersion`
+    // is the OUTER one, so the literal `=> withCurrentRecoveryBackup(...)`
+    // form this assertion used to require never existed in the source. Pin
+    // the real property instead: the updater is a function of `current` and
+    // `withCurrentRecoveryBackup` is applied to (current, next) inside it.
+    expect(src).toMatch(/setContent\(\(current\) => withCoverSchemaVersion\(current,\s*\n\s*withCurrentRecoveryBackup\(current, next\)\)\)/);
   });
 
   it('a restore that skipped nothing does not mention skipped clips', () => {

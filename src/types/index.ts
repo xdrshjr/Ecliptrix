@@ -36,6 +36,8 @@ export interface VideoProjectListItem {
   created_at: string;
   updated_at: string;
   last_opened_at?: string;
+  /** Non-null = the project sits in the trash until this timestamp + 30 days. */
+  deleted_at?: string | null;
 }
 
 export interface VideoProjectRecord extends VideoProjectListItem {
@@ -352,6 +354,8 @@ export interface ScriptSegment {
   voiceSpeed?: number; // 本段语速 0.8–1.2；缺省 = 1.0
   appliedVoiceMaterialId?: string; // 用户明确应用到时间轴的配音素材 id
   appliedVoiceAt?: string; // 应用配音的时刻（ISO），用于判定候选是否更新
+  /** 样例内容必须可识别，否则用户无法判断"这是不是我自己写的"（审计 #5）。 */
+  origin?: 'user' | 'sample';
 }
 
 /** 画布适配方式：保持完整 / 填满画布 / 背景填充。 */

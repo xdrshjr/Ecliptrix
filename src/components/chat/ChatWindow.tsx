@@ -9,6 +9,15 @@ import { formatTime } from '@/lib/utils/dateFormat';
 
 interface ChatWindowProps {
   conversation: Conversation | undefined;
+  /** audit #22: the ONE primary action of the empty state. */
+  onStartConversation: () => void;
+  /** Preset cards create a conversation and pre-fill the composer — never
+   *  auto-send, which would spend quota before the user can edit the prompt. */
+  onUsePreset: (prompt: string) => void;
+  /** The preset prompt to place in the composer, if any. */
+  presetPrompt?: string | null;
+  /** Called once the prompt has been placed, so the parent can drop it. */
+  onPresetConsumed?: () => void;
   onSendMessage: (message: string) => void;
   onClearMessages: () => void;
   isLoading: boolean;
@@ -17,6 +26,10 @@ interface ChatWindowProps {
 
 const ChatWindow: React.FC<ChatWindowProps> = ({
   conversation,
+  onStartConversation,
+  onUsePreset,
+  presetPrompt,
+  onPresetConsumed,
   onSendMessage,
   onClearMessages,
   isLoading,
@@ -25,6 +38,26 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
   const { t } = useLocale();
   const { showConfirm } = useNotification();
   const [inputMessage, setInputMessage] = useState('');
+  // audit #22: drop the preset's prompt into the composer WITHOUT sending it.
+  // Focus lands in the textarea so the user can edit immediately.
+  useEffect(() => {
+    if (!presetPrompt) return;
+    setInputMessage(presetPrompt);
+    onPresetConsumed?.();
+    const timer = setTimeout(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+    // `onPresetConsumed` is intentionally excluded: it is a fresh arrow each
+    // render and including it would re-apply the prompt on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetPrompt]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -230,29 +263,49 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
           <p className="text-muted-foreground mb-6 leading-relaxed">
             {t.aiChat.welcomePage.subtitle}
           </p>
+          {/* audit #22: exactly ONE primary action. The two preset cards below
+              are secondary paths, not competing primaries. */}
+          <button
+            type="button"
+            onClick={onStartConversation}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:opacity-90"
+          >
+            {t.aiChat.conversationList.newChat}
+          </button>
+          <p className="mt-6 mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {t.aiChat.startFrom}
+          </p>
           <div className="grid grid-cols-1 gap-3 text-sm">
-            <div className="bg-primary/10 rounded-md p-4 text-left border border-primary/30 transition-colors">
+            <button
+              type="button"
+              onClick={() => onUsePreset(t.aiChat.welcomePage.creativeAssistantDesc)}
+              className="text-left rounded-md p-4 border border-border hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <div className="flex items-center space-x-3 mb-2">
-                <div className="w-10 h-10 bg-primary rounded-md flex items-center justify-center">
-                  <svg className="w-5 h-5 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-10 h-10 bg-accent rounded-md flex items-center justify-center">
+                  <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
                   </svg>
                 </div>
                 <h3 className="font-semibold text-foreground">{t.aiChat.welcomePage.creativeAssistantTitle}</h3>
               </div>
-              <p className="text-primary leading-relaxed">{t.aiChat.welcomePage.creativeAssistantDesc}</p>
-            </div>
-            <div className="bg-green-500/10 rounded-md p-4 text-left border border-green-500/30 transition-colors">
+              <p className="text-muted-foreground leading-relaxed">{t.aiChat.welcomePage.creativeAssistantDesc}</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onUsePreset(t.aiChat.welcomePage.knowledgeAssistantDesc)}
+              className="text-left rounded-md p-4 border border-border hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <div className="flex items-center space-x-3 mb-2">
-                <div className="w-10 h-10 bg-green-600 rounded-md flex items-center justify-center">
-                  <svg className="w-5 h-5 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-10 h-10 bg-accent rounded-md flex items-center justify-center">
+                  <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
                 </div>
                 <h3 className="font-semibold text-foreground">{t.aiChat.welcomePage.knowledgeAssistantTitle}</h3>
               </div>
-              <p className="text-green-500 leading-relaxed">{t.aiChat.welcomePage.knowledgeAssistantDesc}</p>
-            </div>
+              <p className="text-muted-foreground leading-relaxed">{t.aiChat.welcomePage.knowledgeAssistantDesc}</p>
+            </button>
           </div>
         </div>
       </div>

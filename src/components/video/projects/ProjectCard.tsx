@@ -11,6 +11,10 @@ interface ProjectCardProps {
   onOpen: () => void;
   onRename: () => void;
   onDelete: () => void;
+  /** Trash view only (audit #13 / review R-06): a deleted project must be
+   *  RESTORED, never opened — `GET /{id}` would 404 and the self-heal would
+   *  silently clear the user's selection, reading as "the click did nothing". */
+  onRestore?: () => void;
 }
 
 const ProjectCard: React.FC<ProjectCardProps> = ({
@@ -18,6 +22,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({
   onOpen,
   onRename,
   onDelete,
+  onRestore,
 }) => {
   const { t, locale } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -59,9 +64,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({
   return (
     <div
       onClick={onOpen}
-      className={`group relative bg-card border border-border rounded-md hover:shadow-lg hover:border-primary/40 transition-all cursor-pointer ${
-        menuOpen ? 'z-30' : ''
-      }`}
+      className={`group relative bg-card border border-border rounded-md hover:shadow-lg hover:border-primary/40 transition-all ${onRestore ? 'cursor-default' : 'cursor-pointer'} ${menuOpen ? 'z-30' : ''}`}
     >
       <div
         className="aspect-video bg-cover bg-center relative rounded-t-[5px] overflow-hidden"
@@ -86,6 +89,21 @@ const ProjectCard: React.FC<ProjectCardProps> = ({
           >
             {project.name || t.videoProjects.untitled}
           </button>
+          {/* audit #13: in the trash the card's primary action is RESTORE.
+              The card click is a no-op there (R-06), so without this button
+              the row would look broken. */}
+          {onRestore && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRestore();
+              }}
+              className="shrink-0 px-2 py-0.5 text-[11px] font-medium rounded border border-border text-foreground hover:bg-accent"
+            >
+              {t.videoProjects.restore}
+            </button>
+          )}
 
           <div className="relative">
             <button
@@ -95,7 +113,10 @@ const ProjectCard: React.FC<ProjectCardProps> = ({
                 e.stopPropagation();
                 setMenuOpen((v) => !v);
               }}
-              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity"
+              /* audit #17: the hit area must be >=24x24. `p-1` around a 16px
+                 icon gave exactly 24; keep the explicit floor so a future icon
+                 size change cannot shrink it silently. */
+              className="min-w-6 min-h-6 inline-flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
               aria-label={t.videoProjects.projectActions}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
@@ -162,12 +183,24 @@ const ProjectCard: React.FC<ProjectCardProps> = ({
         )}
 
         <div className="text-[11px] text-muted-foreground/80">
-          {t.videoProjects.lastOpened}{t.common.colon}
-          {formatRelativeTime(
-            project.last_opened_at || project.updated_at,
-            locale,
-            t,
-            t.videoProjects.neverOpened,
+          {onRestore ? (
+            /* In the trash the useful fact is WHEN it was deleted — that is
+               when the 30-day retention window started — not when it was last
+               opened (audit #13). */
+            <>
+              {t.videoProjects.trashFilter}{t.common.colon}
+              {formatRelativeTime(project.deleted_at, locale, t, t.videoProjects.neverOpened)}
+            </>
+          ) : (
+            <>
+              {t.videoProjects.lastOpened}{t.common.colon}
+              {formatRelativeTime(
+                project.last_opened_at || project.updated_at,
+                locale,
+                t,
+                t.videoProjects.neverOpened,
+              )}
+            </>
           )}
         </div>
       </div>

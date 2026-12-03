@@ -39,9 +39,13 @@ describe('VideoProjectListView — Bug #4 delete-confirm name interpolation', ()
     expect(src).toMatch(/split\('\{name\}'\)\.join\(safeName\)/);
   });
 
-  it('passes both deleteConfirmTitle and deleteConfirm through interpolation', () => {
+  it('passes both deleteConfirmTitle and the soft-delete body through interpolation', () => {
     expect(src).toMatch(/title:\s*interpolate\(t\.videoProjects\.deleteConfirmTitle\)/);
-    expect(src).toMatch(/message:\s*interpolate\(t\.videoProjects\.deleteConfirm\)/);
+    // audit #13 / spec §3.2 B-2: DELETE is now a soft delete, so the old
+    // "this cannot be undone" body would be false. The confirmation body is
+    // `deleteConfirmSoft` ("restorable from Trash for 30 days"); the
+    // destructive colour and the title are unchanged.
+    expect(src).toMatch(/message:\s*`\$\{interpolate\(t\.videoProjects\.deleteConfirmSoft\)\}`/);
   });
 
   it('i18n.ts EN/zh-CN both define the {name} placeholder in deleteConfirm + deleteConfirmTitle', () => {

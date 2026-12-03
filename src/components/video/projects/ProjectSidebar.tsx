@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import type { VideoProjectCategory } from '@/types';
 
@@ -8,6 +8,7 @@ export type SidebarSelection =
   | { kind: 'all' }
   | { kind: 'recent' }
   | { kind: 'uncategorized' }
+  | { kind: 'trash' }
   | { kind: 'category'; id: string };
 
 interface ProjectSidebarProps {
@@ -61,6 +62,24 @@ const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
   totalCount,
 }) => {
   const { t } = useLocale();
+  // audit #20: the category block is a real collapsible group. With no
+  // categories it starts collapsed, but "new category" stays reachable because
+  // it lives in the header row, never inside the collapsible body.
+  const [categoriesOpen, setCategoriesOpen] = useState<boolean>(
+    () => categories.length > 0,
+  );
+  // Categories arrive asynchronously, so the initial value always saw an
+  // empty list. Open the group once the first batch lands — but never
+  // re-open it after the user collapsed it themselves.
+  const userToggledRef = useRef(false);
+  useEffect(() => {
+    if (userToggledRef.current) return;
+    if (categories.length > 0) setCategoriesOpen(true);
+  }, [categories.length]);
+  const toggleCategories = () => {
+    userToggledRef.current = true;
+    setCategoriesOpen((v) => !v);
+  };
 
   return (
     <aside className="h-full flex flex-col bg-muted/30 border-r border-border">
@@ -95,6 +114,8 @@ const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
               </svg>
             }
           />
+          {/* audit #20: "Uncategorized" is a PEER filter row, not a child of the
+              group heading — the heading is a group label, this is a filter. */}
           <SidebarRow
             active={isSelected(selection, { kind: 'uncategorized' })}
             onClick={() => onSelect({ kind: 'uncategorized' })}
@@ -105,16 +126,50 @@ const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
               </svg>
             }
           />
+          {/* audit #13: the trash is where restored/expired projects live, so it
+              needs a filter to reach it. Cards there restore rather than open. */}
+          <SidebarRow
+            active={isSelected(selection, { kind: 'trash' })}
+            onClick={() => onSelect({ kind: 'trash' })}
+            label={t.videoProjects.trashFilter}
+            icon={
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16" />
+              </svg>
+            }
+          />
         </div>
 
         <div>
-          <div className="flex items-center justify-between px-3 mb-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {t.videoProjects.categories}
-            </span>
+          {/* Group header: label + count + disclosure + "new category" (which
+              stays outside the collapsible body so it is reachable when the
+              group is collapsed — audit #20). */}
+          <div className="flex items-center gap-1 px-3 mb-1">
             <button
+              type="button"
+              onClick={toggleCategories}
+              aria-expanded={categoriesOpen}
+              className="flex-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <svg
+                className={`w-3 h-3 transition-transform ${categoriesOpen ? 'rotate-90' : ''}`}
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+              <span>{t.videoProjects.categories}</span>
+              {categories.length > 0 && (
+                <span className="text-muted-foreground/70">{categories.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={onCreateCategory}
-              className="text-muted-foreground hover:text-foreground transition-colors"
+              /* audit #17: a 14x14 icon needs a >=24x24 hit area. Padding plus an
+                 equal negative margin grows the target without growing the
+                 visual size. */
+              className="p-[5px] -m-[5px] inline-flex items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors"
               title={t.videoProjects.newCategory}
               aria-label={t.videoProjects.newCategory}
             >
@@ -123,56 +178,58 @@ const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
               </svg>
             </button>
           </div>
-          <div className="space-y-0.5">
-            {categories.map((c) => (
-              <SidebarRow
-                key={c.id}
-                active={
-                  selection.kind === 'category' && selection.id === c.id
-                }
-                onClick={() => onSelect({ kind: 'category', id: c.id })}
-                label={c.name}
-                icon={
-                  <span
-                    className="block w-2.5 h-2.5 rounded-full"
-                    style={{
-                      backgroundColor: c.color || 'var(--primary)',
-                    }}
-                  />
-                }
-                trailing={
-                  <span className="hidden group-hover:flex items-center gap-1">
-                    <button
-                      type="button"
-                      className="p-1 text-muted-foreground hover:text-foreground"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEditCategory(c);
+          {categoriesOpen && (
+            <div className="space-y-0.5">
+              {categories.map((c) => (
+                <SidebarRow
+                  key={c.id}
+                  active={
+                    selection.kind === 'category' && selection.id === c.id
+                  }
+                  onClick={() => onSelect({ kind: 'category', id: c.id })}
+                  label={c.name}
+                  icon={
+                    <span
+                      className="block w-2.5 h-2.5 rounded-full"
+                      style={{
+                        backgroundColor: c.color || 'var(--primary)',
                       }}
-                      aria-label={t.videoProjects.rename}
-                    >
-                      <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      className="p-1 text-muted-foreground hover:text-destructive"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteCategory(c);
-                      }}
-                      aria-label={t.videoProjects.delete}
-                    >
-                      <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16" />
-                      </svg>
-                    </button>
-                  </span>
-                }
-              />
-            ))}
-          </div>
+                    />
+                  }
+                  trailing={
+                    <span className="hidden group-hover:flex items-center gap-1">
+                      <button
+                        type="button"
+                        className="p-[5px] -m-[5px] text-muted-foreground hover:text-foreground"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditCategory(c);
+                        }}
+                        aria-label={t.videoProjects.rename}
+                      >
+                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        className="p-[5px] -m-[5px] text-muted-foreground hover:text-destructive"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteCategory(c);
+                        }}
+                        aria-label={t.videoProjects.delete}
+                      >
+                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    </span>
+                  }
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </aside>

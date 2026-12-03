@@ -2,17 +2,38 @@
 
 import React, { useEffect, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
+import type { Translations } from '@/lib/i18n';
+import { resolveI18nKey } from '@/lib/resolveI18nKey';
+import type { LocalizedText } from '@/contexts/NotificationContext';
 
 export interface ToastProps {
   id: string;
-  message: string;
+  message: LocalizedText;
   type?: 'success' | 'error' | 'info' | 'warning';
   duration?: number;
   onClose: (id: string) => void;
+  /** Single inline action, e.g. the undo on a soft-delete toast (audit #13). */
+  actionLabel?: LocalizedText;
+  onAction?: () => void;
   confirmAction?: {
     onConfirm: () => void;
-    confirmLabel?: string;
-    cancelLabel?: string;
+    confirmLabel?: LocalizedText;
+    cancelLabel?: LocalizedText;
+  };
+}
+
+/**
+ * Resolve a notification's text against the CURRENT locale, during render.
+ *
+ * This is what makes an on-screen toast follow a language switch without a
+ * page reload (audit #6): the key is stored, the string is recomputed every
+ * render from the live `t`.
+ */
+function useLocalizedText(t: Translations) {
+  return (value: LocalizedText | undefined, fallback = ''): string => {
+    if (value === undefined) return fallback;
+    if (typeof value === 'string') return value;
+    return resolveI18nKey(t, value.i18nKey, value.params);
   };
 }
 
@@ -22,9 +43,12 @@ const Toast: React.FC<ToastProps> = ({
   type = 'info',
   duration = 4000,
   onClose,
+  actionLabel,
+  onAction,
   confirmAction
 }) => {
   const { t } = useLocale();
+  const resolve = useLocalizedText(t);
   const [isVisible, setIsVisible] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
 
@@ -34,7 +58,9 @@ const Toast: React.FC<ToastProps> = ({
       setIsVisible(true);
     }, 10);
 
-    // 确认类型的toast不自动关闭
+    // 只有「确认」类 toast 常驻：它在等用户回答一个问题。带单一操作的 toast
+    // 仍按 duration 自动关闭 —— 审计 #13 / spec §3.2 B-2 把撤销窗口定义为
+    // toast 的存活期，永不关闭等于把窗口变成永久，与 30 天保留期说两套话。
     if (!confirmAction) {
       const closeTimer = setTimeout(() => {
         handleClose();
@@ -132,8 +158,22 @@ const Toast: React.FC<ToastProps> = ({
       
       <div className="flex-1">
         <div className="text-sm font-medium leading-relaxed">
-          {message}
+          {resolve(message)}
         </div>
+        {onAction && (
+          <div className="flex items-center gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                onAction();
+                handleClose();
+              }}
+              className="px-3 py-1 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors duration-200"
+            >
+              {resolve(actionLabel, t.common.confirm)}
+            </button>
+          </div>
+        )}
         {confirmAction && (
           <div className="flex items-center gap-2 mt-2">
             <button
@@ -143,19 +183,19 @@ const Toast: React.FC<ToastProps> = ({
               }}
               className="px-3 py-1 text-xs font-medium rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors duration-200"
             >
-              {confirmAction.confirmLabel || t.common.confirm}
+              {resolve(confirmAction.confirmLabel, t.common.confirm)}
             </button>
             <button
               onClick={handleClose}
               className="px-3 py-1 text-xs font-medium rounded-md bg-accent text-accent-foreground hover:bg-accent/80 transition-colors duration-200"
             >
-              {confirmAction.cancelLabel || t.common.cancel}
+              {resolve(confirmAction.cancelLabel, t.common.cancel)}
             </button>
           </div>
         )}
       </div>
 
-      {!confirmAction && (
+      {!confirmAction && !onAction && (
         <button
           onClick={handleClose}
           className="ml-2 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors duration-200"

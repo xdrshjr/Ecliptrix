@@ -7,12 +7,13 @@ already resolved to the ``LOCAL_OWNER_ID`` constant. The service NEVER accepts
 ``None`` (the router maps that to a 404).
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import collate, or_, select, func, text
+from sqlalchemy import update as sa_update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,9 @@ logger = get_logger(__name__)
 
 
 SortKey = str  # 'recent' | 'created' | 'name'
+
+#: 软删除项目的可恢复期（审计 #13）。超期由 purge_expired_trash 物理清除。
+PROJECT_TRASH_RETENTION_DAYS = 30
 
 
 # ---------------------------------------------------------------------------
@@ -117,11 +121,22 @@ def _reset_collation_cache_for_tests() -> None:
 
 
 def _iso(value: Optional[datetime]) -> str:
-    """Serialise a datetime to ISO-8601. Returns empty string when missing
-    (NEVER substitutes ``datetime.now()`` — that would falsely report the
-    current request time as a creation/update timestamp on a row whose
-    server-default hadn't materialised yet)."""
-    return value.isoformat() if value else ""
+    """Serialise a datetime as ISO-8601 UTC with an explicit ``Z``.
+
+    Returns empty string when missing — NEVER substitutes ``datetime.now()``,
+    which would falsely report the current request time as a creation/update
+    timestamp on a row whose server-default hadn't materialised yet.
+
+    SQLite round-trips ``DateTime(timezone=True)`` back as NAIVE UTC, so a bare
+    ``isoformat()`` emitted "2026-12-03T02:16:54" with no offset, and every
+    browser then parsed it as LOCAL time (audit #2: "上次打开：5小时后").
+    Normalising once, here, covers every timestamp exit of this service.
+    """
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _as_uuid(value: Optional[str]) -> Optional[UUID]:
@@ -154,7 +169,8 @@ def _project_to_record(row: VideoProject) -> VideoProjectRecord:
         project_data=row.project_data,
         created_at=_iso(row.created_at),
         updated_at=_iso(row.updated_at),
-        last_opened_at=row.last_opened_at.isoformat() if row.last_opened_at else None,
+        last_opened_at=_iso(row.last_opened_at) or None,
+        deleted_at=_iso(row.deleted_at) or None,
     )
 
 
@@ -167,7 +183,8 @@ def _project_to_list_item(row: VideoProject) -> VideoProjectListItem:
         cover_url=row.cover_url,
         created_at=_iso(row.created_at),
         updated_at=_iso(row.updated_at),
-        last_opened_at=row.last_opened_at.isoformat() if row.last_opened_at else None,
+        last_opened_at=_iso(row.last_opened_at) or None,
+        deleted_at=_iso(row.deleted_at) or None,
     )
 
 
@@ -297,6 +314,7 @@ class VideoProjectService:
         limit: int = 100,
         offset: int = 0,
         locale: Optional[str] = None,
+        include_deleted: bool = False,
     ) -> Tuple[List[VideoProjectListItem], int]:
         """Returns (items, total). ``project_data`` is intentionally excluded
         from the projection — list endpoints must stay light.
@@ -306,6 +324,11 @@ class VideoProjectService:
         offset = max(0, int(offset or 0))
 
         filters = [VideoProject.user_id == user_id]
+        # 回收站默认不可见（审计 #13）。本服务的所有读路径都收敛到这一个
+        # filters 列表，所以这一处过滤就是"已删项目不会露出来"的唯一保证
+        # （风险 R-1）。
+        if not include_deleted:
+            filters.append(VideoProject.deleted_at.is_(None))
 
         if category_id is not None and category_id != "":
             cat_uuid = _as_uuid(category_id)
@@ -399,25 +422,74 @@ class VideoProjectService:
         user_id: str,
         project_id: str,
         touch_last_opened: bool = True,
+        include_deleted: bool = False,
     ) -> Optional[VideoProjectRecord]:
         proj_uuid = _as_uuid(project_id)
         if proj_uuid is None:
             return None
-        stmt = (
-            select(VideoProject)
-            .where(
-                VideoProject.id == proj_uuid,
-                VideoProject.user_id == user_id,
-            )
-        )
+        conditions = [
+            VideoProject.id == proj_uuid,
+            VideoProject.user_id == user_id,
+        ]
+        if not include_deleted:
+            # 已删项目按"不存在"返回，于是 #1 的 404 自愈对它同样生效
+            # （评审 R-06）。
+            conditions.append(VideoProject.deleted_at.is_(None))
+        stmt = select(VideoProject).where(*conditions)
         row = (await db.execute(stmt)).scalar_one_or_none()
         if row is None:
             return None
         if touch_last_opened:
-            row.last_opened_at = datetime.now(timezone.utc)
-            await db.flush()
+            # Delegates to touch_opened(), which pins ``updated_at`` back to its
+            # stored value. Assigning ``row.last_opened_at`` directly used to
+            # fire the column's ``onupdate=func.now()`` and rewrite "last
+            # modified" on every read-only visit (audit #3).
+            await self.touch_opened(db, user_id, project_id)
             await db.refresh(row)
         return _project_to_record(row)
+
+    async def touch_opened(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        project_id: str,
+        include_deleted: bool = False,
+    ) -> int:
+        """Record "the user opened this project" WITHOUT touching updated_at.
+
+        ``updated_at`` carries ``onupdate=func.now()``, so a plain ORM attribute
+        write fires it and every read-only visit rewrites "last modified"
+        (audit #3: 02:14:44 → 02:15:10 → 02:15:21 → 02:16:54 with zero edits).
+        Passing the COLUMN itself back — ``updated_at=VideoProject.updated_at``
+        — generates ``SET updated_at = video_projects.updated_at``, which leaves
+        the stored value byte-identical while suppressing ``onupdate`` (it only
+        applies when the caller omits the column).
+
+        Returns the number of rows updated (0 for an unknown id / other owner).
+        """
+        proj_uuid = _as_uuid(project_id)
+        if proj_uuid is None:
+            return 0
+
+        conditions = [
+            VideoProject.id == proj_uuid,
+            VideoProject.user_id == user_id,
+        ]
+        if not include_deleted:
+            conditions.append(VideoProject.deleted_at.is_(None))
+
+        result = await db.execute(
+            sa_update(VideoProject)
+            .where(*conditions)
+            .values(
+                last_opened_at=datetime.now(timezone.utc),
+                updated_at=VideoProject.updated_at,
+            )
+        )
+        # Zero rows = unknown id / other owner: get_project has already returned
+        # None for that case, so there is nothing left to do here.
+        await db.flush()
+        return int(result.rowcount or 0)
 
     async def update_project(self, db, user_id, project_id, payload):
         from app.services.video_cover_asset_service import project_locks
@@ -443,6 +515,9 @@ class VideoProjectService:
             .where(
                 VideoProject.id == proj_uuid,
                 VideoProject.user_id == user_id,
+                # A trashed project is "not there" for every read path, so an
+                # in-flight autosave must not keep writing into it (risk R-1).
+                VideoProject.deleted_at.is_(None),
             )
         )
         row = (await db.execute(stmt.execution_options(
@@ -474,14 +549,26 @@ class VideoProjectService:
         await db.refresh(row)
         return _project_to_record(row)
 
-    async def delete_project(self, db, user_id, project_id):
+    async def soft_delete_project(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        project_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """把项目放进回收站：锁与副作用原样保留，只替换最后一步。
+
+        与旧 ``delete_project`` 的唯一差别是不调用 ``_delete_project``，因此
+        pack ownership / 封面行 / 磁盘素材全部保留，撤销才能连脚本一起恢复
+        （评审 R-02）。在跑的特效渲染仍被取消 —— 否则渲染进程会继续往
+        "已删除"的项目里写产物。
+        """
         from app.services.video_cover_asset_service import project_locks
         from app.services.effects.project_locks import (
             deletion_lock, mark_closing, project_lock,
         )
         from app.services.effects.job_service import effect_render_service
         if _as_uuid(project_id) is None:
-            return False
+            return None
         async with project_locks(project_id):
             async with deletion_lock(project_id):
                 try:
@@ -489,17 +576,167 @@ class VideoProjectService:
                         row = await db.get(VideoProject, _as_uuid(project_id),
                                            populate_existing=True)
                         if row is None or row.user_id != user_id:
-                            return False
+                            return None
                         mark_closing(project_id, True)
                         await self._mark_effects_cancelling(db, project_id)
                     await effect_render_service.cancel_project(project_id)
                     async with project_lock(project_id):
-                        return await self._delete_project(db, user_id, project_id)
+                        return await self._mark_deleted(db, user_id, project_id)
                 except Exception:
                     await db.rollback()
                     raise
                 finally:
                     mark_closing(project_id, False)
+
+    async def _mark_deleted(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        project_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """置 deleted_at，并保持幂等（评审 R-11）。
+
+        对已软删行再次调用返回同一个 ``deleted_at``，不刷新时间戳 —— 否则
+        连点会把 30 天保留期往后推，超期清理的断言随之抖动。
+
+        ``updated_at`` 钉回自身：放进回收站不是一次编辑。
+        """
+        proj_uuid = _as_uuid(project_id)
+        if proj_uuid is None:
+            return None
+
+        result = await db.execute(
+            sa_update(VideoProject)
+            .where(
+                VideoProject.id == proj_uuid,
+                VideoProject.user_id == user_id,
+                VideoProject.deleted_at.is_(None),
+            )
+            .values(
+                deleted_at=datetime.now(timezone.utc),
+                updated_at=VideoProject.updated_at,
+            )
+        )
+        await db.flush()
+
+        row = (await db.execute(
+            select(VideoProject)
+            .where(
+                VideoProject.id == proj_uuid,
+                VideoProject.user_id == user_id,
+            )
+            .execution_options(populate_existing=True)
+        )).scalar_one_or_none()
+        if row is None:
+            return None
+        if result.rowcount:
+            logger.info(
+                "Soft-deleted video project",
+                {"user_id": user_id, "project_id": project_id},
+            )
+        return self._trash_payload(row.id, row.deleted_at)
+
+    @staticmethod
+    def _trash_payload(
+        project_id: Any, deleted_at: Optional[datetime]
+    ) -> Dict[str, Any]:
+        """DELETE 的返回形状：id + 进回收站时间 + 彻底清除期限。"""
+        purge_after = None
+        if deleted_at is not None:
+            aware = (
+                deleted_at
+                if deleted_at.tzinfo is not None
+                else deleted_at.replace(tzinfo=timezone.utc)
+            )
+            purge_after = _iso(
+                aware + timedelta(days=PROJECT_TRASH_RETENTION_DAYS)
+            )
+        return {
+            "id": str(project_id),
+            "deleted_at": _iso(deleted_at) or None,
+            "purge_after": purge_after or None,
+        }
+
+    async def delete_project(self, db, user_id, project_id) -> bool:
+        """软删除，保留 ``bool`` 返回给既有调用点。"""
+        details = await self.soft_delete_project(db, user_id, project_id)
+        return details is not None
+
+    async def restore_project(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        project_id: str,
+    ) -> Optional[VideoProjectRecord]:
+        """撤销软删除（审计 #13 / §5.4）。
+
+        对未删除项目幂等（撤销按钮连点不报错）；超保留期抛
+        409 ``PROJECT_TRASH_EXPIRED``。
+        """
+        proj_uuid = _as_uuid(project_id)
+        if proj_uuid is None:
+            return None
+
+        row = (await db.execute(
+            select(VideoProject).where(
+                VideoProject.id == proj_uuid,
+                VideoProject.user_id == user_id,
+            )
+        )).scalar_one_or_none()
+        if row is None:
+            return None
+
+        if row.deleted_at is not None:
+            deleted_at = (
+                row.deleted_at
+                if row.deleted_at.tzinfo is not None
+                else row.deleted_at.replace(tzinfo=timezone.utc)
+            )
+            cutoff = datetime.now(timezone.utc) - timedelta(
+                days=PROJECT_TRASH_RETENTION_DAYS
+            )
+            if deleted_at < cutoff:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "error_code": "PROJECT_TRASH_EXPIRED",
+                        "message": "Project was deleted too long ago to restore",
+                    },
+                )
+            row.deleted_at = None
+            await db.flush()
+            await db.refresh(row)
+        return _project_to_record(row)
+
+    async def purge_expired_trash(self, db: AsyncSession) -> int:
+        """物理清除超保留期的回收站行，复用 ``_delete_project`` 的级联。
+
+        裸 ``DELETE FROM video_projects`` 会留下孤儿：storyboard pack
+        ownership 行、封面行、frame pack 都在 ``_delete_project`` 里清理。
+        所以超期清理走的就是硬删除一直走的那条路（评审 R-02），软删除唯一
+        买到的是那 30 天延迟。
+
+        唯一触发点是 ``app/main.py`` lifespan 启动时一次（评审 R-07）：
+        HTTP 路径上没有它，任何请求都不可能触发无界删除。
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(
+            days=PROJECT_TRASH_RETENTION_DAYS
+        )
+        rows = (await db.execute(
+            select(VideoProject.id, VideoProject.user_id).where(
+                VideoProject.deleted_at.is_not(None),
+                VideoProject.deleted_at < cutoff,
+            )
+        )).all()
+
+        purged = 0
+        for row_id, owner_id in rows:
+            # 复用级联，而不是裸删一行（评审 R-02）。
+            if await self._delete_project(db, owner_id, str(row_id)):
+                purged += 1
+        if purged:
+            logger.info("Purged expired trash projects", {"count": purged})
+        return purged
 
     async def _mark_effects_cancelling(self, db, project_id: str) -> None:
         from sqlalchemy import case, update
@@ -635,6 +872,7 @@ class VideoProjectService:
             .where(
                 VideoProject.id == proj_uuid,
                 VideoProject.user_id == user_id,
+                VideoProject.deleted_at.is_(None),
             )
         )
         row = (await db.execute(stmt)).scalar_one_or_none()

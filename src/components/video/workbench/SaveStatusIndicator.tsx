@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { AlertTriangle, CheckCircle2, Circle, Loader2 } from './icons';
+import { AlertTriangle, CheckCircle2, Loader2 } from './icons';
 import { useLocale } from '@/contexts/LocaleContext';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -39,6 +39,11 @@ const SaveStatusIndicator: React.FC<SaveStatusIndicatorProps> = ({ status, lastS
     );
   }
 
+  // audit #18: `idle` used to render 「未修改」, which reads as "not written yet"
+  // and contradicts 「已保存」. "The disk matches memory" is one fact, so both
+  // states share the copy and the icon; only the tooltip differs (idle has no
+  // save timestamp yet). `copy.idle` stays in the dictionary on purpose — see
+  // spec §3.1 A-4.
   const savedTitle = status === 'saved' && lastSavedAt
     ? copy.savedAt.replace('{time}', new Date(lastSavedAt).toLocaleTimeString())
     : undefined;
@@ -46,12 +51,10 @@ const SaveStatusIndicator: React.FC<SaveStatusIndicatorProps> = ({ status, lastS
     <span className="ws-save-status" data-status={status} role="status" aria-live="polite"
       title={savedTitle}>
       {status === 'saving' && <Loader2 {...ICON} className="animate-spin" />}
-      {status === 'saved' && <CheckCircle2 {...ICON} />}
-      {status === 'idle' && <Circle {...ICON} />}
+      {(status === 'saved' || status === 'idle') && <CheckCircle2 {...ICON} />}
       <span>
         {status === 'saving' && copy.saving}
-        {status === 'saved' && copy.saved}
-        {status === 'idle' && copy.idle}
+        {(status === 'saved' || status === 'idle') && copy.saved}
       </span>
     </span>
   );

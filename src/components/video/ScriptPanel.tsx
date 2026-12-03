@@ -43,6 +43,7 @@ import SegmentVoiceOverride from './components/SegmentCard/SegmentVoiceOverride'
 import { useNotification } from '@/contexts/NotificationContext';
 import { VideoAnalysisResponse } from './services/videoAnalysisService';
 import { useLocale } from '@/contexts/LocaleContext';
+import { getMockScriptSegments, PLACEHOLDER_SEGMENT_IDS } from './data/mockScriptSegments';
 import { AIVideoScriptTab, createAIVideoSegment } from './components/AIVideoScriptTab';
 import { StoryboardScriptTab } from './components/StoryboardScriptTab';
 import AiVideoModal from './components/AiVideoModal/AiVideoModal';
@@ -157,7 +158,9 @@ const ScriptPanel: React.FC<ScriptPanelProps> = ({
   const { showSuccess, showError } = useNotification();
   
   // 获取国际化翻译
-  const { t } = useLocale();
+  // `locale` feeds the opt-in sample script (audit #5): the copy must match the
+  // user's language, exactly like the project empty state's sample path.
+  const { t, locale } = useLocale();
   const segmentCommands = useSegmentCommandsValue();
   const segmentLinks = useSegmentLinksValue();
 
@@ -1661,6 +1664,30 @@ const ScriptPanel: React.FC<ScriptPanelProps> = ({
     .replace('{segments}', String(segments.length))
     .replace('{sentences}', String(segments.reduce((sum, segment) => sum + segment.sentences.length, 0)));
 
+  // audit #5: sample content must be identifiable. Without this marker a user
+  // cannot tell the tutorial copy apart from their own writing, and it gets
+  // counted, autosaved and exported as if it were theirs.
+  const hasSampleSegments = segments.some((segment) => segment.origin === 'sample');
+  const clearSampleSegments = useCallback(() => {
+    if (!onUpdateSegments) return;
+    // Remove the SAMPLE segments only: a user who started from an example
+    // and then wrote their own lines must keep those lines (spec §3.4 D-1
+    // step 5 — the judgement stays on the review R-01 placeholder API).
+    const kept = segmentsRef.current.filter(
+      (segment) => segment.origin !== 'sample' && !PLACEHOLDER_SEGMENT_IDS.has(segment.id),
+    );
+    segmentsRef.current = kept;
+    onUpdateSegments(kept);
+  }, [onUpdateSegments]);
+
+  const loadSampleScript = useCallback(() => {
+    if (!onUpdateSegments) return;
+    const sample = getMockScriptSegments(locale)
+      .map((segment) => ({ ...segment, origin: 'sample' as const }));
+    segmentsRef.current = sample;
+    onUpdateSegments(sample);
+  }, [locale, onUpdateSegments]);
+
   return (
     <div ref={panelRef} className={`script-panel flex flex-col h-full ${className}`}>
       {/* 标题栏 36px（spec §3.5.1） */}
@@ -1668,6 +1695,21 @@ const ScriptPanel: React.FC<ScriptPanelProps> = ({
         <h3 className="ws-panel-title">{t.workbench.script.title}</h3>
         <span className="ws-panel-subtitle ws-tabular flex-1 min-w-0">
           {activeTab === 'narration' ? narrationSummary : null}
+          {activeTab === 'narration' && hasSampleSegments && (
+            <>
+              {' '}
+              <span className="inline-block rounded border border-amber-500/40 bg-amber-500/15 px-1 text-[10px] font-semibold text-amber-500 align-middle">
+                {t.videoProjects.sampleBadge}
+              </span>
+              <button
+                type="button"
+                onClick={clearSampleSegments}
+                className="ml-2 text-[11px] underline underline-offset-2 text-muted-foreground hover:text-foreground"
+              >
+                {t.videoProjects.clearSample}
+              </button>
+            </>
+          )}
         </span>
         {activeTab === 'narration' ? (
           <>
@@ -1821,8 +1863,18 @@ const ScriptPanel: React.FC<ScriptPanelProps> = ({
         /* 解说脚本空状态 */
         <div className="ws-empty flex-1">
           <FileText size={32} strokeWidth={1.75} aria-hidden="true" />
-          <p>{t.scriptPanel.emptyState.noScript}</p>
+          <p>{t.videoProjects.noScriptYet}</p>
           <p className="text-xs">{t.scriptPanel.emptyState.scriptWillAppear}</p>
+          {/* audit #5 方案 A：样板是「主动选用」而非默认注入。 */}
+          {onUpdateSegments && (
+            <button
+              type="button"
+              onClick={loadSampleScript}
+              className="mt-3 text-xs underline underline-offset-2 text-muted-foreground hover:text-foreground"
+            >
+              {t.videoProjects.loadSampleScript}
+            </button>
+          )}
         </div>
       ) : (
       <>

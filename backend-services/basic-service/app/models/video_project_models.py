@@ -83,6 +83,7 @@ class VideoProjectListItem(BaseModel):
     created_at: str
     updated_at: str
     last_opened_at: Optional[str] = None
+    deleted_at: Optional[str] = None
 
 
 class VideoProjectRecord(BaseModel):
@@ -98,6 +99,7 @@ class VideoProjectRecord(BaseModel):
     created_at: str
     updated_at: str
     last_opened_at: Optional[str] = None
+    deleted_at: Optional[str] = None
 
 
 class VideoProjectListData(BaseModel):
@@ -118,7 +120,14 @@ class VideoProjectResponse(BaseResponse):
 class VideoProjectDeletedData(BaseModel):
     deleted: bool = True
     id: str
+    # 软删除：行保留 30 天，撤销才能连脚本一起恢复（审计 #13）。
+    deleted_at: Optional[str] = None
+    purge_after: Optional[str] = None
 
 
 class VideoProjectDeletedResponse(BaseResponse):
     data: VideoProjectDeletedData
+
+
+class RestoreVideoProjectResponse(BaseResponse):
+    data: VideoProjectRecord

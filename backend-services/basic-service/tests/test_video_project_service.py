@@ -336,15 +336,43 @@ async def test_delete_project_cascades_storyboard_pack_ownership(db_session, mon
     )
     assert deleted is True
 
-    # Ownership rows for the deleted project are gone, others survive.
+    # audit-261202-remediation §3.2 B-2: DELETE is now a SOFT delete. The
+    # cascade is deliberately NOT run — the undo action must be able to bring
+    # the project back with its scripts, so pack ownership rows, cover rows and
+    # on-disk material all survive the trash window (review R-02).
     remaining_proj = await pack_ownership_service.collect_pack_ids_for_project(
         db_session, proj.id
     )
-    assert remaining_proj == []
+    assert sorted(remaining_proj) == ["pk-cascade-1", "pk-cascade-2"]
     remaining_other = await pack_ownership_service.collect_pack_ids_for_project(
         db_session, other.id
     )
     assert remaining_other == ["pk-untouched"]
+    assert cleanup_calls == []
+
+    # The cascade still happens — at the END of the retention window, and
+    # through the SAME hard-delete path (purge_expired_trash → _delete_project).
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import update as sa_update
+    from app.models.db_models import VideoProject
+
+    await db_session.execute(
+        sa_update(VideoProject)
+        .where(VideoProject.id == uuid.UUID(proj.id))
+        .values(deleted_at=datetime.now(timezone.utc) - timedelta(days=31))
+    )
+    await db_session.flush()
+
+    purged = await video_project_service.purge_expired_trash(db_session)
+    assert purged == 1
+
+    # Ownership rows for the purged project are gone, others survive.
+    assert await pack_ownership_service.collect_pack_ids_for_project(
+        db_session, proj.id
+    ) == []
+    assert await pack_ownership_service.collect_pack_ids_for_project(
+        db_session, other.id
+    ) == ["pk-untouched"]
 
     # cleanup_pack_storage was called once with the snapshot of pack ids.
     assert len(cleanup_calls) == 1
