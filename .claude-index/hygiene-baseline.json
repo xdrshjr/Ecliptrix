@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "captured_at": "2026-11-27T05:12:26-05:00",
+  "git": true,
+  "index_run_id": "2026-11-27T051226-0500",
+  "tracked_clean": false,
+  "untracked": [
+    "$null",
+    ".claude-index/hygiene-baseline.json",
+    ".claude-index/hygiene-report.md",
+    "docs/diagnoses/agent-browser-open-upstream-timeout/analysis.md",
+    "docs/diagnoses/agent-browser-open-upstream-timeout/repro.py"
+  ]
+}
