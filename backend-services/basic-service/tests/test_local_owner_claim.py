@@ -37,6 +37,7 @@ _USER_INDEXES = {
         "ix_video_projects_user_updated",
         "ix_video_projects_user_category",
         "ix_video_projects_user_lastopened",
+        "ix_video_projects_user_deleted",
     },
     "video_project_categories": {
         "ix_video_project_categories_user_id",
@@ -198,3 +199,52 @@ async def test_legacy_user_tables_are_left_untouched(wired_engine):
     async with wired_engine.connect() as conn:
         survivors = (await conn.execute(text("SELECT id FROM users"))).fetchall()
     assert [row[0] for row in survivors] == [LEGACY_OWNER_ID]
+
+
+@pytest.mark.asyncio
+async def test_legacy_db_without_deleted_at_boots(wired_engine):
+    """A pre-soft-delete database must reach a usable state on startup.
+
+    Production incident (2026-12-04): the packaged app died with
+    ``no such column: deleted_at`` on ``CREATE INDEX
+    ix_video_projects_user_deleted``, so the window never opened.
+    ``create_all`` cannot add a column to an existing table, so the
+    ownership pass re-created an index over a column that did not exist
+    yet. Order is the contract: additive column migrations run BEFORE
+    index re-creation, and the ownership pass skips any index still
+    missing a column.
+    """
+    await _insert_legacy_project(wired_engine)
+
+    # Reproduce the shipped-before-soft-delete schema: no deleted_at.
+    # The index must go first - SQLite refuses to drop an indexed column.
+    async with wired_engine.begin() as conn:
+        await conn.execute(text(
+            'DROP INDEX IF EXISTS "ix_video_projects_user_deleted"'
+        ))
+        await conn.execute(text(
+            'ALTER TABLE "video_projects" DROP COLUMN deleted_at'
+        ))
+
+    # The whole startup path must complete; a raise here IS the bug.
+    await database.init_db()
+
+    async with wired_engine.connect() as conn:
+        columns = {
+            row[1] for row in (await conn.execute(
+                text("PRAGMA table_info(video_projects)")
+            )).fetchall()
+        }
+        assert "deleted_at" in columns, "startup must restore the column"
+
+        indexes = {
+            row[1] for row in (await conn.execute(
+                text("PRAGMA index_list(video_projects)")
+            )).fetchall()
+        }
+        assert "ix_video_projects_user_deleted" in indexes, (
+            "the soft-delete index must exist once its column is back"
+        )
+
+    # The legacy row is still readable and owned by the local owner.
+    assert await _owner_of_legacy_project(wired_engine) == LOCAL_OWNER_ID

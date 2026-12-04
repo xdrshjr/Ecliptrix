@@ -152,15 +152,34 @@ def _claim_ownership_for_local_owner(
                 f'ALTER TABLE "{table_name}" ADD COLUMN user_id VARCHAR(36) '
                 f"NOT NULL DEFAULT '{LOCAL_OWNER_ID}'"
             ))
+            columns.add("user_id")
             logger.warning(
                 "Restored missing ownership column on %s", table_name
             )
 
         # The indexes went away with the column, and create_all will not
         # bring them back on a table that already exists.
+        #
+        # Skip an index whose columns are not ALL present yet: a later
+        # additive migration may still owe this table a column, and
+        # CREATE INDEX on a missing column aborts startup with
+        # "no such column" - a dead app, not a missing index. init_db()
+        # orders the migrations so this should not trigger; the guard makes
+        # a future misordering cost one index instead of the whole launch.
         for index in metadata.tables[table_name].indexes:
-            if any(column.name == "user_id" for column in index.columns):
-                index.create(sync_connection, checkfirst=True)
+            if not any(column.name == "user_id" for column in index.columns):
+                continue
+            missing = [
+                column.name for column in index.columns
+                if column.name not in columns
+            ]
+            if missing:
+                logger.warning(
+                    "Skipped index %s on %s: column(s) %s not present yet",
+                    index.name, table_name, ", ".join(missing),
+                )
+                continue
+            index.create(sync_connection, checkfirst=True)
 
         result = sync_connection.execute(
             sa.text(
@@ -221,11 +240,16 @@ async def init_db() -> None:
 
     logger.info("Database tables created/verified")
 
-    async with engine.begin() as conn:
-        await conn.run_sync(_claim_ownership_for_local_owner, Base.metadata)
-
+    # Order is load-bearing: additive column migrations run BEFORE the
+    # ownership pass. _claim_ownership_for_local_owner re-creates the
+    # indexes over ORM-column lists, and CREATE INDEX on a column that
+    # create_all cannot add to an existing table fails the whole startup
+    # with "no such column". Columns first, indexes second.
     async with engine.begin() as conn:
         await conn.run_sync(_add_video_project_deleted_at, Base.metadata)
+
+    async with engine.begin() as conn:
+        await conn.run_sync(_claim_ownership_for_local_owner, Base.metadata)
 
 
 async def close_db() -> None:
