@@ -134,8 +134,35 @@ function hasResizeChanged(preview: DragPreviewData, context: CommitContext): boo
 }
 
 // ---------------------------------------------------------------------------
-// Commit
+// Drag preview (view state, never the aggregate) + commit decisions
 // ---------------------------------------------------------------------------
+
+/**
+ * Swap target for the current preview, or null. Pure: reads the flat `tracks`
+ * the store already holds, so it can be computed inside the actor
+ * subscription and folded into the same single `set` as the rest of the
+ * derived drag state (one store notification per pointer move).
+ *
+ * Only a same-track move can swap: a trim never means "swap", and a
+ * cross-track move is heading for another lane rather than exchanging places
+ * with a neighbour on this one.
+ */
+function resolveSwapTarget(
+  state: TimelineStore,
+  snapshot: DragSnapshot,
+): string | null {
+  const preview = getDragPreviewQuery(snapshot);
+  if (!preview || !isDraggingQuery(snapshot)) return null;
+  const context = snapshot.context;
+  if (context.interactionType !== 'move') return null;
+  const crossTrack = !!preview.targetTrackId && preview.targetTrackId !== context.trackId;
+  if (crossTrack) return null;
+  return DragCalculationService.findSwapTarget(
+    state.tracks,
+    preview.itemId,
+    { startTime: preview.startTime, duration: preview.duration },
+  );
+}
 
 const isMagneticLane = (type: string): boolean => type === 'video' || type === 'audio';
 
@@ -212,11 +239,12 @@ function commitMove(
   const state = get();
   const swapTargetId = state.swapTargetItemId;
 
-  // Why: updateDrag mutated the aggregate via moveItem(…, true) on every
-  // POINTER_MOVE, so by commit the dragged item already sits at
-  // preview.startTime. Roll it back to its pre-drag startTime silently (no
-  // history, no autoOrganize) so a recorded before-snapshot captures the true
-  // pre-drag state, and so a refused or unchanged commit leaves it in place.
+  // Why this stays: updateDrag no longer writes the aggregate (fix A1), so
+  // the item still sits at its pre-drag startTime and this call is an
+  // idempotent re-assert of that baseline. It is kept rather than deleted
+  // because it also owns two non-preview semantics: a release at the origin
+  // is not an edit, and a commit refused by the edit lock leaves no dirty
+  // data behind.
   state.moveItem(preview.itemId, context.originalStartTime, false);
 
   // Releasing at the origin is not an edit, and the agent may have taken the
@@ -278,13 +306,22 @@ function ensureDragActor(
 
   const actor = createDragActor();
 
-  // Subscribe to state changes to sync derived fields
+  // Subscribe to state changes to sync derived fields.
+  //
+  // One pointer move must produce at most ONE store notification (analysis
+  // acceptance gate), so the swap highlight is resolved here and shipped in
+  // the same `set` instead of being a second `set` from updateDrag. The
+  // aggregate is never touched: `set` only writes view state.
   actor.subscribe((snapshot) => {
+    const nextSwapTarget = resolveSwapTarget(get(), snapshot);
     set({
       isDragging: isDraggingQuery(snapshot),
       isResizing: isResizingQuery(snapshot),
       isInteracting: isInteractingQuery(snapshot),
       dragPreview: getDragPreviewQuery(snapshot),
+      swapTargetItemId: isCommittedQuery(snapshot)
+        ? get().swapTargetItemId
+        : nextSwapTarget,
     });
 
     // Reaching `committed` must ALWAYS end with COMMIT_COMPLETE. It used to be
@@ -324,8 +361,10 @@ export const createDragSlice: StateCreator<
   materialDragOver: null,
 
   startDrag: (event: PointerDownEvent) => {
-    // Refuse at the source: a drag started under the agent's lock would still
-    // preview-move the clip in the store even though its commit is refused.
+    // Refuse at the source: a drag begun under the agent's lock would still
+    // publish a preview the commit must refuse, so it is refused at the
+    // source as well. The preview is view state: refusing here keeps the
+    // store quiet instead of letting a locked timeline animate.
     if (isEditLocked(get())) return;
     const actor = ensureDragActor(get, set);
     actor.send(event);
@@ -335,40 +374,16 @@ export const createDragSlice: StateCreator<
     const actor = get()._dragActor;
     if (!actor) return;
 
+    // The machine owns the preview and the actor subscription publishes it
+    // together with the swap highlight in a single `set`; the aggregate is
+    // deliberately NOT written here (analysis fix A1). A preview is view
+    // state, not data. Writing it back every frame rebuilt `tracks` and every
+    // item object, so the whole timeline re-rendered, the segment-link
+    // derivation re-ran and autosave de-duplication was defeated, which is why
+    // dragging slowed down with many clips. `dragPreview` still tells the UI
+    // where to draw the clip; the commit path writes the position once, on
+    // release.
     actor.send(event);
-
-    // Apply preview position to the timeline (preview mode)
-    const snapshot = actor.getSnapshot();
-    const preview = getDragPreviewQuery(snapshot);
-    const dragging = isDraggingQuery(snapshot);
-    if (preview && dragging) {
-      // Move in preview mode (no history recording). Preview never transfers
-      // tracks — the clip stays on its source track and only its start time
-      // tracks the pointer; the actual cross-track transfer happens once, at
-      // commit (analysis constraint #2). So no targetTrackId is passed here.
-      get().moveItem(preview.itemId, preview.startTime, true);
-
-      // Swap-target detection: only for same-track move interactions. Resize
-      // drags can never mean "swap"; neither can a cross-track move (the clip
-      // is heading to another lane, not swapping with a peer on this one), so
-      // clear any stale target in those cases.
-      const interactionType = snapshot.context.interactionType;
-      const crossTrack =
-        !!preview.targetTrackId && preview.targetTrackId !== snapshot.context.trackId;
-      if (interactionType === 'move' && !crossTrack) {
-        const tracks = get().tracks;
-        const nextTarget = DragCalculationService.findSwapTarget(
-          tracks,
-          preview.itemId,
-          { startTime: preview.startTime, duration: preview.duration },
-        );
-        if (nextTarget !== get().swapTargetItemId) {
-          set({ swapTargetItemId: nextTarget } as Partial<TimelineStore>);
-        }
-      } else if (get().swapTargetItemId !== null) {
-        set({ swapTargetItemId: null } as Partial<TimelineStore>);
-      }
-    }
   },
 
   endDrag: (event: PointerUpEvent) => {
@@ -382,21 +397,12 @@ export const createDragSlice: StateCreator<
   cancelDrag: () => {
     const actor = get()._dragActor;
     if (!actor) return;
-    const snapshot = actor.getSnapshot();
-    const { itemId, originalStartTime } = snapshot.context;
-    // Only a move drag writes its preview into the store (updateDrag's
-    // mutation is gated on isDragging); resize previews live in the machine.
-    const wasDragging = isDraggingQuery(snapshot);
+    // Nothing to roll back: the preview never reached the aggregate (fix A2),
+    // so ESC only clears the machine and the swap highlight. The old
+    // moveItem(originalStartTime, true) call existed solely to undo the
+    // per-frame preview writes that updateDrag no longer makes.
     actor.send({ type: 'ESCAPE' });
-    if (wasDragging && itemId) {
-      const current = get().tracks
-        .flatMap(track => track.items)
-        .find(item => item.id === itemId);
-      if (current && Math.abs(current.startTime - originalStartTime) > 1e-6) {
-        // Preview mode: roll back the preview without recording history.
-        get().moveItem(itemId, originalStartTime, true);
-      }
-    }
+
     if (get().swapTargetItemId !== null) {
       set({ swapTargetItemId: null } as Partial<TimelineStore>);
     }

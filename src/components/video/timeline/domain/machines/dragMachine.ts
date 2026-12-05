@@ -157,9 +157,9 @@ export type PointerMoveEvent = {
   deltaY?: number;
   /**
    * Track id under the pointer, resolved by the UI layer via hit-testing
-   * (document.elementFromPoint → closest('[data-track-id]')). Null when the
-   * pointer is outside any track. Used to enable cross-track moves; the
-   * machine stays DOM-free and only stores what the UI computes.
+   * (laneHitTest: lane rows measured once at gesture start, then arithmetic).
+   * Null when the pointer is outside any lane. Used to enable cross-track
+   * moves; the machine stays DOM-free and only stores what the UI computes.
    */
   targetTrackId?: string | null;
 };

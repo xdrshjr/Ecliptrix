@@ -54,6 +54,7 @@ import {
 } from './lib/subtitleReplacement';
 import { findTrackForMaterial } from './lib/trackForMaterial';
 import { isClipVisibleInLane } from './lib/clipVisibility';
+import { readLaneGeometry, resolveLaneAt, updateSnapshotScroll, type LaneHitSnapshot } from './lib/laneHitTest';
 import { useAnchoredZoom, useTimelineWheel } from './hooks/useTimelineWheel';
 import { useFollowPlayhead } from './hooks/useFollowPlayhead';
 import { useRevealSelectedSegment } from './hooks/useRevealSelectedSegment';
@@ -566,9 +567,16 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
       (trackScrollRef.current?.scrollLeft ?? 0) - dragStartScrollLeftRef.current;
     // The lane (data-track-id, Track.tsx) under the pointer lets the drag layer
     // transfer a clip across tracks. Null when outside any lane.
+    //
+    // Why geometry instead of a per-frame DOM hit test (fix B5): a hit test
+    // through the DOM forces the browser to flush pending style and layout
+    // before it can answer, so every pointer move added a synchronous layout
+    // on top of the frame's React work. The lanes do not move while the
+    // pointer is down (only scrollTop changes), so their rows are read ONCE
+    // at gesture start and every later hit test is arithmetic.
+    const laneGeometry: LaneHitSnapshot | null = readLaneGeometry(trackScrollRef.current);
     const trackIdAt = (clientX: number, clientY: number): string | null =>
-      document.elementFromPoint(clientX, clientY)
-        ?.closest('[data-track-id]')?.getAttribute('data-track-id') ?? null;
+      resolveLaneAt(clientX, clientY, laneGeometry);
     let lastPointer: { clientX: number; clientY: number } | null = null;
 
     const sendMove = (clientX: number, clientY: number) => {
@@ -586,6 +594,9 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
     const handlePointerMove = throttle((e: PointerEvent) => sendMove(e.clientX, e.clientY), 16);
     // A scroll under a still pointer re-sends the move so the clip follows the cursor.
     const handleLaneScroll = () => {
+      // Vertical scrolling of the lane list moves the rows under a still
+      // pointer; the hit-test snapshot tracks it without re-reading layout.
+      updateSnapshotScroll(laneGeometry, trackScrollRef.current?.scrollTop ?? 0);
       if (lastPointer) sendMove(lastPointer.clientX, lastPointer.clientY);
     };
 

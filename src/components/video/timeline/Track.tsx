@@ -115,7 +115,6 @@ const Track: React.FC<TrackProps> = ({
   const selectedItems = useTimelineStore(s => s.selectedItems);
   const materialDragOver = useTimelineStore(s => s.materialDragOver);
   const showVolumeSlider = useTimelineStore(s => s.showVolumeSlider);
-  const dragPreview = useTimelineStore(s => s.dragPreview);
 
   // Store actions
   const selectAllTrackItems = useTimelineStore(s => s.selectAllTrackItems);

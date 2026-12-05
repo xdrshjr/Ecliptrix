@@ -89,17 +89,29 @@ afterEach(() => {
 });
 
 describe('cancelDrag', () => {
-  it('cancelDrag restores the dragged clip start time and records no history', () => {
+  it('cancelDrag leaves the clip at its original start time and records no history', () => {
     beginMoveDrag(150);
-    const previewStart = startOfClip();
+    // The preview is view state (fix A2): it never reaches the aggregate, so
+    // ESC has nothing to roll back. `dragPreview` carries the position the UI
+    // draws while `startTime` keeps its pre-drag value for the whole gesture.
+    const dataStartDuringPreview = startOfClip();
+    const previewedStart = get().dragPreview?.startTime;
 
     get().cancelDrag();
 
     expect({
-      movedDuringPreview: previewStart > 0,
-      restoredStart: startOfClip(),
+      dataWrittenDuringPreview: dataStartDuringPreview !== 0,
+      previewDidMove: (previewedStart ?? 0) > 0,
+      startAfterCancel: startOfClip(),
+      previewCleared: get().dragPreview,
       canUndo: get().canUndo,
-    }).toEqual({ movedDuringPreview: true, restoredStart: 0, canUndo: false });
+    }).toEqual({
+      dataWrittenDuringPreview: false,
+      previewDidMove: true,
+      startAfterCancel: 0,
+      previewCleared: null,
+      canUndo: false,
+    });
   });
 
   it('pointercancel and window blur cancel an active drag', () => {
