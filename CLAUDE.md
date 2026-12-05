@@ -141,6 +141,16 @@ Invariants — breaking one is a defect:
     fetch timeouts (frontend 60 000 ms, `driver.FETCH_TIMEOUT_S` 55 s, `resourceFetch.js`
     55 000 ms) change together. Logic lives in `images.py`; `service.py`/`dispatch.py`
     only delegate, because `tests/test_line_budgets_bw.py` caps them at 350/200 lines.
+    **Videos follow the same three-layer rule one tier up** (agent-realtime-material-sourcing
+    spec §3.3.2): `browser_read {media:true}` registers `m1`…`m99` in `TabEntry.media`,
+    `browser_save_video` accepts only that closed set, and bytes go through the SAME
+    `resourceFetch.js` channel with the tab session cookie + `Referer` (never a second
+    fetcher). The media ceiling is 100 MiB in all three places (`resources.LIMITS`,
+    `media.py`, `download_material`). This is a fourth chain, **T5**, and it moves as one
+    unit: frontend `BROWSER_MEDIA_SAVE_TIMEOUT_MS` 190 000 ms / `driver.SAVE_MEDIA_TIMEOUT_S`
+    185 s / `resourceFetch.js` `timeout_ms` 185 000 ms. `FETCH_TIMEOUT_S` stays 55 —
+    raising it to 185 breaks the T4 image chain, so media passes its own `timeout_s`/
+    `timeout_ms` argument instead. Logic lives in `media.py` (≤260 lines).
 
 12. **Packaged evidence requires a fresh package.** `desktop/scripts/lib/assert-fresh-build.js` runs FIRST in `browser-workspace-smoke.js` and aborts on a stale or incomplete `win-unpacked` tree: main modules present inside `app.asar`, renderer newer than `src/`, payload list matching disk in both directions, no control-token literal. A smoke pass on an old package proves nothing.
 

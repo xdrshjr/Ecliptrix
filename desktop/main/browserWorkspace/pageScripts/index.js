@@ -7,6 +7,7 @@ const act = require('./act')
 const overlay = require('./overlay')
 const sentinel = require('./sentinel')
 const article = require('./article')
+const mediaCandidates = require('./mediaCandidates')
 
 /**
  * Serialise a self-contained function plus JSON args into an expression for
@@ -19,4 +20,4 @@ function buildCall(fn, arg) {
   return `(${fn.toString()})(${arg === undefined ? '' : JSON.stringify(arg)})`
 }
 
-module.exports = { buildCall, ...snapshot, ...act, ...overlay, ...sentinel, ...article }
+module.exports = { buildCall, ...snapshot, ...act, ...overlay, ...sentinel, ...article, ...mediaCandidates }

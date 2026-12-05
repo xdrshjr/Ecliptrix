@@ -11,6 +11,12 @@ const LOADERS = {
   hardening: () => require('../main/browserWorkspace/hardening.test.js'),
   pageScripts: () => require('../main/browserWorkspace/pageScripts/pageScripts.test.js'),
   article: () => require('../main/browserWorkspace/pageScripts/article.test.js'),
+  // 页面侧视频候选脚本（spec agent-realtime-material-sourcing §3.3.1）：四来源采集、
+  // 去重与 progressive 判定；m 编号归后端，脚本只回数组。
+  mediaCandidates: () => require('../main/browserWorkspace/pageScripts/mediaCandidates.test.js'),
+  // resourceFetch 的媒体增量（§3.3.2）：timeout_ms 入参、Range/206 续传、
+  // content-length 预检与超限；图片链的既有行为由 misc 套件继续守着。
+  resourceFetchMedia: () => require('../main/browserWorkspace/resourceFetch.media.test.js'),
   cdpEngine: () => require('../main/browserWorkspace/cdpEngine.test.js'),
   control: () => require('../main/browserWorkspace/control.test.js'),
   controlServer: () => require('../main/browserWorkspace/controlServer.test.js'),

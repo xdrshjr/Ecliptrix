@@ -126,8 +126,11 @@ def test_isolated_keeps_the_original_four_actions():
 async def test_capabilities_section_has_only_non_sensitive_fields(workspace):
     service, driver, _ = workspace
     section = await module.dispatch.capabilities()
+    # `media_save_enabled` 是本轮新增的非敏感字段（agent-realtime-material-sourcing
+    # spec §4.2）：前端据此把 `browser_save_video` 移出注册表，而不是运行时报错。
     assert set(section) == {"available", "enabled", "agent_enabled",
-                            "consent_granted", "profile", "mode", "error_code"}
+                            "consent_granted", "profile", "mode", "error_code",
+                            "media_save_enabled"}
     assert section["available"] and section["mode"] == "workspace"
     assert section["profile"] == {"id": "a1", "name": "默认"}
     driver.locked = True

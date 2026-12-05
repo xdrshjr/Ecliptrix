@@ -3,6 +3,8 @@ import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { ToolContext } from '../types';
 import type { MaterialItem } from '@/types';
 import { toolFetch, parseToolResponse } from './apiHelper';
+import { FALLBACK_REASON_DESCRIPTION, STOCK_FALLBACK_REASONS, decideStockFallback,
+  stampStockProvenance } from './stockFallback';
 import { STILL_IMAGE_NEXT_STEP } from './stillGuard';
 import { CANDIDATE_NEXT_STEP } from './stillClip';
 
@@ -17,6 +19,10 @@ const parameters = Type.Object({
     ], { description: 'Image orientation filter' })
   ),
   color: Type.Optional(Type.String({ description: 'Dominant color filter (e.g. "blue", "red", "green", "black_and_white")' })),
+  // 实时意图下必须先走浏览器；确需图库兜底时用它申报理由（spec §3.4）。
+  fallback_reason: Type.Optional(Type.Union(
+    STOCK_FALLBACK_REASONS.map(reason => Type.Literal(reason)),
+    { description: FALLBACK_REASON_DESCRIPTION })),
 });
 type Params = Static<typeof parameters>;
 
@@ -96,6 +102,12 @@ export function createSearchImageTool(context: ToolContext): AgentTool<typeof pa
     parameters,
 
     execute: async (toolCallId, params: Params) => {
+      // S3 兜底闸门：实时意图 + 无理由 → 直接拒绝，不发网络请求。
+      const sourcing = decideStockFallback(context, params.fallback_reason);
+      if (!sourcing.allowed) {
+        const rejection = sourcing.rejection!;
+        return { content: [{ type: 'text', text: JSON.stringify(rejection) }], details: rejection };
+      }
       const count = Math.min(Math.max(params.count ?? 5, 1), 15);
 
       let searchQuery = params.query.trim();
@@ -154,7 +166,8 @@ export function createSearchImageTool(context: ToolContext): AgentTool<typeof pa
           return { content: [{ type: 'text', text: JSON.stringify(result) }], details: result };
         }
 
-        const materials = images.map(img => mapImageToMaterial(img, searchQuery));
+        const materials = stampStockProvenance(
+          images.map(img => mapImageToMaterial(img, searchQuery)), sourcing);
         context.recordOperation(toolCallId, { type: 'add_materials', materials });
         for (const m of materials) {
           if (!context.materials.some(existing => existing.id === m.id)) {

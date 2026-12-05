@@ -41,6 +41,19 @@ SYSTEM_PROXY_KEY = "WEB_RESEARCH_SYSTEM_PROXY"
 # reason -> 层 / 失败分组 / sticky / 修复指引。sticky=false 的失败**不**写进
 # `run.blocked`，也不写前端 `blockedCalls`：那是配置或环境问题，用户改完设置
 # 再试必须能生效（C-4 的修法）。
+#
+# 关于媒体（`browser_save_video` 的取字节路径，agent-realtime-material-sourcing
+# §3.3.2）：**不新增 media_fetch 模式，也不需要新 reason 码**。理由是既有枚举
+# 已经把「取什么」与「能不能取」分开了——
+#   1. 用途由 `safe_http_client.FetchPolicy` 表达（`document=False` 即非文档
+#      取回，媒体/图片都走这一支），本模块的判定与用途无关；
+#   2. 媒体字节不经过这里：它经主进程 `resourceFetch.js` 走标签页分区会话，
+#      由 `navigationGuard`（与本模块共享 `__fixtures__/url-guard-vectors.json`）
+#      逐跳判定，拒绝时给出的是它自己的 code；
+#   3. 真要经本模块（公开直链的 `download_web_media`）时，命中的是既有
+#      `scheme_not_allowed` / `host_literal_non_global` / `dns_*` / `port_*`
+#      这些**按 URL 事实**给出的码 —— 加一个与用途耦合的 reason 只会让同一
+#      拒绝原因出现两种说法。
 _REASONS = {
     "proxy_config_invalid": {
         "layer": "proxy", "failure_class": "configuration", "sticky": False,

@@ -1,5 +1,5 @@
 /**
- * `qualityLint.ts` 的 16 条规则表驱动测试。
+ * `qualityLint.ts` 的 19 条规则表驱动测试。
  *
  * 证据：docs/plans/agent-visual-review/spec.md §10.1
  *   - AC-04：每条规则至少 1 正例 + 1 反例；`missing_material` 正例必须是 blocker
@@ -138,13 +138,16 @@ describe('report shape and thresholds', () => {
     });
   });
 
-  it('lists exactly the 16 rule codes in §4.10 order', () => {
+  it('lists exactly the 19 rule codes in §4.10 order', () => {
+    // 前 16 条是 agent-visual-review 的既有规则，序号不得变动；
+    // 17–19 是 agent-realtime-material-sourcing §3.5 追加的实时性规则。
     expect(LINT_RULE_CODES).toEqual([
       'missing_material', 'clip_bounds', 'item_overlap', 'subtitle_overflow',
       'subtitle_overlap', 'subtitle_style_drift', 'track_hidden', 'audio_gap',
       'volume_out_of_range', 'upscale_blur', 'static_image_too_long',
       'timeline_gap', 'cover_not_applied', 'duration_mismatch', 'timeline_empty',
       'web_material_license_unknown',
+      'realtime_material_missing', 'stock_substitute_unlabeled', 'capture_time_missing',
     ]);
   });
 
@@ -157,12 +160,13 @@ describe('report shape and thresholds', () => {
     expect(defaultTargetResolution('21:9')).toEqual({ width: 2560, height: 1080 });
   });
 
-  it('reports a clean timeline as ok with all 16 checks listed', () => {
+  it('reports a clean timeline as ok with all 19 checks listed', () => {
     const report = run();
     expect(report.ok).toBe(true);
     expect(report.issues).toEqual([]);
     expect(report.checked_rules).toEqual([...LINT_RULE_CODES]);
-    expect(report.next_step).toContain('All 16 checks passed');
+    // 收尾文案由 `LINT_RULE_CODES.length` 生成，所以这里钉的是「不写死 16」。
+    expect(report.next_step).toContain(`All ${LINT_RULE_CODES.length} checks passed`);
   });
 
   it('sorts blockers before warnings before notes', () => {
@@ -754,7 +758,7 @@ describe('check_timeline tool', () => {
       const out = await tool.execute('call-1', { aspect_ratio: '9:16' });
       const details = out.details as { ok: boolean; checked_rules: string[] };
       expect(details.ok).toBe(true);
-      expect(details.checked_rules).toHaveLength(16);
+      expect(details.checked_rules).toHaveLength(19);
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

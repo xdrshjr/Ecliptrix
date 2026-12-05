@@ -20,7 +20,8 @@ const PAGE = `<!doctype html><html><head><title>News</title></head><body><main>H
 <button id="go" data-rect="220,10,80,30">Search</button>
 <input id="pw" type="password" aria-label="密码" data-rect="10,60,200,30">
 <button id="order" data-rect="10,100,100,30">Place order</button>
-<img src="https://cdn.example/p.jpg" alt="p" data-rect="0,200,400,300"></main></body></html>`
+<img src="https://cdn.example/p.jpg" alt="p" data-rect="0,200,400,300">
+  <video src="https://cdn.example/clip.mp4" poster="/poster.jpg"></video></main></body></html>`
 
 function fakeWebContents(owner, registry) {
   const wc = new EventEmitter()
@@ -282,6 +283,17 @@ async function run() {
       const images = await cmd('images', {}, { tab_id: tabId })
       assert.ok(images.json.result.images.some((i) => i.image_url === 'https://cdn.example/p.jpg'))
       assert.strictEqual((await cmd('screenshot', {}, { tab_id: tabId })).json.result.mime, 'image/jpeg')
+      // 视频候选闭集（spec agent-realtime-material-sourcing §3.3.1）：
+      // 主进程只回数组，m 编号归后端 media.py。
+      const media = await cmd('readMedia', {}, { tab_id: tabId })
+      assert.strictEqual(media.status, 200)
+      assert.strictEqual(media.json.result.tab_id, tabId)
+      const clip = media.json.result.media.find((m) => m.media_url === 'https://cdn.example/clip.mp4')
+      assert.ok(clip, '页面里的 <video> 必须成为候选')
+      assert.strictEqual(clip.progressive, true)
+      assert.strictEqual(clip.poster_url, 'https://news.example/poster.jpg')
+      assert.ok(!('video_id' in clip), '编号由后端负责')
+      assert.ok(!('unsupported_reason' in clip), '可保存的候选不带 unsupported_reason')
     })
 
     await t.test('identity-gate lock (AC-F8): commands 423, views detached, approvals cancelled, unlock restores', async () => {

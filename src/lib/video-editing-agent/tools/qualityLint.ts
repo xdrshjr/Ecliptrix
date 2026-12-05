@@ -1,5 +1,5 @@
 /**
- * qualityLint.ts — `check_timeline` 的纯规则引擎（16 条）。
+ * qualityLint.ts — `check_timeline` 的纯规则引擎（19 条）。
  *
  * 设计基线：docs/plans/agent-visual-review/spec.md §4.10（规则表）、§3.3
  * （为什么放在前端纯函数里）。
@@ -25,7 +25,7 @@ import { ItemPlacementService } from '@/components/video/timeline/domain/service
 import { planVideoExport } from '@/components/video/hooks/videoExportItems';
 import { computeTimelineEnd } from '../trackPatch';
 import {
-  collectTimelineWebMaterials, isLicenseDeclared,
+  collectTimelineWebMaterials, isLicenseDeclared, summarizeSourcing,
 } from './webMaterialProvenance';
 import {
   findMaterial, getTrackEndTime, getVideoTrackMaxDuration, isStillClip,
@@ -40,7 +40,12 @@ export const LINT_DEFAULTS = {
   durationTolerance: 0.05,
 } as const;
 
-/** 16 条规则，顺序即 §4.10 的表格顺序（`checked_rules` 原样回显）。 */
+/**
+ * 19 条规则，顺序即 §4.10 的表格顺序（`checked_rules` 原样回显）。
+ *
+ * 前 16 条是 agent-visual-review 的既有规则，**序号不得变动**；第 17–19 条是
+ * agent-realtime-material-sourcing §3.5 追加的实时性规则，只能往后加。
+ */
 export const LINT_RULE_CODES = [
   'missing_material',
   'clip_bounds',
@@ -58,6 +63,10 @@ export const LINT_RULE_CODES = [
   'duration_mismatch',
   'timeline_empty',
   'web_material_license_unknown',
+  // --- agent-realtime-material-sourcing §3.5 追加的三条 ---
+  'realtime_material_missing',
+  'stock_substitute_unlabeled',
+  'capture_time_missing',
 ] as const;
 
 export type LintRuleCode = (typeof LINT_RULE_CODES)[number];
@@ -102,6 +111,8 @@ interface LintScope {
   targetWidth: number;
   targetHeight: number;
   issues: TimelineLintIssue[];
+  /** S1 意图层级；缺省 `unspecified` = 不启用实时性规则（旧调用点不变）。 */
+  sourcingTier: 'realtime' | 'evergreen' | 'unspecified';
 }
 
 interface PlacedItem {
@@ -499,6 +510,55 @@ function lintEmpty(scope: LintScope): void {
   }
 }
 
+// --- 规则 17-19：实时性（agent-realtime-material-sourcing §3.5） ----------
+
+/** 详情里最多列出几个素材名（与规则 16 同口径）。 */
+const REALTIME_RULE_NAME_LIMIT = 5;
+
+/** 实时意图下必须留下**至少一条**真实抓取的网络素材。 */
+function lintRealtimeMissing(scope: LintScope): void {
+  if (scope.sourcingTier !== 'realtime') return;
+  const summary = summarizeSourcing(collectTimelineWebMaterials(scope.state, scope.materials));
+  if (summary.realtime > 0) return;
+  push(scope, 'realtime_material_missing', 'blocker',
+    'The user asked for real-time / real material, but no network material on the '
+      + `timeline was captured from a real page (${summary.stock} stock substitute(s), `
+      + `${summary.unknown} unclassified). Open the real page first: browser_open -> `
+      + 'browser_read{media|images} -> browser_save_video/browser_save_image, then place it. '
+      + 'If the browser was blocked, say so and label the substitute.',
+    undefined, null);
+}
+
+/** 用了图库替身却没写降级理由 = 静默替代。 */
+function lintStockSubstituteUnlabeled(scope: LintScope): void {
+  const summary = summarizeSourcing(collectTimelineWebMaterials(scope.state, scope.materials));
+  if (summary.unlabeledStock.length === 0) return;
+  const names = summary.unlabeledStock.slice(0, REALTIME_RULE_NAME_LIMIT)
+    .map(entry => entry.name);
+  const rest = summary.unlabeledStock.length - names.length;
+  push(scope, 'stock_substitute_unlabeled', 'blocker',
+    `${summary.unlabeledStock.length} stock material(s) replaced real material without a `
+      + `declared reason: ${names.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}. `
+      + 'Re-collect them from the real page, or record provenance.stock_fallback '
+      + '(browser_unavailable / browser_blocked / not_found_after_browser / user_approved_stock) '
+      + 'and tell the user.',
+    undefined, null);
+}
+
+/** 真实页面抓取却缺抓取时间：warning，不阻断导出。 */
+function lintCaptureTimeMissing(scope: LintScope): void {
+  const summary = summarizeSourcing(collectTimelineWebMaterials(scope.state, scope.materials));
+  if (summary.missingCaptureTime.length === 0) return;
+  const names = summary.missingCaptureTime.slice(0, REALTIME_RULE_NAME_LIMIT)
+    .map(entry => entry.name);
+  const rest = summary.missingCaptureTime.length - names.length;
+  push(scope, 'capture_time_missing', 'warning',
+    `${summary.missingCaptureTime.length} browser-captured material(s) carry no `
+      + `captured_at timestamp: ${names.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}. `
+      + 'Cite the fetch time to the user; do not invent one.',
+    undefined, null);
+}
+
 // --- 报告组装 ------------------------------------------------------------
 
 interface SeverityCounts {
@@ -536,7 +596,7 @@ function nextStep(
     return `Nothing blocks the export; the ${counts.note} note(s) are optional `
       + 'polish.';
   }
-  return 'All 16 checks passed; export when the user is ready.';
+  return `All ${LINT_RULE_CODES.length} checks passed; export when the user is ready.`;
 }
 
 function assembleReport(
@@ -564,7 +624,7 @@ function assembleReport(
 }
 
 /**
- * 跑完 16 条规则并组装报告。纯函数：同样的输入永远得到同样的输出。
+ * 跑完 19 条规则并组装报告。纯函数：同样的输入永远得到同样的输出。
  *
  * `includeNotes` 默认 false（§5.3）：默认只把 blocker + warning 塞进上下文，
  * 但 `notes` 计数仍如实返回，`next_step` 会说明还有几条没展开。
@@ -577,6 +637,8 @@ export function lintTimeline(input: {
   includeNotes?: boolean;
   targetDurationSeconds?: number;
   fps?: number;
+  /** 本回合的 S1 意图；只有 `realtime` 会启用实时性 blocker。 */
+  sourcingTier?: 'realtime' | 'evergreen' | 'unspecified';
 }): TimelineLintReport {
   const scope: LintScope = {
     state: input.timelineState,
@@ -584,6 +646,7 @@ export function lintTimeline(input: {
     targetWidth: input.targetWidth,
     targetHeight: input.targetHeight,
     issues: [],
+    sourcingTier: input.sourcingTier ?? 'unspecified',
   };
   // 顺序即 §4.10 的表格顺序；规则之间互不读取彼此的 issue。
   lintEmpty(scope);
@@ -604,6 +667,10 @@ export function lintTimeline(input: {
   lintCover(scope);
   lintDurationMismatch(scope);
   lintWebMaterialLicense(scope);
+  // 17-19：与规则 16 共用 `collectTimelineWebMaterials`，顺序即追加顺序。
+  lintRealtimeMissing(scope);
+  lintStockSubstituteUnlabeled(scope);
+  lintCaptureTimeMissing(scope);
   const renderPlan = planVideoExport(scope.state.tracks,
     new Map(scope.materials.map(material => [material.id, material])));
   const renderEnd = renderPlan.status === 'ready' ? renderPlan.renderEnd : 0;

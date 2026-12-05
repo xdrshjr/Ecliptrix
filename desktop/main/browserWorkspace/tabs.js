@@ -14,6 +14,9 @@ const { writeJsonAtomic } = require('./profiles')
 
 const MAX_PERSISTED = 8
 const PERSIST_DELAY_MS = 1000
+// 同一 run 打开页签的次数上限（spec §3.4 循环硬闸 / AC-18 / 风险 R-2）。
+// 「开浏览器 → 失败 → 再开」的循环由这里确定性掐断，而不是靠提示词劝阻。
+const MAX_RUN_OPENS = 6
 
 /**
  * @param {object} deps
@@ -36,6 +39,12 @@ function createTabs(deps) {
   let activeTabId = null
   let profileId = null
   let persistTimer = null
+  /**
+   * runId → 该 run 已打开页签次数。只在内存里，不持久化（run 结束即失去意义）：
+   * 重启主进程就重置，用户也不会在 tabs-*.json 里看到它。
+   * @type {Map<string, number>}
+   */
+  const runOpens = new Map()
   const setTimer = deps.setTimer || setTimeout
 
   const tabsFile = (id) => path.join(deps.dir, `tabs-${id}.json`)
@@ -155,6 +164,12 @@ function createTabs(deps) {
    */
   function open({ url = '', owner = 'user', runId, activate = true }) {
     const settings = deps.getSettings()
+    if (owner === 'agent' && runId) {
+      const used = runOpens.get(runId) || 0
+      // 「超过 6 次」按字面：第 7 次起拒绝，前 6 次照常。
+      if (used >= MAX_RUN_OPENS) return { ok: false, code: 'browser_open_limit' }
+      runOpens.set(runId, used + 1)
+    }
     if (count() >= settings.max_tabs || (owner === 'agent' && count('agent') >= settings.agent_max_tabs)) {
       return { ok: false, code: 'tab_limit_reached' }
     }
@@ -236,6 +251,7 @@ function createTabs(deps) {
 
   /** Run-ended hook: agent tabs become the user's (spec D-BW2-6). */
   function adoptRun(runId) {
+    runOpens.delete(runId)
     for (const tab of tabs.values()) {
       if (tab.owner !== 'agent' || tab.runId !== runId) continue
       tab.owner = 'user'
@@ -257,6 +273,7 @@ function createTabs(deps) {
   function mountProfile(nextProfileId) {
     if (profileId) { try { persistNow() } catch { /* best effort */ } }
     for (const id of [...tabs.keys()]) close(id, { keepOne: false })
+    runOpens.clear()
     profileId = nextProfileId
     activeTabId = null
     let saved = { tabs: [] }
@@ -284,6 +301,7 @@ function createTabs(deps) {
     active: () => tabs.get(activeTabId) || null,
     profileId: () => profileId,
     count,
+    runOpenCount: (runId) => runOpens.get(runId) || 0,
     agentTabFor: (runId) => [...tabs.values()].find((t) => t.owner === 'agent' && t.runId === runId) || null,
     runTabs: (runId) => [...tabs.values()].filter((t) => t.owner === 'agent' && t.runId === runId),
     drainSpawned(tab) { const ids = tab.spawned; tab.spawned = []; return ids },
@@ -293,4 +311,4 @@ function createTabs(deps) {
   }
 }
 
-module.exports = { createTabs, MAX_PERSISTED }
+module.exports = { createTabs, MAX_PERSISTED, MAX_RUN_OPENS }

@@ -1,17 +1,14 @@
 """模式选择：同一套 `browser_*` 工具落到「工作台」或「隔离沙盒」（spec §4.3.2）。
-
 `open` 决定模式并由归属表记住；`read/act/close` 按 `session_id` 分发（工作台先，
 其后落到 `BrowserService`，由它报 `browser_session_lost`）。研究小队带
-`x-browser-mode: isolated` 永远走沙盒，不抢可见窗口（D-BW2-4）。
+`x-browser-mode: isolated` 永远走沙盒，不抢可见窗口（D-BW2-4）。`media` 透传见 §5.2。
 """
 import asyncio
 
-from app.models.web_research_models import (
-    ISOLATED_ACTIONS, WebResearchError)
-from . import article as article_mod, images as image_candidates
+from app.models.web_research_models import ISOLATED_ACTIONS, WebResearchError
+from . import article as article_mod, images as image_candidates, media as media_candidates
 
-NOTABLE_FALLBACKS = frozenset({"workspace_locked", "consent_denied",
-                               "consent_required"})
+NOTABLE_FALLBACKS = frozenset({"workspace_locked", "consent_denied", "consent_required"})
 _service = None
 
 
@@ -116,23 +113,26 @@ class Dispatch:
         return result
 
     async def read(self, run, session_id, max_bytes=4000, screenshot=False,
-                   elements_max=None, images=False, images_max=None, article=None):
+                   elements_max=None, images=False, images_max=None, article=None,
+                   media=False, media_max=None, media_from=None):
         service = get_workspace_service()
         if service.owns(session_id):
             return await service.read(run, session_id, max_bytes, screenshot,
-                                      elements_max, images, images_max, article)
+                                      elements_max, images, images_max, article,
+                                      media=media, media_max=media_max, media_from=media_from)
         result = await _bounded(
             _isolated().read(run, session_id, max_bytes, screenshot))
         result["mode"] = "isolated"
         if article: article_mod.unsupported(result)  # E22：沙盒无页面脚本通路
-        if images:
-            await image_candidates.attach_isolated(run, session_id, result,
-                                                   images_max)
+        if images: await image_candidates.attach_isolated(run, session_id, result, images_max)
+        if media: await media_candidates.attach_isolated(run, session_id, result, media_max)
         return result
 
-    async def save_image(self, run, body):
-        """保存只在工作台成立（spec R-4）；模式判定在 images.py。"""
+    async def save_image(self, run, body):  # 保存只在工作台成立（R-4），判定在 images.py
         return await image_candidates.save_for_dispatch(run, body)
+
+    async def save_video(self, run, body):  # 同上（spec §3.3.2），判定在 media.py
+        return await media_candidates.save_for_dispatch(run, body)
 
     async def act(self, run, request, autonomy="interactive"):
         service = get_workspace_service()
@@ -165,8 +165,10 @@ class Dispatch:
         settings = service.settings()
         base = {"available": False, "enabled": bool(settings.get("enabled")),
                 "agent_enabled": bool(settings.get("agent_enabled")),
-                "consent_granted": False, "profile": None,
-                "mode": "isolated", "error_code": "workspace_unavailable"}
+                "consent_granted": False, "profile": None, "mode": "isolated",
+                # 关闭时前端把 browser_save_video 移出注册表（spec §4.2），不是运行时报错。
+                "media_save_enabled": bool(settings.get("media_save_enabled", True)),
+                "error_code": "workspace_unavailable"}
         driver = service.driver
         if hasattr(driver, "configured") and not driver.configured():
             return base
@@ -185,8 +187,6 @@ class Dispatch:
                 "profile": {"id": profile.get("id"), "name": profile.get("name")}
                 if profile else None,
                 "mode": "workspace" if usable else "isolated"}
-
-
 dispatch = Dispatch()
 
 

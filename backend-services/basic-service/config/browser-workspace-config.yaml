@@ -19,3 +19,8 @@ browser_workspace:
   max_actions_per_run: 150            # 10-500
   idle_release_seconds: 45            # 15-300
   search_engine: bing                 # bing | google | baidu | duckduckgo
+  # 视频闭集通道（docs/plans/agent-realtime-material-sourcing/spec.md §4.2）：
+  # `browser_save_video` 只接受 `browser_read {media:true}` 登记过的 `m1`…`m99`，
+  # 字节经该标签页的会话取回后走既有严格入库路径。
+  media_save_enabled: true            # 关闭时 `browser_save_video` 移出注册表（不是运行时报错）
+  media_max_bytes: 104857600          # 100 MiB；与 resources.LIMITS['media'] 取最小，只能调小

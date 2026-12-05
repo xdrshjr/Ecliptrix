@@ -4,8 +4,10 @@ from fastapi import APIRouter, Request, Body
 from app.models import BaseResponse
 from app.models.web_research_models import (
     BrowserOpenRequest, BrowserReadRequest, BrowserActRequest,
-    BrowserRequestUserRequest, BrowserSaveImageRequest, WebResearchError)
+    BrowserRequestUserRequest, BrowserSaveImageRequest, BrowserSaveMediaRequest,
+    WebResearchError)
 from app.services.browser_workspace.dispatch import dispatch
+from app.services.browser_workspace.driver import SAVE_MEDIA_TIMEOUT_S
 from app.services.system_settings_service import research_settings
 from app.services.web_research.safe_http_client import (
     egress_summary, public_proxy_target)
@@ -100,11 +102,15 @@ READ_IMAGES_TIMEOUT_S = 25
 async def read_browser(body: BrowserReadRequest, request: Request):
     article = ({"article": True, "article_from": body.article_from,
                 "article_blocks": body.article_blocks} if body.article else None)
+    # `media` 与 images/article 共用 T2 天花板（25 s），不新开档位（spec §5.2）：
+    # 带 media 的 read 同样要多跑一条主进程命令（readMedia，10 s）。
+    heavy = body.images or body.article or body.media
     return await tool_action(request, "browser_read", body.model_dump(mode="json"),
         lambda run: dispatch.read(run, str(body.session_id), body.max_bytes,
                                   body.screenshot, body.elements_max,
-                                  body.images, body.images_max, article),
-        READ_IMAGES_TIMEOUT_S if (body.images or body.article) else READ_TIMEOUT_S)
+                                  body.images, body.images_max, article,
+                                  body.media, body.media_max, body.media_from),
+        READ_IMAGES_TIMEOUT_S if heavy else READ_TIMEOUT_S)
 
 
 # 取回字节可以慢（10 MiB 图在慢网）：与 driver.FETCH_TIMEOUT_S 55 s 成对，
@@ -119,6 +125,21 @@ async def save_image_browser(session_id: UUID, body: BrowserSaveImageRequest,
     payload = {"session_id": str(session_id), **body.model_dump(mode="json")}
     return await tool_action(request, "browser_save_image", payload,
         lambda run: dispatch.save_image(run, payload), SAVE_IMAGE_TIMEOUT_S)
+
+
+# 视频（T5）单独一档：100 MiB 真实现场视频比图片慢得多。取
+# `driver.SAVE_MEDIA_TIMEOUT_S`185 s + 5（与图片档 60/55 同一处置：外层必须
+# 大于内层，否则用户看到的会是上游超时而不是驱动层原因）。前端对应 190 000 ms。
+SAVE_MEDIA_REQUEST_TIMEOUT_S = SAVE_MEDIA_TIMEOUT_S + 5
+
+
+@router.post("/browser/{session_id}/save-video")
+async def save_video_browser(session_id: UUID, body: BrowserSaveMediaRequest,
+                             request: Request):
+    """把页面视频存进素材库（spec §5.1）。`video_id` 是闭集，不接受裸 URL。"""
+    payload = {"session_id": str(session_id), **body.model_dump(mode="json")}
+    return await tool_action(request, "browser_save_video", payload,
+        lambda run: dispatch.save_video(run, payload), SAVE_MEDIA_REQUEST_TIMEOUT_S)
 
 
 @router.post("/browser/act")

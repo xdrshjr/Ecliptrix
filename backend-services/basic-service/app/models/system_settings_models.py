@@ -325,11 +325,12 @@ def _validate_absolute_paths(value, maximum):
 
 BROWSER_WORKSPACE_BOOLEANS = frozenset({
     "enabled", "agent_enabled", "follow_agent", "confirm_risky_actions",
-    "agent_allow_private_network"})
+    "agent_allow_private_network", "media_save_enabled"})
 BROWSER_WORKSPACE_INT_RANGES = {
     "session_cookie_ttl_days": (0, 90), "max_tabs": (2, 12),
     "agent_max_tabs": (1, 5), "max_elements": (20, 120),
     "max_actions_per_run": (10, 500), "idle_release_seconds": (15, 300),
+    "media_max_bytes": (1024, 104857600),
 }
 BROWSER_WORKSPACE_ENUMS = {
     "agent_profile_mode": {"shared", "anonymous"},

@@ -12,15 +12,15 @@ from uuid import uuid4
 
 from app.models.web_research_models import WebResearchError
 from app.services.web_research.provenance import display_url
-from . import article as article_mod, images as image_candidates, policy, result as builder
+from . import (article as article_mod, images as image_candidates,
+               media as media_candidates, policy, result as builder)
 from .approvals import (CONSENT_WAIT_S, HANDOFF_WAIT_S, RISKY_WAIT_S,
                         ApprovalWaiter)
 
 MAX_TABS_TRACKED = 64
 MAX_HANDOFF_ATTEMPTS = 3
 ACTION_TIMEOUT_S, OPEN_TIMEOUT_S = 20, 60  # open 内层最坏 42 s，只有它放宽
-EXTRA_KEYS = ("changed", "settled", "new_tabs", "scroll", "dialog", "url",
-              "title")
+EXTRA_KEYS = ("changed", "settled", "new_tabs", "scroll", "dialog", "url", "title")
 
 
 def _host(url):
@@ -37,10 +37,11 @@ class TabEntry:
     source: dict | None = None
     has_cookies: bool = False
     url: str = ""
-    # `image_id -> candidate`（`i1`...`i99`），与 `elements` 的 `e1`... 同构。
-    # 只在 `read(images=True)` 时替换；`act` 不清空，故 `read -> act -> save` 仍可用
-    # （图 URL 与快照版本无关，spec 2.2 第 6 条）。随 TabEntry 一起释放。
+    # 闭集登记表：`image_id -> candidate`（`i1`…`i99`）与 `video_id -> candidate`
+    # （`m1`…`m99`），与 `elements` 的 `e1`… 同构。只在 `read(images|media=True)` 时
+    # 替换；`act` 不清空，故 read→act→save 仍可用。随 TabEntry 一起释放。
     images: dict = field(default_factory=dict)
+    media: dict = field(default_factory=dict)
 
 
 class BrowserWorkspaceService:
@@ -182,7 +183,8 @@ class BrowserWorkspaceService:
         return result
 
     async def read(self, run, session_id, max_bytes=4000, screenshot=False,
-                   elements_max=None, images=False, images_max=None, article=None):
+                   elements_max=None, images=False, images_max=None, article=None,
+                   media=False, media_max=None, media_from=None):
         entry = self._entry(run, session_id)
         base = {"max_bytes": max_bytes,
                 "max_elements": elements_max or self.settings()["max_elements"]}
@@ -191,8 +193,7 @@ class BrowserWorkspaceService:
         result = await self._finish_snapshot(run, session_id, snap, entry)
         if screenshot:
             try:
-                shot = await self._run_command(run, "screenshot", {},
-                                               session_id, 6)
+                shot = await self._run_command(run, "screenshot", {}, session_id, 6)
                 image = builder.decode_screenshot(shot)
             except WebResearchError as error:
                 if error.error_code != "screenshot_unavailable":
@@ -203,6 +204,9 @@ class BrowserWorkspaceService:
         if images:
             await image_candidates.attach(self, run, session_id, entry,
                                           result, images_max)
+        if media:  # 一行式委托：闭集归一化/截断/裁剪全在 media.py（spec §5.2）
+            await media_candidates.attach(self, run, session_id, entry, result,
+                                          media_max, media_from)
         return result
 
     async def act(self, run, request, autonomy="interactive"):
@@ -249,19 +253,19 @@ class BrowserWorkspaceService:
         raw = await self._run_command(run, "images", {}, session_id, 10)
         images = [{"image_url": item["image_url"], "alt": item.get("alt", ""),
                    "width": item.get("natural_w"), "height": item.get("natural_h"),
-                   "in_viewport": item.get("in_viewport"),
-                   "is_og": item.get("is_og")}
+                   "in_viewport": item.get("in_viewport"), "is_og": item.get("is_og")}
                   for item in raw.get("images", []) if item.get("image_url")]
         return {"images": images, "title": raw.get("title", ""),
                 "final_url": raw.get("final_url", "")}
 
     async def save_image(self, run, session_id, image_id, name=None,
-                        snapshot_version=None):
-        """把候选图片经该标签页的会话取回并入库（spec 2.3 / 4.2）。
-
-        `image_id` 是闭集：只认 `read(images=True)` 登记过的候选（spec R-3）。
-        """
+                        snapshot_version=None):  # 闭集与入库在 images.py（spec R-3）
         return await image_candidates.save(self, run, session_id, image_id,
+                                           name, snapshot_version)
+
+    async def save_video(self, run, session_id, video_id, name=None,
+                         snapshot_version=None):  # 同上，闭集与入库在 media.py（§3.3.2）
+        return await media_candidates.save(self, run, session_id, video_id,
                                            name, snapshot_version)
 
     async def close(self, run, session_id=None):
@@ -299,8 +303,7 @@ class BrowserWorkspaceService:
         self._check_run(run)
         handoff, approval_id, attempts = await self._handoff_for(
             run, kind, reason, handoff_id)
-        status = await self.waiter.wait(run, approval_id,
-                                        min(timeout_s, HANDOFF_WAIT_S))
+        status = await self.waiter.wait(run, approval_id, min(timeout_s, HANDOFF_WAIT_S))
         info = await self._tab_info(run)
         if status in ("completed", "approved"):
             self.handoffs.pop(handoff, None)
@@ -334,15 +337,14 @@ class BrowserWorkspaceService:
             return {"url": "", "title": ""}
         try:
             snap = await self._run_command(
-                run, "snapshot", {"max_bytes": 500, "max_elements": 20},
-                tabs[-1], 5)
+                run, "snapshot", {"max_bytes": 500, "max_elements": 20}, tabs[-1], 5)
         except WebResearchError:
             return {"url": "", "title": ""}
         return {"url": display_url(snap.get("url", "")),
                 "title": snap.get("title", "")}
 
-    async def fetch_resource(self, run, session_id, url, kind, max_bytes):
-        """经该标签页分区会话取字节（带 Cookie/Referer，§6.2 resources/fetch）。"""
-        self._entry(run, session_id)
+    async def fetch_resource(self, run, session_id, url, kind, max_bytes,
+                             timeout_s=None):  # 媒体 T5=185 s；缺省走驱动 FETCH_TIMEOUT_S
+        self._entry(run, session_id)  # 归属校验；字节由驱动带 Cookie/Referer 取
         return await self.driver.fetch_resource(str(session_id), url, kind,
-                                                max_bytes)
+                                                max_bytes, timeout_s)

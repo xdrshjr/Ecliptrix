@@ -17,6 +17,11 @@ HEALTH_TIMEOUT = 1.8
 # 只改前端不改后端等于没改——链路会被最小的一处掐断，且错误码会伪装成
 # upstream_timeout。
 FETCH_TIMEOUT_S = 55
+# 视频（T5）单独一档：100 MiB 的真实现场视频在慢网远超 55 s。**禁止**把
+# FETCH_TIMEOUT_S 改成 185 —— 那会让图片链的三端等式（前端 60 000 / 这里 55 /
+# 主进程 55 000）失效。新档位靠 `fetch_resource(timeout_s=...)` 传入，缺省仍走
+# FETCH_TIMEOUT_S，故既有调用方零改动（spec §3.3.2 超时档位表）。
+SAVE_MEDIA_TIMEOUT_S = 185
 HEALTH_CACHE_SECONDS = 30
 
 
@@ -34,7 +39,7 @@ class WorkspaceDriver(Protocol):
     async def approval_wait(self, approval_id: str, wait_ms: int) -> str: ...
     async def approval_cancel(self, approval_id: str) -> None: ...
     async def fetch_resource(self, tab_id: str, url: str, kind: str,
-                             max_bytes: int) -> dict: ...
+                             max_bytes: int, timeout_s: float | None = None) -> dict: ...
 
 
 class HttpWorkspaceDriver:
@@ -118,8 +123,12 @@ class HttpWorkspaceDriver:
         except WebResearchError:
             pass
 
-    async def fetch_resource(self, tab_id, url, kind, max_bytes):
+    async def fetch_resource(self, tab_id, url, kind, max_bytes,
+                             timeout_s=None):
+        # 超时入参透传到控制服务的 request timeout（主进程 `timeout_ms` 同源），
+        # 缺省 FETCH_TIMEOUT_S 保持图片链不变。
+        timeout = timeout_s or FETCH_TIMEOUT_S
         return await self.client.request(
-            "POST", "/v1/resources/fetch", timeout=FETCH_TIMEOUT_S, binary=True,
+            "POST", "/v1/resources/fetch", timeout=timeout, binary=True,
             json={"tab_id": tab_id, "url": url, "kind": kind,
-                  "max_bytes": max_bytes})
+                  "max_bytes": max_bytes, "timeout_ms": int(timeout * 1000)})

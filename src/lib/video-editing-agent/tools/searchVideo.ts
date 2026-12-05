@@ -5,6 +5,8 @@ import type { MaterialItem } from '@/types';
 import { toolFetch, parseToolResponse } from './apiHelper';
 import { VIDEO_CANDIDATE_NEXT_STEP } from './materializeVideo';
 import { storageKeyForMaterial } from './storageKey';
+import { FALLBACK_REASON_DESCRIPTION, STOCK_FALLBACK_REASONS, decideStockFallback,
+  stampStockProvenance } from './stockFallback';
 
 const parameters = Type.Object({
   query: Type.String({ description: 'Search keywords (English or Chinese — Chinese auto-translated)' }),
@@ -18,6 +20,10 @@ const parameters = Type.Object({
   ),
   min_duration: Type.Optional(Type.Number({ description: 'Minimum duration in seconds' })),
   max_duration: Type.Optional(Type.Number({ description: 'Maximum duration in seconds' })),
+  // 实时意图下必须先走浏览器；确需图库兜底时用它申报理由（spec §3.4）。
+  fallback_reason: Type.Optional(Type.Union(
+    STOCK_FALLBACK_REASONS.map(reason => Type.Literal(reason)),
+    { description: FALLBACK_REASON_DESCRIPTION })),
 });
 type Params = Static<typeof parameters>;
 
@@ -103,10 +109,16 @@ export function createSearchVideoTool(context: ToolContext): AgentTool<typeof pa
     description:
       'Search the Pexels video library. Returns matching videos and automatically adds them to the material library. ' +
       'Results are metadata-only candidates (size 0, no local bytes) until materialize_video downloads them through the configured video library: check `materialized` before use. ' +
-      'Use list_materials or search_materials afterwards to see them, or add_to_track to place them on the timeline.',
+      'Use add_to_track to place them on the timeline.',
     parameters,
 
     execute: async (toolCallId, params: Params) => {
+      // S3 兜底闸门：实时意图 + 无理由 → 直接拒绝，不发网络请求。
+      const sourcing = decideStockFallback(context, params.fallback_reason);
+      if (!sourcing.allowed) {
+        const rejection = sourcing.rejection!;
+        return { content: [{ type: 'text', text: JSON.stringify(rejection) }], details: rejection };
+      }
       const projectId = context.projectId;
       const count = Math.min(Math.max(params.count ?? 5, 1), 15);
 
@@ -183,7 +195,9 @@ export function createSearchVideoTool(context: ToolContext): AgentTool<typeof pa
             message: 'The project changed while searching for videos.' };
           return { content: [{ type: 'text', text: JSON.stringify(result) }], details: result };
         }
-        const candidates = filtered.map(v => mapVideoToMaterial(v, searchQuery)).filter((m): m is MaterialItem => m !== null);
+        const candidates = stampStockProvenance(
+          filtered.map(v => mapVideoToMaterial(v, searchQuery))
+            .filter((m): m is MaterialItem => m !== null), sourcing);
         // Only new candidates are added, so undo cannot remove an older item.
         const materials = candidates.map(candidate => {
           const existing = context.materials.find(m => m.id === candidate.id);

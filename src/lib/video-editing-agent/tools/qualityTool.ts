@@ -64,6 +64,8 @@ export function createCheckTimelineTool(
         includeNotes: params.include_notes === true,
         targetDurationSeconds: context.turnState?.editingGoal?.targetDurationSeconds,
         fps: context.turnState?.editingGoal?.fps,
+        // 实时意图才会启用 realtime_material_missing 这条 blocker（spec §3.5）。
+        sourcingTier: context.sourcingIntent?.tier,
       });
       return toolkitResult({ success: true, ...report, scope: 'export_readiness',
         task_completion: 'not_assessed', next_step: '文案或素材收集任务按对应回执验收；此检查仅表示导出就绪情况，不证明 BGM、指定口音或导出完成。' });

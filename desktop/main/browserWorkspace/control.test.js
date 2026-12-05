@@ -9,7 +9,7 @@ const path = require('path')
 const { EventEmitter } = require('events')
 const { createControl } = require('./control')
 const { computeLayout, scaleAndClip } = require('./viewHost')
-const { createTabs } = require('./tabs')
+const { createTabs, MAX_RUN_OPENS } = require('./tabs')
 const { createProfiles } = require('./profiles')
 const { checkUrl } = require('./navigationGuard')
 const { createRunner, main } = require('./testkit')
@@ -158,6 +158,38 @@ async function run() {
     assert.strictEqual(tabs.get(a1.tab.id).origin, 'agent')
     assert.strictEqual(tabs.agentTabFor('r1'), null)
   })
+  // 循环硬闸（spec agent-realtime-material-sourcing §3.4 / AC-18 / R-2）：
+  // 「开浏览器 → 失败 → 再开」必须被确定性掐断，而不是靠提示词劝阻。
+  await t.test('tabs: 同一 run 打开上限 6 次，第 7 次 browser_open_limit；计数按 run 独立且不持久化', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-open-limit-'))
+    // 页签总量放宽到 12，保证被拦下来的只有 run 计数这一条
+    const { tabs } = makeTabs(dir, { agent_max_tabs: 5, max_tabs: 12 })
+    for (let i = 0; i < MAX_RUN_OPENS; i += 1) {
+      const made = tabs.open({ url: 'https://example.com/', owner: 'agent', runId: 'r1' })
+      assert.ok(made.ok, `第 ${i + 1} 次必须放行`)
+      // 每开一次就关掉：证明拦的是「开过几次」而不是「同时开着几个」
+      tabs.close(made.tab.id, { keepOne: false })
+    }
+    assert.strictEqual(tabs.runOpenCount('r1'), 6)
+    assert.strictEqual(tabs.open({ url: 'https://example.com/', owner: 'agent', runId: 'r1' }).code, 'browser_open_limit')
+    // 另一个 run 不受影响（按 runId 各自累计）
+    assert.ok(tabs.open({ url: 'https://example.com/', owner: 'agent', runId: 'r2' }).ok)
+    // 用户自己开的页签不计数（这是 agent 的闸门，不该误伤用户）
+    for (let i = 0; i < 10; i += 1) {
+      const made = tabs.open({ url: 'https://example.com/user', owner: 'user' })
+      assert.ok(made.ok)
+      tabs.close(made.tab.id, { keepOne: false })
+    }
+    // run 结束（adoptRun）后计数作废
+    tabs.adoptRun('r2')
+    assert.strictEqual(tabs.runOpenCount('r2'), 0)
+    assert.ok(tabs.open({ url: 'https://example.com/', owner: 'agent', runId: 'r2' }).ok)
+    // 不持久化：tabs-*.json 里只有 user 页签，没有计数表
+    tabs.persistNow()
+    const persisted = fs.readFileSync(path.join(dir, 'tabs-default.json'), 'utf8')
+    assert.ok(!persisted.includes('runOpen') && !persisted.includes('"r1"'))
+  })
+
 
   await t.test('tabs: navigate refuses dangerous schemes; persisted tabs restore dormant', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-tabs-'))

@@ -34,6 +34,8 @@ import { skillAvailability } from './skillContext';
 import { convertToAgentMessages } from './messageConverter';
 import { HISTORY_CHAR_BUDGET, compactHistoryForModel } from './historyBudget';
 import { createToolRegistry, buildAllAgentTools } from './tools';
+import { detectSourcingIntent } from './sourcingIntent';
+import type { ChatMessage } from '@/types';
 import type { ToolRegistry } from './registry';
 import { extractAgentToolCalls, scanExploredCategories } from './historyScan';
 import { readExplicitRecoveryRetry, resolveEditingGoal, resolveTaskMessageId, scanLatestPlan } from './planScan';
@@ -58,6 +60,15 @@ export type { AgentStreamErrorCode } from './types';
  * Spec: docs/plans/video-agent-prompt-persistence/spec.md §2.8.
  */
 const PROMPT_DEBUG = process.env.VIDEO_AGENT_PROMPT_DEBUG === '1';
+
+/** 本轮用户原话：历史里最后一条 user 消息的正文；没有则空串。 */
+function latestUserText(history: ChatMessage[]): string {
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const message = history[index];
+    if (message.role === 'user') return message.content ?? '';
+  }
+  return '';
+}
 
 /**
  * Create a video editing agent instance with all tools and configuration.
@@ -95,7 +106,11 @@ contextWindow: config.contextWindowTokens ?? 128000,
     projectId: config.projectId, conversationId: config.conversationId,
   });
 
-  // 3. Create shared tool context
+  // 3. Create shared tool context.
+  //    S1 意图闸门：整轮**只算一次**（历史会被压缩，工具内重扫结果不稳定），
+  //    结果同时喂给兜底闸门与提示词，两侧看到同一个结论
+  //    （agent-realtime-material-sourcing spec §3.2 / §6.1）。
+  const sourcingIntent = detectSourcingIntent(latestUserText(config.conversationHistory));
   const toolContext: ToolContext = {
     effectsRunId: crypto.randomUUID(),
     effectsTargets: { drafts: new Map(), outputs: new Map() },
@@ -160,6 +175,8 @@ contextWindow: config.contextWindowTokens ?? 128000,
     // 与 webCapabilities 同源注入（spec §7.2）：可用性自证与每回合出口预算都
     // 读这一份快照；缺席时工具按缺省限值工作，旧构造点不需要改动。
     hostCapabilities: config.hostCapabilities ?? undefined,
+    sourcingIntent,
+    webCapabilities: config.webCapabilities ?? undefined,
   };
 
   const goal = toolContext.turnState.editingGoal;
@@ -234,6 +251,7 @@ contextWindow: config.contextWindowTokens ?? 128000,
     skillIndex: config.skillIndex,
     crewEnabled: config.crewSettings?.enabled,
     autonomy: config.autonomy,
+    sourcingIntent,
   }) + formatScriptSegments(toolContext.scriptSegments ?? []) + (exploredCategories.length
     ? '\n## 已加载的高级工具（历史提示）\n' +
       exploredCategories.slice(-2).join(', ') +

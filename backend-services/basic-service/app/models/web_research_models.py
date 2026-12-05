@@ -58,6 +58,10 @@ STATUS = {
     "handoff_cancelled": 409, "tab_limit_reached": 409,
     "action_unsupported_in_isolated": 422, "resource_not_image": 422,
     "resource_too_large": 422, "inline_image_unsupported": 400,
+    # 视频闭集通道（agent-realtime-material-sourcing §5.1）：刻意与
+    # `image_not_found`/`inline_image_unsupported` 分开，让模型能区分
+    # 「这个 id 不成立」与「这条流本轮不支持」。
+    "media_not_in_closed_set": 422, "media_stream_unsupported": 422,
     # 研究模型
     "research_model_rejected": 503,
     "research_model_rate_limited": 429,
@@ -104,6 +108,7 @@ FAILURE_CLASS = {
         "risky_action_denied", "risky_action_blocked_autonomous",
         "tab_limit_reached", "action_unsupported_in_isolated",
         "resource_not_image", "resource_too_large",
+        "media_not_in_closed_set", "media_stream_unsupported",
         # DNS 答复被档位拒绝 / 端口未放行：策略失败，但**不**永久封禁（sticky=false）。
         "dns_no_answer", "dns_answer_non_global", "port_not_allowed",
     }),
@@ -148,7 +153,8 @@ NON_STICKY_CODES = frozenset({
     "file_chooser_blocked", "sensitive_field",
     "risky_action_blocked_autonomous", "tab_limit_reached",
     "action_unsupported_in_isolated", "resource_not_image",
-    "resource_too_large", "workspace_unavailable", "workspace_disabled",
+    "resource_too_large", "media_not_in_closed_set", "media_stream_unsupported",
+    "workspace_unavailable", "workspace_disabled",
     "workspace_locked", "screenshot_unavailable", "user_in_control",
     "user_took_over", "browser_busy", "tab_crashed", "tab_closed",
     "stale_snapshot", "stale_ref", "element_not_found", "element_obscured",
@@ -184,6 +190,26 @@ class WebResearchError(Exception):
 
 class StrictRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class BrowserMediaCandidate(BaseModel):
+    """视频候选的形状（spec §3.3.1）：只暴露闭集 id，**从不**外泄字节。
+
+    `progressive=false` 的候选（HLS/DASH/blob/DRM）必带 `unsupported_reason`，
+    且不进入可保存闭集 —— 本轮明确不支持分段流（风险 R-3）。
+    """
+    video_id: str = Field(pattern=r"^m[1-9][0-9]?$")
+    source: str = "video_tag"     # video_tag|source_tag|og_video|jsonld
+    mime: str = ""
+    width: int | None = None
+    height: int | None = None
+    duration_s: float | None = None
+    has_audio: bool | None = None
+    progressive: bool = True
+    page_url: str = ""
+    poster_url: str = ""
+    needs_session: bool = True
+    unsupported_reason: str | None = None
 
 
 class WebSearchRequest(StrictRequest):
@@ -276,6 +302,12 @@ class BrowserReadRequest(StrictRequest):
     article: bool = False
     article_from: int = Field(default=0, ge=0, le=399)
     article_blocks: int = Field(default=12, ge=1, le=40)
+    # 视频候选闭集（agent-realtime-material-sourcing §5.2）：`media` 与
+    # `images`/`article` 可并存，任一为真就用 T2（25 s）天花板，不新开档位。
+    # `media_from` 只是分页偏移；`m1…m99` 的编号与截断都在后端 `media.py`。
+    media: bool = False
+    media_max: int | None = Field(default=None, ge=1, le=50)
+    media_from: int | None = Field(default=None, ge=0, le=199)
 
 
 class BrowserSaveImageRequest(StrictRequest):
@@ -285,6 +317,19 @@ class BrowserSaveImageRequest(StrictRequest):
     闭集校验。两层各自可验证，任何一层都不单独承担 SSRF 防护（spec AC-I4）。
     """
     image_id: str = Field(pattern=r"^i[1-9][0-9]?$")
+    name: str | None = Field(default=None, max_length=80)
+    snapshot_version: int | None = Field(default=None, ge=1)
+
+
+class BrowserSaveMediaRequest(StrictRequest):
+    """保存页面视频：只接受 `video_id` 闭集，绝不接受裸 URL（spec §3.3.2 / §5.1）。
+
+    与 `BrowserSaveImageRequest` 同构的三层防线：schema 的 `pattern` 只挡形状
+    （`m1`…`m99`），归属由后端 `TabEntry.media` 闭集校验，主进程抓取前再过一次
+    URL 守卫。`max_bytes` 刻意**不在**请求体里：上限唯一（`MAX_MEDIA_BYTES`
+    与 `resources.LIMITS['media']` 一致），客户端传值只会引入第四个数字。
+    """
+    video_id: str = Field(pattern=r"^m[1-9][0-9]?$")
     name: str | None = Field(default=None, max_length=80)
     snapshot_version: int | None = Field(default=None, ge=1)
 

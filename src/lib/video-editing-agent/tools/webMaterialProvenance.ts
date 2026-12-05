@@ -77,3 +77,72 @@ export function collectLibraryWebMaterials(
   }
   return result;
 }
+
+// --- 实时性分类（spec §3.5 / AC-10 / AC-11） ------------------------------
+
+/** 一条网络素材的实时性归类。 */
+export type CaptureClass = 'realtime' | 'stock' | 'unknown';
+
+/**
+ * 按溯源字段归纳「这条素材是不是真的实时抓下来的」。
+ *
+ * **只读**：这四个字段由后端入库时写，前端永不改写（写入方唯一，spec §3.5）。
+ *
+ * 判定顺序（命中即返回）：
+ *  1. `capture_mode === 'browser_session'` → 真实抓取；`source_kind === 'stock'`
+ *     时仍算 stock（页面本身就是图库）。
+ *  2. `stock_fallback` 存在或 `capture_mode === 'stock_search'` → `stock`。
+ *  3. `source_kind === 'browser'` → **unknown** 而不是 stock：它表示「通道正确、
+ *     性质未知」，把它当 stock 会让「先开浏览器」这条正确路径被判成静默替代。
+ *  4. 其余有溯源但无法判断 → `unknown`。
+ */
+export function classifyCapture(entry: WebMaterialEntry): CaptureClass {
+  const provenance = entry.provenance;
+  if (!provenance) return 'unknown';
+  if (provenance.capture_mode === 'browser_session') {
+    return provenance.source_kind === 'stock' ? 'stock' : 'realtime';
+  }
+  if (provenance.stock_fallback || provenance.capture_mode === 'stock_search') return 'stock';
+  if (provenance.capture_mode === 'direct_url') {
+    // 直链是公开地址，不是「真实页面抓取」；但它也不是图库替身。
+    return 'unknown';
+  }
+  if (provenance.source_kind === 'browser') return 'unknown';
+  return 'unknown';
+}
+
+export interface SourcingSummary {
+  total: number;
+  realtime: number;
+  stock: number;
+  unknown: number;
+  /** `capture_mode='stock_search'` 却没有 `stock_fallback`：静默替代（AC-11）。 */
+  unlabeledStock: WebMaterialEntry[];
+  /** `browser_session` 但缺 `captured_at`：抓取时间缺失（warning）。 */
+  missingCaptureTime: WebMaterialEntry[];
+}
+
+/**
+ * 披露文案与质量规则共用的一份判定（避免两处各说各话）。
+ */
+export function summarizeSourcing(entries: readonly WebMaterialEntry[]): SourcingSummary {
+  const summary: SourcingSummary = {
+    total: entries.length, realtime: 0, stock: 0, unknown: 0,
+    unlabeledStock: [], missingCaptureTime: [],
+  };
+  for (const entry of entries) {
+    const capture = classifyCapture(entry);
+    if (capture === 'realtime') summary.realtime += 1;
+    else if (capture === 'stock') summary.stock += 1;
+    else summary.unknown += 1;
+    const provenance = entry.provenance;
+    if (!provenance) continue;
+    if (provenance.capture_mode === 'stock_search' && !provenance.stock_fallback) {
+      summary.unlabeledStock.push(entry);
+    }
+    if (provenance.capture_mode === 'browser_session' && !provenance.captured_at) {
+      summary.missingCaptureTime.push(entry);
+    }
+  }
+  return summary;
+}

@@ -210,6 +210,14 @@ function createActions(deps) {
       return { tab_id: ctx.tab.id, url: ctx.tab.url, final_url: ctx.tab.url, title: ctx.tab.title, images }
     },
 
+    // 视频候选闭集（spec §3.3.1）：主进程固定取前 100，编号 m1…m99 与截断都发生在
+    // 后端 `browser_workspace/media.py`；这里只回数组，绝不给候选编号。
+    // 字节不在这里取：保存走既有的 fetchResource 通道（不新建第二套抓取器，spec P0-1）。
+    async readMedia(ctx) {
+      const media = await evalPage(ctx.tab, scripts.collectMedia, { limit: 100 }, 5000)
+      return { tab_id: ctx.tab.id, url: ctx.tab.url, final_url: ctx.tab.url, title: ctx.tab.title, media }
+    },
+
     async screenshot(ctx) {
       for (const quality of [70, 40]) {
         let shot
@@ -270,7 +278,7 @@ function createActions(deps) {
   const ACTIVITY = {
     snapshot: ['read', '读取页面'], click: ['click', '点击'], hover: ['click', '悬停'], fill: ['fill', '输入文字'],
     press: ['press', '按键'], scroll: ['scroll', '滚动'], select: ['click', '选择选项'], back: ['click', '后退'],
-    forward: ['click', '前进'], reload: ['read', '刷新'], wait: ['wait', '等待'], images: ['read', '提取图片'],
+    forward: ['click', '前进'], reload: ['read', '刷新'], wait: ['wait', '等待'], images: ['read', '提取图片'], readMedia: ['read', '提取视频'],
     screenshot: ['read', '截图'], close_tab: ['close', '关闭页签'],
   }
 

@@ -119,6 +119,41 @@ async function run() {
     assert.strictEqual(buildChromeUserAgent('130.1.2', 'linux').includes('X11'), true)
   })
 
+  await t.test('媒体放行：isMediaRequest 判定 media 请求，并把 Accept-Encoding 收敛成 identity', async () => {
+    const { h } = make()
+    const s = fakeSession()
+    h.install(s)
+    // 每个 webRequest 事件仍只注册一次（新增职责复用了既有的那一个监听器，R2-4）
+    assert.deepStrictEqual(s.registrations, { onBeforeRequest: 1, onBeforeSendHeaders: 1 })
+    const send = (details) => {
+      let out
+      s.beforeHeaders(details, (r) => { out = r.requestHeaders })
+      return out
+    }
+    // resourceType=media
+    const media = send({ url: 'https://cdn.example/stream', resourceType: 'media',
+      requestHeaders: { 'sec-ch-ua': '"Electron";v="33"', 'Accept-Encoding': 'gzip, deflate, br', Accept: '*/*' } })
+    assert.strictEqual(media['Accept-Encoding'], 'identity')
+    // 原键名不同大小写也不能残留两份
+    assert.deepStrictEqual(Object.keys(media).filter((k) => k.toLowerCase() === 'accept-encoding'), ['Accept-Encoding'])
+    // 带 Range 的抓取（resourceFetch 的媒体分支）也算
+    const ranged = send({ url: 'https://cdn.example/blob', resourceType: 'xhr',
+      requestHeaders: { Range: 'bytes=0-', 'accept-encoding': 'gzip' } })
+    assert.strictEqual(ranged['Accept-Encoding'], 'identity')
+    assert.strictEqual(ranged['accept-encoding'], undefined)
+    // 按扩展名认出的媒体 URL
+    assert.strictEqual(send({ url: 'https://cdn.example/a.mp4', resourceType: 'xhr', requestHeaders: {} })['Accept-Encoding'], 'identity')
+    // 非媒体请求保持原样（不碰压缩头，免得影响普通资源的传输效率）
+    const normal = send({ url: 'https://cdn.example/page.html', resourceType: 'mainFrame',
+      requestHeaders: { 'accept-encoding': 'gzip, br' } })
+    assert.strictEqual(normal['accept-encoding'], 'gzip, br')
+    assert.strictEqual(normal['Accept-Encoding'], undefined)
+    // sec-ch-ua 改写对两种请求都仍然生效
+    assert.strictEqual(media['sec-ch-ua'], buildSecChUa('130.0.6723.191'))
+    // 媒体子资源不被拦截：decideRequest 只判 agent 的 mainFrame 导航
+    assert.strictEqual((await h.decideRequest({ url: 'https://cdn.example/a.mp4', resourceType: 'media', webContentsId: 7 })).cancel, false)
+  })
+
   return t.count()
 }
 

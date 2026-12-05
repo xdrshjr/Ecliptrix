@@ -198,6 +198,50 @@ it('a settings save clears the memoised failures of the context (AC-G04)', async
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
+// --- 实时素材闸门与媒体参数（agent-realtime-material-sourcing §4.1 末行 / §3.4） ---
+
+it('browser_read 暴露 media / media_max / media_from，且 media 不新开超时档以外的东西', () => {
+  const tool = createWebTools(context()).find(item => item.name === 'browser_read');
+  // webTools 不注册 browser_read（它在 browserTools 里），所以这里断言的是
+  // 「两个直链工具接受 fallback_reason」这条本文件负责的部分。
+  expect(tool).toBeUndefined();
+  for (const name of ['fetch_web_image', 'download_web_media']) {
+    const direct = createWebTools(context()).find(item => item.name === name)!;
+    expect(Object.keys(direct.parameters.properties ?? {})).toContain('fallback_reason');
+  }
+});
+
+it('直链工具失败时 next_step 指向浏览器，而不是「换一个地址」', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    success: false, error_code: 'upstream_error',
+  }, { status: 502 })));
+  const tool = createWebTools(context()).find(item => item.name === 'download_web_media')!;
+  const result = await tool.execute('call', { url: 'https://cdn.example.com/a.mp4' } as never);
+  const details = result.details as { next_step?: string };
+  // 防盗链/登录墙失败的真正原因是入口不对，所以必须指向 browser_open。
+  expect(details.next_step).toContain('browser_open');
+  expect(details.next_step).toContain('browser_save_video');
+});
+
+it('实时意图下无 fallback_reason 时两个直链工具都不发网络请求（AC-2）', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const ctx = {
+    ...context(),
+    sourcingIntent: {
+      tier: 'realtime' as const, need: 'news' as const, reasons: ['今天'],
+      browserRequired: true, stockAllowed: false, decidedAt: new Date(0).toISOString(),
+    },
+  };
+  for (const name of ['fetch_web_image', 'download_web_media']) {
+    const tool = createWebTools(ctx).find(item => item.name === name)!;
+    const result = await tool.execute('call', { url: 'https://cdn.example.com/a.mp4' } as never);
+    expect((result.details as { error_code?: string }).error_code)
+      .toBe('realtime_source_required');
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 it('keeps browser continuation references inside the serialized result limit', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ success: true, data: {
     snapshot_artifact_id: 'snapshot-id', session_id: 'session-id', snapshot_version: 2,

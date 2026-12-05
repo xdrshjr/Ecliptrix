@@ -64,6 +64,12 @@ export interface ResearchSource {
   fetch_error_code?: string | null;
 }
 
+/**
+ * 素材溯源。**写入方唯一**（agent-realtime-material-sourcing spec §3.5）：
+ * capture_mode / captured_at / source_kind / published_at 只由后端入库时写；
+ * stock_fallback / user_approved 只由前端兜底闸门写（它描述「模型为何降级」）。
+ * 前端对这些字段一律只读，否则 bash 存在时前端数据不可信。
+ */
 export interface WebMaterialProvenance {
   source_page_verified?: boolean;
   source_page_url: string;
@@ -75,6 +81,27 @@ export interface WebMaterialProvenance {
   retrieved_at: string;
   sha256: string;
   artifact_id?: string | null;
+  // --- 实时性溯源（全部 optional，向后兼容既有素材） ---
+  /** 抓取通道。判定「实时与否」的唯一字段就是这个，不是 metadata.source。 */
+  capture_mode?: 'browser_session' | 'direct_url' | 'stock_search' | 'ai_generated';
+  /** 抓取时刻（ISO8601，带时区）。 */
+  captured_at?: string;
+  /**
+   * 来源**性质**。既有后端写 'browser'（通道语义），本轮允许细化；
+   * 'browser' 永远合法，前端 classifyCapture 把它看作「通道正确、性质未知」。
+   */
+  source_kind?: 'browser' | 'news' | 'official' | 'social' | 'stock' | 'unknown';
+  /** 站点名/作者（来自 article.byline 或 og:site_name）。 */
+  publisher?: string;
+  /** 原文发布时间；缺失就不写（不猜）。 */
+  published_at?: string;
+  /** capture_mode==='browser_session' 且 captured_at 在意图窗口内。 */
+  realtime_verified?: boolean;
+  /** 前端写的降级理由：图库/直链替代真实素材的原因。 */
+  stock_fallback?: 'browser_unavailable' | 'browser_blocked'
+    | 'not_found_after_browser' | 'user_approved_stock';
+  /** 用户一句话放行（stock_fallback==='user_approved_stock'）。 */
+  user_approved?: boolean;
 }
 
 export interface ResearchCapability {
@@ -254,8 +281,30 @@ export interface BrowserOpenResult {
   snapshot_artifact_id: string;
 }
 
+/**
+ * 页面视频候选（spec §3.3.1）。只暴露**闭集 id**：m1…m99 由后端归一化时编号，
+ * browser_save_video 只认这个 id，永不接受 URL。
+ */
+export interface BrowserMediaCandidate {
+  video_id: string;
+  source: 'video_tag' | 'source_tag' | 'og_video' | 'jsonld';
+  mime?: string;
+  width?: number;
+  height?: number;
+  duration_s?: number;
+  has_audio?: boolean;
+  /** false = HLS/DASH/blob/DRM 分段流，本轮不支持保存（必须带 unsupported_reason）。 */
+  progressive: boolean;
+  unsupported_reason?: string;
+  page_url?: string;
+  poster_url?: string;
+  /** 需要该标签页的会话 Cookie 才能取字节。 */
+  needs_session?: boolean;
+}
+
 export interface BrowserReadRequest {
   session_id: string; max_bytes?: number; screenshot?: boolean;
+  media?: boolean; media_max?: number; media_from?: number;
 }
 
 export interface BrowserElement {

@@ -6,6 +6,7 @@ import type { AgentAutonomy, WebCapabilitySnapshot } from './types';
 import type { HostCapabilitySnapshot } from '@/types/agentHost';
 import type { AgentPlan } from '@/types/agentToolkit';
 import type { SkillIndexEntry } from '@/types/agentSkills';
+import { detectSourcingIntent, sourcingRuleLine, type SourcingIntent } from './sourcingIntent';
 import {
   AGENT_TOOLKIT_GUIDANCE,
   GENERAL_AGENT_GUIDANCE,
@@ -496,6 +497,15 @@ export const L0_PROMPT_CHAR_CEILING = 19_800;
 export const L0_NO_INDEX_CHAR_MAX = 18_500;
 
 /**
+ * 素材顺序那一行的字符上限（agent-realtime-material-sourcing spec §4.1 / AC-13）。
+ *
+ * **它不参与** `L0_PROMPT_CHAR_CEILING` 的推导：那一行并进既有 `rules` 段，
+ * 而 `rules` 段本身已由 `promptBudgetRatchet.test.ts` 的逐段棘轮约束。这条断言
+ * 只是让「有人把这一行悄悄写长」在测试里直接变红，段名总数仍为 12。
+ */
+export const SOURCING_RULE_MAX_CHARS = 180;
+
+/**
  * Per-category char ceiling for blocks rendered into the Layer B appendix.
  * ≈ 600 tokens worst-case for mixed CN/EN. Anything past this gets truncated
  * with a "see explore_tools" tail so the system prompt stays under its hard
@@ -632,6 +642,17 @@ export interface BuildSystemPromptInput {
    * YOLO 工具箱引导；缺省视为互动模式（默认路径逐字节不变，R-13）。
    */
   autonomy?: AgentAutonomy;
+  /**
+   * S1 意图闸门的判定结果（agent-realtime-material-sourcing §3.2）。
+   * 缺省 undefined = 未判定，此时才在本函数内按 `now` 兜底计算一次。
+   */
+  sourcingIntent?: SourcingIntent;
+  /**
+   * 当前时刻，渲染成 `rules` 段里的 `{now}`，使「今日/最新」可解析为具体日期。
+   * 这是本设计唯一的非确定性来源，也是必须存在的：没有当前时间，模型无法判断
+   * 「最新」到底指哪天（§3.2）。
+   */
+  now?: Date;
 }
 
 // ---------------------------------------------------------------------------
@@ -715,6 +736,10 @@ export function buildSystemPrompt(input: BuildSystemPromptInput): string {
   const role = `你是一个全能视频编辑助手。分析用户需求，选择正确的工具，逐步执行编辑操作。`;
 
   const browserRule = isYolo ? BROWSER_RULE_YOLO : BROWSER_RULE;
+  // 素材顺序：并进既有 `rules` 段（**不新增第 13 段**，spec P1-7）。
+  const now = input.now ?? new Date();
+  const sourcingRule = sourcingRuleLine(
+    input.sourcingIntent ?? detectSourcingIntent('', now), now);
 
   const rules = `## 规则
 - 你必须调用工具来执行任何操作。仅在文字中描述操作不会产生任何效果。
@@ -728,6 +753,7 @@ export function buildSystemPrompt(input: BuildSystemPromptInput): string {
 - 无本项目当前编辑版本的导出回执，只能说“已编辑、未导出”；旧 ID、taskId、0 blocker 不算交付。credits 只整理来源，授权 unknown 是未核验。
 - **音频音量约定**：主音频/解说轨道音量 100%；背景配乐（BGM）轨道默认音量 10%-20%，须明显低于人声。
 ${browserRule}
+${sourcingRule}
 - 未覆盖的高级工具先 explore_tools；下方"核心工作流工具"无需 explore。
 - 历史中 {"omitted": "..."} 的工具结果是已省略的旧快照；需要当前状态时重新调用 get_timeline / list_materials，勿依据旧快照操作。`;
 

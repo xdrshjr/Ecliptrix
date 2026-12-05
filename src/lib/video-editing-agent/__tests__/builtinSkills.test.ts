@@ -45,11 +45,13 @@ for (const categoryId of registry.getCategoryIds()) {
 }
 
 describe('built-in skills', () => {
-  it('ships exactly the eight designed skills', () => {
+  it('ships exactly the nine designed skills', () => {
+    // 第八个是 web-footage-sourcing；第九个 realtime-news-sourcing 是
+    // agent-realtime-material-sourcing §4.2 新增的实时热点素材技能。
     expect(skills.map(skill => skill.id).sort()).toEqual([
       'explainer-video', 'final-qc-and-export', 'news-digest-video',
-      'parallel-sourcing', 'quick-assemble', 'still-to-clip', 'storyboard-short',
-      'web-footage-sourcing',
+      'parallel-sourcing', 'quick-assemble', 'realtime-news-sourcing',
+      'still-to-clip', 'storyboard-short', 'web-footage-sourcing',
     ]);
   });
 
@@ -91,9 +93,10 @@ describe('built-in skills', () => {
   });
 
   it.each(['quick-assemble', 'explainer-video', 'news-digest-video'])(
-    '%s is v2 and no longer sends images straight to add_to_track', id => {
+    '%s is v2+ and no longer sends images straight to add_to_track', id => {
       const { markdown } = skills.find(item => item.id === id)!;
-      expect(markdown).toMatch(/^version: 2$/m);
+      // news-digest-video 升到 v3：配图步骤改成「先浏览器抓原页真实图/视频」。
+      expect(markdown).toMatch(/^version: [23]$/m);
       expect(markdown).not.toMatch(/add_to_track[^。\n]*(视频\/图片|把图片|图片放到)/);
       expect(markdown).toMatch(/image_to_video|still-to-clip/);
     });

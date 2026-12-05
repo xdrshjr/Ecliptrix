@@ -60,7 +60,9 @@ function lint(materials: MaterialItem[]) {
 
 describe('rule 16: web_material_license_unknown', () => {
   it('is the 16th checked rule', () => {
-    expect(LINT_RULE_CODES).toHaveLength(16);
+    // 19 条总数里它仍是第 16 条：追加的三条排在末尾，序号不变（spec P1-10）。
+    expect(LINT_RULE_CODES).toHaveLength(19);
+    expect(LINT_RULE_CODES.indexOf(CODE)).toBe(15);
     expect(LINT_RULE_CODES[15]).toBe(CODE);
   });
 

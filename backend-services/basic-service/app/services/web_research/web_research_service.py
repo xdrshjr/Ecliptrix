@@ -131,6 +131,21 @@ class ModelCall:
     limit: int = 1800
 
 
+# 媒体候选透传的白名单：形状取自 `browser_workspace/media.py` 的闭集候选
+# （spec §3.3.1）。**字节不在此列** —— 研究批次是模型可见载荷，只允许出现
+# 「哪一条、多长、多大、能不能存」这类元数据。新增字段必须显式加进这张表，
+# 否则任何带 body 的字典都会被静默透传给模型。
+MEDIA_FIELDS = ("video_id", "source", "mime", "width", "height", "duration_s",
+                "has_audio", "progressive", "page_url", "poster_url",
+                "needs_session", "unsupported_reason")
+
+
+def media_candidates(record):
+    """候选记录里的媒体清单按白名单投影；缺省回空列表（老记录零变化）。"""
+    return [{k: item[k] for k in MEDIA_FIELDS if k in item}
+            for item in (record or {}).get("media") or [] if isinstance(item, dict)]
+
+
 def snapshot_batch(data, run, maximum):
     sources = {item["id"]: item for item in data.sources}
     candidates = {item["source"]["id"]: item
@@ -144,7 +159,10 @@ def snapshot_batch(data, run, maximum):
                             "title": result.get("title", "")}
         batch.append({"source": deepcopy(source),
                       "url": candidate["url"] if candidate else None,
-                      "snippet": result.get("snippet", "")})
+                      "snippet": result.get("snippet", ""),
+                      # 视频候选只在存在时出现：没有媒体候选的批次逐字节不变。
+                      **({"media": media_candidates(candidate)}
+                         if candidate and media_candidates(candidate) else {})})
     return batch
 
 

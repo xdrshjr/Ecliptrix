@@ -23,13 +23,27 @@ const BATCH_DEADLINE_MS = 240_000;
 const PROGRESS_THROTTLE_MS = 250;
 const IMAGE_TIMEOUT_MS = 35_000;
 const MEDIA_TIMEOUT_MS = 185_000;
+/**
+ * 同一批 `kind='page_media'` 最多 3 条（agent-realtime-material-sourcing spec P1-5 / AC-17）。
+ *
+ * 并发是 3、单条超时 190 s、批总截止 `BATCH_DEADLINE_MS` 240 s：3 条恰好一波完成；
+ * 允许 6 条时第 2 波必然撞截止被 `skipped: batch_deadline`，所以卡在 schema 的
+ * `maxItems` 层面而不是靠提示词劝阻。本轮不动 `BATCH_DEADLINE_MS`。
+ */
+const MAX_PAGE_MEDIA_ITEMS = 3;
 const RUN_LOST_CODES = new Set(['research_unavailable', 'run_closed']);
 
-type ItemKind = 'image' | 'media';
+type ItemKind = 'image' | 'media' | 'page_media';
 type ItemStatus = 'ready' | 'already_in_library' | 'failed' | 'skipped';
 
 interface AcquireItemInput {
   kind: ItemKind; candidate_id?: string; url?: string;
+  /** `kind='page_media'` 必填：来自 `browser_read {media|images}` 的会话。 */
+  session_id?: string;
+  /** `kind='page_media'` 且取视频时使用；与 `image_id` 二选一。 */
+  video_id?: string;
+  /** `kind='page_media'` 且取图片时使用；与 `video_id` 二选一。 */
+  image_id?: string;
   name?: string; source_page_url?: string;
 }
 
@@ -42,15 +56,25 @@ interface AcquireItemResult {
 
 const text = (maxLength: number) => Type.String({ minLength: 1, maxLength });
 const itemSchema = Type.Object({
-  kind: Type.Union([Type.Literal('image'), Type.Literal('media')]),
+  kind: Type.Union([Type.Literal('image'), Type.Literal('media'), Type.Literal('page_media')]),
   candidate_id: Type.Optional(Type.String({ format: 'uuid' })),
   url: Type.Optional(text(4096)),
+  session_id: Type.Optional(Type.String({ format: 'uuid' })),
+  video_id: Type.Optional(Type.String({ pattern: '^m[1-9][0-9]?$' })),
+  image_id: Type.Optional(Type.String({ pattern: '^i[1-9][0-9]?$' })),
   name: Type.Optional(text(120)),
   source_page_url: Type.Optional(text(4096)),
 }, {
   additionalProperties: false,
-  oneOf: [{ required: ['candidate_id'], not: { required: ['url'] } },
-    { required: ['url'], not: { required: ['candidate_id'] } }],
+  // 三选一（spec P2-4 / AC-17 第 1 支）：图库候选、公开直链、或页面闭集之一。
+  // `page_media` 必须给 session_id 且 video_id/image_id 至少一个，且禁止 candidate_id/url。
+  oneOf: [
+    { required: ['candidate_id'], not: { required: ['url', 'session_id', 'video_id', 'image_id'] } },
+    { required: ['url'], not: { required: ['candidate_id', 'session_id', 'video_id', 'image_id'] } },
+    { required: ['session_id', 'kind'],
+      not: { required: ['candidate_id', 'url'] },
+      anyOf: [{ required: ['video_id'] }, { required: ['image_id'] }] },
+  ],
 });
 
 const schema = Type.Object({
@@ -84,10 +108,24 @@ function isHttpUrl(value: unknown): value is string {
   catch { return false; }
 }
 
+/** `page_media` 的闭集 id 形状（与后端与 schema 三层同源）。 */
+const VIDEO_ID = /^m[1-9][0-9]?$/;
+const IMAGE_ID = /^i[1-9][0-9]?$/;
+
+/** 一条 `page_media`：必须有 session_id，且 video_id / image_id 恰好一个。 */
+function validPageMedia(item: AcquireItemInput): boolean {
+  if (item.candidate_id !== undefined || item.url !== undefined) return false;
+  if (typeof item.session_id !== 'string' || item.session_id.length === 0) return false;
+  const hasVideo = typeof item.video_id === 'string' && VIDEO_ID.test(item.video_id);
+  const hasImage = typeof item.image_id === 'string' && IMAGE_ID.test(item.image_id);
+  return hasVideo !== hasImage;
+}
+
 /** 结构校验：任一条非法则整批拒绝，不发任何网络请求。 */
 function validateItems(items: unknown): items is AcquireItemInput[] {
   if (!Array.isArray(items) || items.length < 1 || items.length > MAX_ITEMS) return false;
-  return items.every((item: AcquireItemInput) => {
+  const valid = items.every((item: AcquireItemInput) => {
+    if (item?.kind === 'page_media') return validPageMedia(item);
     const hasId = typeof item?.candidate_id === 'string' && item.candidate_id.length > 0;
     const hasUrl = item?.url !== undefined;
     if (hasId === hasUrl) return false;
@@ -95,9 +133,15 @@ function validateItems(items: unknown): items is AcquireItemInput[] {
     if (item.source_page_url !== undefined && !isHttpUrl(item.source_page_url)) return false;
     return item.kind === 'image' || item.kind === 'media';
   });
+  if (!valid) return false;
+  // 3 条并发一波搞定；第 4 条必然撞 240 s 批总截止（spec P1-5 / AC-17 第 2 半）。
+  return items.filter(item => item.kind === 'page_media').length <= MAX_PAGE_MEDIA_ITEMS;
 }
 
 function dedupeKey(item: AcquireItemInput): string {
+  if (item.kind === 'page_media') {
+    return `page:${item.session_id}:${item.video_id ?? item.image_id}`;
+  }
   if (item.candidate_id) return `id:${item.candidate_id}`;
   const parsed = new URL(item.url!);
   parsed.hash = '';
@@ -118,6 +162,12 @@ function planSlots(items: AcquireItemInput[], parentCallId: string): Slot[] {
 }
 
 function itemBody(item: AcquireItemInput): Record<string, unknown> {
+  // `page_media` 只传闭集 id（`video_id` / `image_id`），**不传 URL**：
+  // 后端 `BrowserSaveMediaRequest` 是 `extra="forbid"`，多一个键即 422。
+  if (item.kind === 'page_media') {
+    return { ...(item.video_id ? { video_id: item.video_id } : { image_id: item.image_id }),
+      ...(item.name ? { name: item.name } : {}) };
+  }
   return { kind: item.kind,
     ...(item.candidate_id ? { candidate_id: item.candidate_id } : { url: item.url }),
     ...(item.name ? { name: item.name } : {}),
@@ -162,13 +212,27 @@ interface BatchState {
   runLost: boolean;
 }
 
+/** `page_media` 的页面闭集路由：视频走 save-video，图片走 save-image。 */
+function pageMediaCall(item: AcquireItemInput): { path: string; timeout: number } {
+  const session = encodeURIComponent(String(item.session_id));
+  return item.video_id
+    // 单条媒体超时按 kind 取 190 s（与 browser_save_video 的 T5 档同值）。
+    ? { path: `/browser/${session}/save-video`, timeout: MEDIA_TIMEOUT_MS }
+    : { path: `/browser/${session}/save-image`, timeout: IMAGE_TIMEOUT_MS };
+}
+
 async function runSlot(
   context: ToolContext, slot: Slot, index: number, state: BatchState,
 ): Promise<AcquireItemResult> {
   const { item } = slot;
+  // `page_media` 复用同一 `executeWebTool` 通道：session_id 在 path 上，body 只带
+  // 闭集 id（后端 `extra="forbid"`，多一个键即 422）。
+  const call = item.kind === 'page_media'
+    ? pageMediaCall(item)
+    : { path: '/download', timeout: item.kind === 'image' ? IMAGE_TIMEOUT_MS : MEDIA_TIMEOUT_MS };
   const response = await executeWebTool(context, slot.callId, {
-    path: '/download', body: itemBody(item), importMaterial: 'collect',
-    timeout: item.kind === 'image' ? IMAGE_TIMEOUT_MS : MEDIA_TIMEOUT_MS,
+    path: call.path, body: itemBody(item), importMaterial: 'collect',
+    timeout: call.timeout,
     onMaterial: (material, exists) => {
       if (!exists) state.collected.set(index, material);
     },
@@ -219,7 +283,7 @@ function nextStepFor(results: AcquireItemResult[]): string | undefined {
 }
 
 async function acquire(context: ToolContext, parentCallId: string, rawItems: unknown) {
-  const nextSearch = 'Fix the arguments: 1-6 items, each with exactly one of candidate_id/url.';
+  const nextSearch = 'Fix the arguments: 1-6 items; each is candidate_id XOR url, or page_media with session_id plus video_id XOR image_id (at most 3 page_media per call).';
   if (!validateItems(rawItems)) return reject('invalid_arguments', nextSearch);
   const slots = planSlots(rawItems, parentCallId);
   const runnable = slots.filter(slot => slot.runnable).length;
@@ -263,7 +327,7 @@ async function acquire(context: ToolContext, parentCallId: string, rawItems: unk
 export function createAcquireWebMaterialsTool(context: ToolContext): AgentTool {
   return {
     name: 'acquire_web_materials', label: 'acquire_web_materials',
-    description: 'Download up to 6 public images/audio/video at once (candidate_id or URL per item, concurrency 3, partial success) and import them into the library in ONE step. Failed items report error_code and retryable. Does not add clips; use add_to_track afterwards. Check license_status; tell the user about unknown.',
+    description: 'Download up to 6 public images/audio/video at once (candidate_id XOR URL per item, concurrency 3, partial success) and import them into the library in ONE step. kind=page_media saves a browser_read closed-set id instead: {session_id, video_id|image_id}, max 3 such items per call. Failed items report error_code and retryable. Does not add clips; use add_to_track afterwards. Check license_status; tell the user about unknown.',
     parameters: schema,
     execute: async (id, params) => acquire(context, id, (params as { items?: unknown }).items),
   };

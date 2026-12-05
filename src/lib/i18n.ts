@@ -533,6 +533,9 @@ export interface Translations {
     visionOpenSettings: string;
     errors: Record<string, string>;
     lint: Record<string, string>;
+    /** 实时素材披露（agent-realtime-material-sourcing §4.1），有渲染点时才计入台账。 */
+    sourcingRealtimeMissing: string;
+    sourcingStockSubstituted: string;
   };
   // BEGIN agentHost
   /**
@@ -4845,7 +4848,13 @@ export const translations: Record<string, Translations> = {
         duration_mismatch: 'Total duration does not match the clips',
         timeline_empty: 'Timeline is empty',
         web_material_license_unknown: 'Web material without a declared licence',
+        realtime_material_missing: 'No real-time material from the real page',
+        stock_substitute_unlabeled: 'Stock substitute without a declared reason',
+        capture_time_missing: 'Capture time not recorded',
       },
+      // 实时素材披露：只在对应阻断项出现时渲染（QualityReportCard）。
+      sourcingRealtimeMissing: 'The user asked for real-time / real material, but nothing on the timeline was captured from the real page.',
+      sourcingStockSubstituted: 'Some stock material replaced real material. Either capture the real page, or tell the user why stock was used.',
     },
     webResearch: {
       proxyMode: 'Proxy mode',
@@ -9508,7 +9517,13 @@ export const translations: Record<string, Translations> = {
         duration_mismatch: '总时长与片段不一致',
         timeline_empty: '时间线为空',
         web_material_license_unknown: '网络素材未声明授权',
+        realtime_material_missing: '没有来自真实页面的实时素材',
+        stock_substitute_unlabeled: '库存替身未申报理由',
+        capture_time_missing: '未记录抓取时间',
       },
+      // 实时素材披露：只在对应阻断项出现时渲染（QualityReportCard）。
+      sourcingRealtimeMissing: '你要求的是实时/真实素材，但时间线上没有任何一条来自真实页面的抓取。',
+      sourcingStockSubstituted: '部分库存素材替代了真实素材。要么去抓真实页面，要么明确告诉用户为什么用了库存。',
     },
     webResearch: {
       proxyMode: '代理模式',

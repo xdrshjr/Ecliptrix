@@ -99,9 +99,17 @@ async def _commit(request, run, path, metadata, source):
                   "artifact_id": None}
     provenance["source_page_verified"] = source.get("source_page_verified", False)
     if source.get("via"):
-        provenance.update(via=source["via"], source_kind="browser",
+        # `source_kind` 既是「来源通道」也是「来源性质」：既有值 'browser' 保持
+        # 合法（向后兼容，spec P1-2），允许调用方细化成 news/official/social/
+        # stock/unknown；缺省仍是 'browser'，旧调用逐字节不变。
+        provenance.update(via=source["via"],
+                          source_kind=source.get("source_kind") or "browser",
                           page_url=source["url"],
                           captured_at=source["retrieved_at"])
+        if source["via"] == "workspace_tab":
+            # 唯一判定字段（spec §6.2）：由浏览器分区会话带 Cookie 真实抓取。
+            # 后端是唯一写入方，前端只读（spec P1-11）；不新增 `source` 枚举值。
+            provenance["capture_mode"] = "browser_session"
     # 工作台标签页来源额外两个条件写入（spec P1-10）：`tab_id` 让审计能指回
     # 是哪个页签取的字节，`source='workspace'` 区分于普通公网直取。
     # 只增字段、不改既有名；`material.metadata.source` 仍是 `'web'`，

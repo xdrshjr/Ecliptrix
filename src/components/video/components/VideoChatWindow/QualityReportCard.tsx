@@ -34,8 +34,13 @@ export interface QualityCardProps {
   onOpenSettings?: () => void;
 }
 
-/** §4.10 的规则总数（只用于"全部 N 项通过"的兜底文案）。 */
-const LINT_RULE_COUNT = 16;
+/**
+ * 规则总数（只用于「全部 N 项通过」的兜底文案）。
+ *
+ * 16 → 19：agent-realtime-material-sourcing §3.5 追加了三条实时性规则；
+ * 前 16 条的序号不变，`checked_rules` 回显顺序也不变。
+ */
+const LINT_RULE_COUNT = 19;
 
 // ── 读取 ──────────────────────────────────────────────────────────────────
 
@@ -155,7 +160,7 @@ function LintIssueRow({ issue }: { issue: TimelineLintIssue }) {
   );
 }
 
-/** 16 条规则的 ✓/✗ 列表：让"哪些查了、哪些没查"可见（§7.1）。 */
+/** 19 条规则的 ✓/✗ 列表：让「哪些查了、哪些没查」可见（§7.1）。 */
 function CheckedRules({ rules, failed }: {
   rules: string[];
   failed: ReadonlySet<string>;
@@ -241,6 +246,18 @@ export function QualityReportCard({
             dark:text-green-400">
             <span aria-hidden="true">✓</span>
             {copy.lintAllPassed.replace('{count}', String(ruleCount))}
+          </p>
+        )}
+        {/* 实时素材披露（spec §4.1 / R-5）：只在对应阻断项存在时渲染，
+            让用户知道「实时素材没拿到 / 被库存替代了」，而不是只看到一条规则名。 */}
+        {failed.has('realtime_material_missing') && (
+          <p role="status" className="mt-2 break-words text-amber-600 dark:text-amber-400">
+            {copy.sourcingRealtimeMissing}
+          </p>
+        )}
+        {failed.has('stock_substitute_unlabeled') && (
+          <p role="status" className="mt-1 break-words text-amber-600 dark:text-amber-400">
+            {copy.sourcingStockSubstituted}
           </p>
         )}
         {issues.length > 0 && (

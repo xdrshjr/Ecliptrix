@@ -226,6 +226,11 @@ BROWSER_WORKSPACE_DEFAULTS = {
     "max_actions_per_run": 150,
     "idle_release_seconds": 45,
     "search_engine": "bing",
+    # 视频闭集通道（agent-realtime-material-sourcing §4.2）：关闭时
+    # `browser_save_video` 应从注册表移出，而不是运行时报错；上限超过
+    # `resources.LIMITS['media']` 时以 LIMITS 为准（取最小，不取配置值）。
+    "media_save_enabled": True,
+    "media_max_bytes": 104857600,
 }
 
 BROWSER_WORKSPACE_CLAMPS = {
@@ -235,6 +240,7 @@ BROWSER_WORKSPACE_CLAMPS = {
     "max_elements": (20, 120),
     "max_actions_per_run": (10, 500),
     "idle_release_seconds": (15, 300),
+    "media_max_bytes": (1024, 104857600),   # 100 MiB 是硬上限，配置只能调小
 }
 
 

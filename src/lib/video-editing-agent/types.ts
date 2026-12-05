@@ -7,6 +7,7 @@ import type { ToolkitTurnState } from '@/types/agentToolkit';
 import type { HostCapabilitySnapshot } from '@/types/agentHost';
 import type { SkillIndexEntry } from '@/types/agentSkills';
 import type { ScriptSegmentSnapshot } from './editorContextPrompt';
+import type { SourcingIntent } from './sourcingIntent';
 import type { EffectDraftWrite, EffectTargets } from '@/types/effects';
 
 /** Public frozen bodies can be replayed across turns without reattaching media. */
@@ -164,6 +165,28 @@ export interface ToolContext {
   skillAvailability?: Partial<Record<string, boolean>>;
   /** 本请求的自主模式快照；缺省 `'interactive'`。YOLO 下 `ask_user` 不注册。 */
   autonomy?: AgentAutonomy;
+  /**
+   * S1 意图闸门的判定结果（agent-realtime-material-sourcing spec §3.2 / §6.1）。
+   *
+   * 运行开始时在 agent.ts 计算**一次**，同时喂给提示词与兜底闸门；工具内部
+   * 禁止重扫历史消息（历史会被压缩，扫描结果不稳定）。缺省 undefined =
+   * 未判定，闸门按 unspecified 处理（旧构造点行为不变）。
+   */
+  sourcingIntent?: SourcingIntent;
+  /**
+   * browser_open **首次成功**时置 true，一次性不回退（spec §3.4）。
+   *
+   * 兜底闸门据此判断「是不是真的试过浏览器」：extract_web_images 用
+   * session_id 捞候选**不算**，否则模型可以绕开首选通道。
+   */
+  browserAttempted?: boolean;
+  /**
+   * 网络能力快照（与 `VideoEditingAgentConfig.webCapabilities` 同源）。
+   *
+   * 兜底闸门读它判断「浏览器整段不可用」这一支：不可用时允许直接落到图库，
+   * 理由由环境给出（`browser_unavailable`），不需要模型自证（spec §3.4）。
+   */
+  webCapabilities?: WebCapabilitySnapshot;
   /**
    * 浏览器模式提示（agent-browser-workspace spec §4.4.1）：`'isolated'` 强制
    * 隐藏沙盒浏览器（研究小队成员并行只读，不得抢同一个可见窗口）；缺省 = 自动。
@@ -520,6 +543,8 @@ export interface WorkspaceBrowserSegment {
   consent_granted?: boolean;
   profile?: { id: string; name: string } | null;
   mode?: 'workspace' | 'isolated';
+  /** 关闭时 `browser_save_video` 不进注册表（spec §4.2）；缺省视为开启。 */
+  media_save_enabled?: boolean;
   error_code?: string;
 }
 

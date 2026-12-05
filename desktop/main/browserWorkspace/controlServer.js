@@ -17,7 +17,7 @@ const MAX_BODY_BYTES = 64 * 1024
 const MAX_WAIT_MS = 25_000
 const MAX_COMMAND_TIMEOUT_MS = 140_000
 const COMMAND_TYPES = new Set(['open', 'snapshot', 'click', 'fill', 'press', 'scroll', 'select', 'hover', 'back',
-  'forward', 'reload', 'wait', 'images', 'screenshot', 'close_tab'])
+  'forward', 'reload', 'wait', 'images', 'readMedia', 'screenshot', 'close_tab'])
 const APPROVAL_KINDS = new Set(['consent', 'risky_action', 'handoff'])
 const ID_PATTERN = /^[A-Za-z0-9._:-]{1,96}$/
 
@@ -29,6 +29,7 @@ const ERROR_STATUS = {
   stale_snapshot: 409, stale_ref: 409, element_not_found: 409, element_obscured: 409, sensitive_field: 422,
   sensitive_site_blocked: 403, private_network_blocked: 403, navigation_blocked: 403, risky_action_denied: 403,
   risky_action_blocked_autonomous: 403, handoff_timeout: 408, handoff_cancelled: 409, tab_limit_reached: 409,
+  browser_open_limit: 409,
   action_unsupported_in_isolated: 422, resource_not_image: 422, resource_too_large: 422, browser_session_lost: 410,
   upstream_timeout: 504, invalid_argument: 422, unsupported_command: 400, command_cancelled: 499,
   duplicate_command: 409, page_script_error: 502, upstream_error: 502, approval_not_found: 404, bad_request: 400,
@@ -170,6 +171,9 @@ function createControlServer(deps) {
     if (method === 'POST' && pathname === '/v1/resources/fetch') {
       const controller = new AbortController()
       res.on('close', () => { if (!res.writableEnded) controller.abort() })
+      // 请求体原样透传给 fetchResource：{ tab_id, url, kind, max_bytes?, timeout_ms? }。
+      // `timeout_ms` 是 T5 档（browser_save_video 185 000 ms）的唯一入口，这里不得夹取或丢弃；
+      // 夹取只发生在 resourceFetch.resolveTimeoutMs（spec §3.3.2）。
       const out = await deps.handlers.fetchResource(await readJson(req), controller.signal)
       return send(res, out.status, out.body, out.headers)
     }

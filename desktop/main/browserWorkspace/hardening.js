@@ -16,6 +16,46 @@ const ALLOWED_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'data:', 'blo
 const OWN_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '0.0.0.0'])
 const DNS_TIMEOUT_MS = 1500
 const DNS_CACHE_MS = 30_000
+// 媒体资源判定：播放器发的 media 请求、带 Range 的抓取、显式 video/audio Accept、
+// 或按扩展名看得出是媒体文件的 URL。只用于「放行 + 去掉传输编码干扰」，不参与拦截。
+const MEDIA_EXT = /\.(mp4|m4v|webm|mov|m3u8|mpd|mkv|ogv|mp3|m4a|oga|wav|flac)(?:[?#]|$)/i
+
+/**
+ * 这条请求是不是在取媒体字节。
+ * @param {{ url?: string, resourceType?: string, requestHeaders?: object }} details
+ * @returns {boolean}
+ */
+function isMediaRequest(details) {
+  if (!details) return false
+  if (details.resourceType === 'media') return true
+  const headers = details.requestHeaders || {}
+  for (const key of Object.keys(headers)) {
+    const name = key.toLowerCase()
+    const value = String(headers[key] || '').toLowerCase()
+    if (name === 'range' && /^bytes=/.test(value)) return true
+    if (name === 'accept' && /^(video|audio)\/|video\/\*|audio\/\*/.test(value)) return true
+  }
+  return MEDIA_EXT.test(String(details.url || '').split('#')[0])
+}
+
+/**
+ * 媒体请求的放行头：把 `Accept-Encoding` 收敛成 `identity`。
+ *
+ * 为什么必须做：被 gzip/br 压缩过的响应体不再是容器原文（`ftyp`/`1A45DFA3` 魔数校验
+ * 会失败），而 `Range` 分段是按**未压缩字节**计数的，压缩后偏移全部错位。workspace
+ * 会话从不拦截 media 子资源（decideRequest 只判 agent 的 mainFrame 导航），所以
+ * 「放行 media/*」在这层唯一要落的事就是去掉这个干扰。
+ * @param {object} headers 已是浅拷贝的请求头
+ * @returns {object}
+ */
+function withMediaHeaders(headers) {
+  const out = { ...headers }
+  for (const key of Object.keys(out)) {
+    if (key.toLowerCase() === 'accept-encoding') delete out[key]
+  }
+  out['Accept-Encoding'] = 'identity'
+  return out
+}
 
 /** @param {string} chromeVersion e.g. "130.0.6723.191" @returns {string} Standard Chrome UA. */
 function buildChromeUserAgent(chromeVersion, platform = process.platform) {
@@ -118,7 +158,9 @@ function createHardening(deps) {
       for (const key of Object.keys(headers)) {
         if (key.toLowerCase() === 'sec-ch-ua') headers[key] = secChUa
       }
-      callback({ requestHeaders: headers })
+      // 媒体放行（spec §3.3.2 / §4.3）：与 UA 改写共处这**一个**监听器里。
+      // 每个 webRequest 事件仍只注册一次（R2-4）——放行不等于新开钩子。
+      callback({ requestHeaders: isMediaRequest(details) ? withMediaHeaders(headers) : headers })
     })
     const allowPermission = (permission) => permission === 'clipboard-sanitized-write'
     session.setPermissionRequestHandler((_wc, permission, callback) => callback(allowPermission(permission)))

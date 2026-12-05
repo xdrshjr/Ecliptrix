@@ -27,15 +27,19 @@ export const BROWSER_SETTING_DEFAULTS = {
   confirm_risky_actions: true, agent_deny_hosts: [] as string[], agent_allow_private_network: false,
   session_cookie_ttl_days: 30, max_tabs: 8, agent_max_tabs: 3, max_elements: 60,
   max_actions_per_run: 150, idle_release_seconds: 45, search_engine: 'bing',
+  // 视频闭集通道（agent-realtime-material-sourcing §4.2）：默认值与 YAML 一致。
+  media_save_enabled: true, media_max_bytes: 104857600,
 };
 type Values = typeof BROWSER_SETTING_DEFAULTS;
 type NumericKey = 'session_cookie_ttl_days' | 'max_tabs' | 'agent_max_tabs' | 'max_elements'
-  | 'max_actions_per_run' | 'idle_release_seconds';
+  | 'max_actions_per_run' | 'idle_release_seconds' | 'media_max_bytes';
 
 /** [min, max] per numeric key — mirrors the backend clamp (§4.7 table). */
 export const BROWSER_LIMITS: Record<NumericKey, readonly [number, number]> = {
   session_cookie_ttl_days: [0, 90], max_tabs: [2, 12], agent_max_tabs: [1, 5],
   max_elements: [20, 120], max_actions_per_run: [10, 500], idle_release_seconds: [15, 300],
+  // 100 MiB 是后端硬上限；面板只允许调小，避免「改大了却被 resources.LIMITS 拒」。
+  media_max_bytes: [1_048_576, 104_857_600],
 };
 const MAX_DENY_HOSTS = 100;
 
@@ -150,6 +154,13 @@ export default function BrowserWorkspaceSettingsPanel() {
           {numberField('max_elements', copy.maxElements)}
           {numberField('max_actions_per_run', copy.maxActions)}
           {numberField('idle_release_seconds', copy.idleRelease)}
+        </SettingsSectionCard>
+
+        <SettingsSectionCard title={copy.sectionMedia} description={copy.mediaSaveHint}>
+          <SwitchField label={copy.mediaSaveEnabled} checked={Boolean(values.media_save_enabled)}
+            onChange={(value) => set('media_save_enabled', value)} />
+          {numberField('media_max_bytes', copy.mediaMaxBytes)}
+          <p className="text-xs text-muted-foreground">{copy.mediaMaxBytesHint}</p>
         </SettingsSectionCard>
 
         <BrowserDesktopControls />

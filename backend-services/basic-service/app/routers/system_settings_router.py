@@ -58,7 +58,7 @@ CATEGORY_METADATA: list[SettingsCategoryInfo] = [
     SettingsCategoryInfo(
         name="browser_workspace",
         label="浏览器",
-        description="浏览器工作台、Agent 授权偏好与登录状态保留",
+        description="浏览器工作台、Agent 授权偏好与登录状态保留、视频保存上限",
     ),
     SettingsCategoryInfo(name="web_research", label="网络与研究", description="搜索、浏览、下载与资料整理"),
     SettingsCategoryInfo(

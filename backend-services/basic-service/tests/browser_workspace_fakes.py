@@ -59,6 +59,7 @@ class FakeWorkspaceDriver:
         self.errors = {}         # command type -> WebResearchError
         self.resource = {"body": b"", "content_type": "image/png",
                          "final_url": ""}
+        self.fetch_calls = []    # (tab_id, url, kind, max_bytes, timeout_s)
         self.full_text = "正文" * 40
         self.tabs = {}  # run_id -> Agent 标签页 id（主进程要求 uuid，§4.4.2）
 
@@ -144,7 +145,10 @@ class FakeWorkspaceDriver:
     async def approval_cancel(self, approval_id):
         self.cancelled_approvals.append(approval_id)
 
-    async def fetch_resource(self, tab_id, url, kind, max_bytes):
+    async def fetch_resource(self, tab_id, url, kind, max_bytes,
+                             timeout_s=None):
+        """与 `driver.WorkspaceDriver` 协议同步：媒体走 T5，图片传 None（缺省档）。"""
+        self.fetch_calls.append((tab_id, url, kind, max_bytes, timeout_s))
         return dict(self.resource)
 
 
