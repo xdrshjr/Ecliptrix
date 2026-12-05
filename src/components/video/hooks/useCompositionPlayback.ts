@@ -459,6 +459,10 @@ export function useCompositionPlayback(
       viewport: aspectRatio ? { aspectRatio, letterboxColor: '#000' } : null,
       outputSize: outputSizeRef.current,
       getVideoFit: () => videoFitRef.current,
+      // 真预取（timeline-preview-stutter-many-clips §六 A）：把宿主池的 A/B 角色交换
+      // 通路交给 VideoSourcePool。与 volumeBoost 无关（交换本身不写 src），所以刻意
+      // 放在下面的开关分支之外 —— 否则关掉音量增强就等于关掉了预取。
+      swapTrackElements: (trackId) => host.swapTrackElements(trackId),
       // Without the flag the pools keep writing element volume clamped to [0,1].
       ...(volumeBoostEnabledRef.current
         ? {

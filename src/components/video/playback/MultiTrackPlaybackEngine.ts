@@ -112,6 +112,12 @@ export interface MultiTrackAttachDeps {
     element: VideoElementLike,
     url: string,
   ) => VideoElementLike;
+  /**
+   * Persist an A/B role swap (active ⇄ prewarm) in the host's element pool.
+   * Absent → the pool keeps cold-swapping `src` on the active element (the
+   * pre-fix behaviour), so a host that does not implement it still works.
+   */
+  swapTrackElements?: (trackId: string) => boolean;
 }
 
 export class MultiTrackPlaybackEngine {
@@ -163,6 +169,12 @@ export class MultiTrackPlaybackEngine {
   // (flag off) pays nothing per frame.
   private _debugEnabled = false;
   private _lastDebugMs = 0;
+  // D — wall time of the last tick that actually rendered, so the degraded-frame
+  // skip can measure the gap. Null while running at the full target rate.
+  private _lastTickRenderMs: number | null = null;
+  // D — cached `compositor.getStats().targetFps` (+ when it was sampled).
+  private _targetFpsSample: number | null = null;
+  private _targetFpsSampleMs = 0;
   private _cameraDegradeUnsub: (() => void) | null = null;
 
   constructor(deps: { clock?: PlaybackClock; compositor?: CanvasCompositor; playhead?: PlayheadController; now?: () => number } = {}) {
@@ -208,7 +220,7 @@ export class MultiTrackPlaybackEngine {
 
   /** Construct the per-track video pool + audio pool from the attach deps. */
   private _buildPools(deps: MultiTrackAttachDeps): void {
-    const { applyVolume, prepareElementForSrc } = deps;
+    const { applyVolume, prepareElementForSrc, swapTrackElements } = deps;
     this._videoPool = new VideoSourcePool(
       (trackId) => {
         const els = deps.resolveTrackElements(trackId);
@@ -231,6 +243,21 @@ export class MultiTrackPlaybackEngine {
           // bind its readiness repaint now or the paused frame stays black.
           if (next !== element) this._bindReadinessRepaint(next);
           return next;
+        }),
+        // 真预取（timeline-preview-stutter-many-clips §六 A）：池负责判断「何时」把
+        // 预热好的 B 提升为 active，宿主负责把交换写回它自己的池。交换后两边角色
+        // 都变新了，重新绑一次 readiness 补画 —— 提升发生在跨片段那一帧，若此时元素
+        // 还在缓冲，这一绑定是暂停态下唯一能把画面刷出来的通路。
+        swapTrackElements: swapTrackElements && ((trackId) => {
+          const swapped = swapTrackElements(trackId);
+          if (swapped) {
+            const els = deps.resolveTrackElements(trackId);
+            if (els) {
+              this._bindReadinessRepaint(els.active);
+              this._bindReadinessRepaint(els.prewarm);
+            }
+          }
+          return swapped;
         }),
       },
     );
@@ -402,7 +429,11 @@ export class MultiTrackPlaybackEngine {
       this._setPhase('ended');
       return;
     }
-    this._renderAt(comp, true);
+    // D（analysis §六 D / §3.4）：`CanvasCompositor` 一直在算 `targetFps` 却全仓没有
+    // 消费者，慢帧只会以 60Hz 继续全量重算。降级后按目标帧间隔跳帧，让复杂工程在
+    // 慢机上退化成「稳定 30fps」而不是「抖动 60fps」。跳帧只跳过画面/音频同步这一
+    // 步，播放头仍然每帧上报，所以进度条不会卡顿。
+    if (!this._shouldSkipDegradedFrame()) this._renderAt(comp, true);
     // Round-3 fix 方案 A (midclip-play-reanchor-scrub-echo-blackscreen): while a
     // start-reanchor handshake is pending the composition clock free-runs ahead of
     // the still-seeking lead element. Mirroring that free-running comp to React lets
@@ -419,6 +450,54 @@ export class MultiTrackPlaybackEngine {
     this.playhead.reportCompositionTime(
       this._startReanchor ? this._startReanchor.targetComp : comp,
     );
+  }
+
+  /**
+   * D — read the compositor's adaptive `targetFps` at most twice a second. The
+   * sample is cached so the hot per-frame path pays one field read instead of a
+   * fresh stats snapshot every tick (this loop is the very thing being optimised).
+   */
+  private _degradedTargetFps(): number {
+    const now = this._now();
+    if (
+      this._targetFpsSample !== null &&
+      now > this._targetFpsSampleMs &&
+      now - this._targetFpsSampleMs < ADAPTIVE_FPS_SAMPLE_INTERVAL_MS
+    ) {
+      return this._targetFpsSample;
+    }
+    const stats =
+      typeof this.compositor.getStats === 'function' ? this.compositor.getStats() : null;
+    this._targetFpsSample = stats && stats.targetFps > 0 ? stats.targetFps : 60;
+    this._targetFpsSampleMs = now;
+    return this._targetFpsSample;
+  }
+
+  /**
+   * D — honour the compositor's adaptive `targetFps` (analysis §3.4): while it is
+   * degraded below 60, skip ticks that land closer together than one target frame.
+   *
+   * Deliberately conservative:
+   *   - only 60 → below-60 matters; at 60 the cost is one field read per tick;
+   *   - never skips when the clock source cannot measure time (tests, or a stub
+   *     `now()` that never advances) — a wrong skip would freeze the preview;
+   *   - the FIRST tick after degrading always renders, so the fallback can never
+   *     look like a stall.
+   */
+  private _shouldSkipDegradedFrame(): boolean {
+    const targetFps = this._degradedTargetFps();
+    if (!(targetFps > 0) || targetFps >= 60) {
+      this._lastTickRenderMs = null;
+      return false;
+    }
+    const now = this._now();
+    const minIntervalMs = 1000 / targetFps;
+    const skip =
+      this._lastTickRenderMs !== null &&
+      now > this._lastTickRenderMs &&
+      now - this._lastTickRenderMs < minIntervalMs;
+    if (!skip) this._lastTickRenderMs = now;
+    return skip;
   }
 
   /**
@@ -719,6 +798,13 @@ interface StartReanchorHandshake {
 
 /** End-of-timeline snap epsilon (seconds) — replay-from-start guard. */
 const TICK_END_EPSILON = 1e-3;
+
+/**
+ * D — how often the adaptive `targetFps` sample is refreshed. The compositor only
+ * decides 30/60 over a 60-frame window, so twice a second is ample and keeps the
+ * per-frame path free of a stats snapshot.
+ */
+const ADAPTIVE_FPS_SAMPLE_INTERVAL_MS = 500;
 
 /**
  * The {@link AudioElementLike} surface plus the EventTarget methods the

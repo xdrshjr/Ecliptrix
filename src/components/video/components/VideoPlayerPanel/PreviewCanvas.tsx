@@ -96,6 +96,14 @@ export interface PreviewCanvasHandle {
     element: VideoElementLike,
     url: string,
   ): VideoElementLike;
+  /**
+   * Swap a track's pooled A/B roles (active <-> prewarm) and persist it, returning
+   * whether it happened. The VideoSourcePool decides WHEN to promote a warmed
+   * element; this host owns the Map<trackId, pair> that every later snapshot reads,
+   * so the swap has to land here or the roles would oscillate on the next frame
+   * (timeline-preview-stutter-many-clips §3.3 / §六 A).
+   */
+  swapTrackElements(trackId: string): boolean;
   /** Resume the preview AudioContext; called when playback starts. */
   resumeAudio(): void;
   /**
@@ -248,6 +256,22 @@ const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>(
       [createHiddenAudio, createHiddenVideo, replaceElement],
     );
 
+    /**
+     * Swap `{active, prewarm}` for a track and write the result back into the pool so
+     * the next snapshot sees the NEW active element. RC-B stays intact: the pool only
+     * promotes after proving the B element already holds exactly the planned url.
+     *
+     * Both elements stay mounted in the hidden host — nothing is recreated, unloaded or
+     * re-routed, which is the whole point: a promotion must cost no decode work.
+     * Returns false when the track has no pair / no prewarm element yet.
+     */
+    const swapTrackElements = useCallback((trackId: string): boolean => {
+      const pair = videoPoolRef.current.get(trackId);
+      if (!pair || !pair.prewarm) return false;
+      videoPoolRef.current.set(trackId, { active: pair.prewarm, prewarm: pair.active });
+      return true;
+    }, []);
+
     const prepareElementForSrc = useCallback(
       (trackId: string, role: PreviewElementRole, element: VideoElementLike, url: string) => {
         const router = gainRouterRef.current;
@@ -273,6 +297,7 @@ const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>(
         applyVolume,
         recycleElement,
         prepareElementForSrc,
+        swapTrackElements,
         resumeAudio,
         subscribeViewportChange,
       }),
@@ -282,6 +307,7 @@ const PreviewCanvas = forwardRef<PreviewCanvasHandle, PreviewCanvasProps>(
         applyVolume,
         recycleElement,
         prepareElementForSrc,
+        swapTrackElements,
         resumeAudio,
         subscribeViewportChange,
       ],
