@@ -52,6 +52,7 @@ function statusText(row: TaskRow, copy: TaskCenterCopy): string {
     case 'pending': return copy.statusPending;
     case 'processing': return copy.statusProcessing;
     case 'completed': return copy.statusCompleted;
+    case 'cancelled': return copy.statusCancelled;
     default: return copy.statusFailed;
   }
 }
@@ -75,6 +76,7 @@ interface TaskRowViewProps {
 function TaskRowView({ row, copy, retryLabel, onRetry }: TaskRowViewProps) {
   const name = rowName(row, copy);
   const isFailed = row.status === 'failed';
+  const isTerminal = isFailed || row.status === 'cancelled';
   const retryTarget = isFailed && row.kind === 'segment_voice' ? row.segmentId : undefined;
   return (
     <li className="ws-task-row" data-status={row.status}>
@@ -82,10 +84,10 @@ function TaskRowView({ row, copy, retryLabel, onRetry }: TaskRowViewProps) {
         <span className="ws-task-name">{name}</span>
         <span className="ws-task-status ws-tabular">
           {statusText(row, copy)}
-          {row.progress !== null && !isFailed ? ` ${row.progress}%` : ''}
+          {row.progress !== null && !isTerminal ? ` ${row.progress}%` : ''}
         </span>
       </div>
-      {!isFailed && (
+      {!isTerminal && (
         <div
           className="ws-task-progress"
           role="progressbar"
@@ -98,8 +100,10 @@ function TaskRowView({ row, copy, retryLabel, onRetry }: TaskRowViewProps) {
           <span style={{ width: `${row.progress ?? 100}%` }} />
         </div>
       )}
-      {isFailed && (
-        <p className="ws-task-error">{row.error ?? copy.statusFailed}</p>
+      {isTerminal && (
+        <p className="ws-task-error">
+          {row.error ?? (row.status === 'cancelled' ? copy.statusCancelled : copy.statusFailed)}
+        </p>
       )}
       {retryTarget && onRetry && (
         <button type="button" className="ws-btn ws-btn--sm ws-btn--outline-primary ws-task-retry"
@@ -143,12 +147,12 @@ const TaskCenterButton: React.FC<TaskCenterButtonProps> = ({ exportTask, onRetry
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
-  const { isExporting, progress } = exportTask;
+  const { isExporting, progress, lastOutcome } = exportTask;
   const summary = useMemo(() => collectActiveTasks({
     tasks, convertingSegmentIds, segmentIndex, segmentVoiceProgress, segmentVoiceErrors,
-    exportTask: { isExporting, progress },
+    exportTask: { isExporting, progress, lastOutcome },
   }), [tasks, convertingSegmentIds, segmentIndex, segmentVoiceProgress, segmentVoiceErrors,
-    isExporting, progress]);
+    isExporting, progress, lastOutcome]);
   const hasSegmentVoice = summary.active.some((row) => row.kind === 'segment_voice');
   const close = useCallback(() => setIsOpen(false), []);
   usePopoverDismiss(isOpen, close, rootRef);

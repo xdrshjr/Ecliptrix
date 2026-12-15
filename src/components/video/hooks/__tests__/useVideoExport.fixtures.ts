@@ -23,6 +23,8 @@ export const exportTranslations = {
     exportCancelled: 'cancelled',
     exportCompletedButDownloadFailed: 'download failed',
     compositionWarningsTitle: 'warnings',
+    compositionWarningsTitleFailed: 'warnings (failed)',
+    degradedTitleFailed: 'Some content is missing (failed):',
     failedStageMediaResolution: '{count} not local: {names}',
     failedStageNormalization: '{count} unprocessable: {names}',
     failedStageCompose: 'render failed',

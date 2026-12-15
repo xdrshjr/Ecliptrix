@@ -2047,6 +2047,8 @@ export interface Translations {
     failedStageNormalization: string;
     failedStageCompose: string;
     compositionWarningsTitle: string;
+    compositionWarningsTitleFailed: string;
+    degradedTitleFailed: string;
   };
   videoSearch: {
     enterKeyword: string;
@@ -3758,6 +3760,7 @@ export interface Translations {
       statusProcessing: string;
       statusCompleted: string;
       statusFailed: string;
+      statusCancelled: string;
       displayOnlyNote: string;
       types: {
         ai_video: string;
@@ -6520,6 +6523,8 @@ export const translations: Record<string, Translations> = {
       failedStageNormalization: '{count} clips could not be processed: {names}. The files may be damaged or unsupported',
       failedStageCompose: 'Something went wrong while rendering the video. Try again',
       compositionWarningsTitle: 'Export finished, but some clips did not render their camera motion as previewed:',
+      compositionWarningsTitleFailed: 'Some clips did not render their camera motion as previewed:',
+      degradedTitleFailed: 'Some content is missing from the video:',
     },
     videoSearch: {
       enterKeyword: 'Please enter a search keyword',
@@ -8390,6 +8395,7 @@ export const translations: Record<string, Translations> = {
         statusProcessing: 'In progress',
         statusCompleted: 'Completed',
         statusFailed: 'Failed',
+        statusCancelled: 'Cancelled',
         displayOnlyNote: 'Cancel a task where it was started.',
         types: {
           ai_video: 'AI video',
@@ -11186,6 +11192,8 @@ export const translations: Record<string, Translations> = {
       failedStageNormalization: '{count} 个片段无法处理：{names}。文件可能已损坏或格式不受支持',
       failedStageCompose: '合成视频时出错，请稍后重试',
       compositionWarningsTitle: '导出已完成，但部分片段的运镜未能按预览渲染：',
+      compositionWarningsTitleFailed: '部分片段的运镜未能按预览渲染：',
+      degradedTitleFailed: '以下内容未写入视频：',
     },
     videoSearch: {
       enterKeyword: '请输入搜索关键词',
@@ -13055,6 +13063,7 @@ export const translations: Record<string, Translations> = {
         statusProcessing: '生成中',
         statusCompleted: '已完成',
         statusFailed: '失败',
+        statusCancelled: '已取消',
         displayOnlyNote: '如需取消，请在任务发起处操作。',
         types: {
           ai_video: 'AI 视频',

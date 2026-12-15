@@ -12,6 +12,7 @@ import type {
   AsyncTask, AsyncTaskStatus, AsyncTaskType,
 } from '@/stores/slices/asyncTaskSlice';
 import type { SegmentIndexEntry } from '../lib/segments/segmentLinks';
+import type { ExportOutcomeRecord } from '../hooks/exportSessionStore';
 
 const ERROR_MAX_CHARS = 120;
 
@@ -20,10 +21,10 @@ export type TaskRowKind = AsyncTaskType | 'segment_voice' | 'export';
 export interface TaskRow {
   id: string;
   kind: TaskRowKind;
-  status: AsyncTaskStatus;
+  status: AsyncTaskStatus | 'cancelled';
   /** 0–100, or null when the source reports no progress (indeterminate). */
   progress: number | null;
-  /** Sanitised one-line reason, only for failed tasks. */
+  /** Sanitised one-line reason, for failed / cancelled tasks. */
   error: string | null;
   /** 1-based segment ordinal for `segment_voice`; null when unknown. */
   segmentOrdinal: number | null;
@@ -34,6 +35,8 @@ export interface TaskRow {
 export interface ExportTaskState {
   isExporting: boolean;
   progress: number;
+  /** Last failed / cancelled export of this project, for the recent list. */
+  lastOutcome?: ExportOutcomeRecord | null;
 }
 
 export interface CollectActiveTasksInput {
@@ -149,7 +152,15 @@ export function collectActiveTasks(
     ...segmentVoiceRows(input.convertingSegmentIds, input.segmentIndex, input.segmentVoiceProgress),
     ...agentTasks.filter((task) => isActiveStatus(task.status)).map(agentRow),
   );
+  const lastOutcome = input.exportTask.lastOutcome;
+  const exportRecent: TaskRow[] = !input.exportTask.isExporting && lastOutcome
+    ? [{
+      id: 'export', kind: 'export', status: lastOutcome.status,
+      progress: null, error: sanitizeTaskError(lastOutcome.error), segmentOrdinal: null,
+    }]
+    : [];
   const recent = [
+    ...exportRecent,
     ...failedSegmentVoiceRows(input.segmentVoiceErrors, input.convertingSegmentIds, input.segmentIndex),
     ...agentTasks
       .filter((task) => !isActiveStatus(task.status))

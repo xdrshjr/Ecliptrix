@@ -14,6 +14,7 @@ import { useTimelineStore } from '../timeline/store';
 import ProjectNameEditor from './ProjectNameEditor';
 import SaveStatusIndicator, { type SaveStatus } from './SaveStatusIndicator';
 import TaskCenterButton from './TaskCenterButton';
+import type { ExportOutcomeRecord } from '../hooks/exportSessionStore';
 import { useEditorFocusStore } from '@/stores/editorFocusStore';
 import { AGENT_PANEL_ID } from '../components/AgentChatDock/AgentChatDock';
 
@@ -39,6 +40,8 @@ export interface EditorExportState {
   isExporting: boolean;
   progress: number;
   disabledReason?: string;
+  /** Last failed / cancelled export, shown in the task centre. */
+  lastExportOutcome?: ExportOutcomeRecord;
 }
 
 export interface EditorTopBarProps {
@@ -178,7 +181,11 @@ const EditorTopBar: React.FC<EditorTopBarProps> = ({
       <HistoryButtons />
       <div className="ws-topbar-divider" aria-hidden="true" />
       <TaskCenterButton
-        exportTask={{ isExporting: exportState.isExporting, progress: exportState.progress }}
+        exportTask={{
+          isExporting: exportState.isExporting,
+          progress: exportState.progress,
+          lastOutcome: exportState.lastExportOutcome,
+        }}
         onRetrySegmentVoice={(segmentId) => useEditorFocusStore.getState().requestSegmentVoice([segmentId])}
       />
       <button type="button" className="ws-btn ws-btn--ghost" style={{ position: 'relative' }}

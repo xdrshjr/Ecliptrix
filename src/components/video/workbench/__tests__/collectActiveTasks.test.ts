@@ -74,6 +74,42 @@ describe('collectActiveTasks', () => {
     expect(summary.activeCount).toBe(1);
     expect(summary.active[0].segmentOrdinal).toBeNull();
   });
+
+  it('puts_the_last_failed_export_in_recent', () => {
+    const summary = collectActiveTasks(input({
+      exportTask: {
+        isExporting: false, progress: 0,
+        lastOutcome: { status: 'failed', error: 'render failed', finishedAt: 2 },
+      },
+    }));
+    expect(summary.activeCount).toBe(0);
+    expect(summary.recent[0]).toMatchObject({
+      id: 'export', kind: 'export', status: 'failed', error: 'render failed', progress: null,
+    });
+  });
+
+  it('keeps_a_cancelled_export_distinct_from_failed', () => {
+    const summary = collectActiveTasks(input({
+      exportTask: {
+        isExporting: false, progress: 0,
+        lastOutcome: { status: 'cancelled', error: 'cancelled', finishedAt: 2 },
+      },
+    }));
+    expect(summary.recent[0]).toMatchObject({
+      id: 'export', kind: 'export', status: 'cancelled', error: 'cancelled',
+    });
+  });
+
+  it('hides_the_previous_outcome_while_a_new_export_runs', () => {
+    const summary = collectActiveTasks(input({
+      exportTask: {
+        isExporting: true, progress: 10,
+        lastOutcome: { status: 'failed', error: 'render failed', finishedAt: 2 },
+      },
+    }));
+    expect(summary.active.map((row) => row.kind)).toEqual(['export']);
+    expect(summary.recent.some((row) => row.kind === 'export')).toBe(false);
+  });
 });
 
 describe('sanitizeTaskError', () => {

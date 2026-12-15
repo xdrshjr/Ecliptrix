@@ -40,7 +40,7 @@ function agentTask(taskId: string, patch: Partial<AsyncTask>): AsyncTask {
   };
 }
 
-const IDLE_EXPORT = { isExporting: false, progress: 0 };
+const IDLE_EXPORT: collect.ExportTaskState = { isExporting: false, progress: 0 };
 
 function renderButton(exportTask = IDLE_EXPORT, links?: Partial<SegmentLinksValue>) {
   const base = React.createElement(TaskCenterButton, { exportTask });
@@ -128,4 +128,29 @@ describe('TaskCenterButton', () => {
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('lists_a_recent_failed_export_with_its_reason', () => {
+    renderButton({
+      isExporting: false, progress: 0,
+      lastOutcome: { status: 'failed', error: '封面尚未通过导出校验', finishedAt: 1 },
+    });
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('最近完成');
+    expect(dialog).toHaveTextContent('视频导出');
+    expect(dialog).toHaveTextContent('失败');
+    expect(dialog).toHaveTextContent('封面尚未通过导出校验');
+  });
+
+  it('shows_cancelled_for_a_cancelled_export', () => {
+    renderButton({
+      isExporting: false, progress: 0,
+      lastOutcome: { status: 'cancelled', error: '已取消导出', finishedAt: 1 },
+    });
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('已取消');
+    expect(dialog).toHaveTextContent('已取消导出');
+  });
 });
+

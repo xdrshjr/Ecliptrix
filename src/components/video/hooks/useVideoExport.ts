@@ -7,6 +7,7 @@ import type {
   CompositionDegradation,
   CompositionStage,
   VideoCompositionRequest,
+  VideoCompositionResponse,
 } from '@/lib/api/videoComposition';
 import { videoCoverV2 } from '@/lib/api/videoCoverV2';
 import type { SupportedLocale, Translations } from '@/lib/i18n';
@@ -17,15 +18,22 @@ import {
   formatNameList,
   mergeDegradations,
 } from './exportDegradations';
-import { describeExportFailure, isExportTimeout } from './exportFailureMessage';
+import {
+  CompositionRequestRejectedError,
+  describeExportFailure,
+  isExportTimeout,
+} from './exportFailureMessage';
 import { rememberLastCompositionId } from '@/lib/api/agentVision';
 import {
   beginExportSession,
   endExportSession,
   exportSessionKey,
+  getExportOutcome,
   getExportSession,
+  recordExportOutcome,
   subscribeExportSessions,
   updateExportSession,
+  type ExportOutcomeRecord,
   type ExportSession,
   type ExportSessionPatch,
 } from './exportSessionStore';
@@ -54,6 +62,8 @@ interface UseVideoExportReturn {
   exportStage?: CompositionStage;
   /** Whether cancelling can still stop the export (it cannot once the file downloads). */
   canCancelExport: boolean;
+  /** Last failed / cancelled export of this project, shown in the task centre. */
+  lastExportOutcome?: ExportOutcomeRecord;
   /** `skipAdvisories`: the user already saw the pre-export notes ("仍然导出"). */
   handleExport: (options?: ExportRequestOptions) => Promise<void>;
   cancelExport: () => Promise<void>;
@@ -98,6 +108,8 @@ interface ExportReporter {
   showInfo: Notify;
   t: Translations;
   locale?: SupportedLocale;
+  /** Records the terminal result the task centre's recent list shows. */
+  recordOutcome: (outcome: ExportOutcomeRecord) => void;
 }
 
 /** One export run: everything it needs, bound to the session it began. */
@@ -107,7 +119,7 @@ interface ExportRun {
   /** Writes into this run's own session only. */
   update: (patch: ExportSessionPatch) => void;
   report: ExportReporter;
-  reportNotices: (outcome: PollOutcome) => void;
+  reportNotices: (outcome: PollOutcome, succeeded: boolean) => void;
   /**
    * Owning project, so a finished export can be handed to the agent
    * (`rememberLastCompositionId`). The agent has no export tool of its own:
@@ -171,28 +183,28 @@ function buildCompositionRequest(
 }
 
 /**
- * Poll until the composition finishes, collecting the notices that only the
- * status channel carries: camera-motion degrade warnings and the content that
- * did not make it into the video (S7). Both repeat on every poll, so they are
- * de-duplicated here.
+ * Poll until the composition finishes, collecting into `notices` the warnings
+ * that only the status channel carries: camera-motion degrade warnings and the
+ * content that did not make it into the video (S7). Both repeat on every poll,
+ * so they are de-duplicated here. The caller owns `notices` and reports it in
+ * a `finally`, so a rejected poll (failed / stalled / cancelled) keeps them.
  */
 async function pollUntilComposed(
   api: CompositionApi,
   compositionId: string,
   run: ExportRun,
-): Promise<PollOutcome> {
-  const outcome: PollOutcome = { warnings: [], degradations: [] };
+  notices: PollOutcome,
+): Promise<void> {
   await api.pollCompositionStatus(compositionId, (status) => {
     run.update({
       progress: Math.max(30, Math.min(DOWNLOAD_PROGRESS, 30 + status.progress * 65)),
       stage: status.stage,
     });
     (status.warnings ?? []).forEach((warning) => {
-      if (warning && !outcome.warnings.includes(warning)) outcome.warnings.push(warning);
+      if (warning && !notices.warnings.includes(warning)) notices.warnings.push(warning);
     });
-    outcome.degradations = mergeDegradations(outcome.degradations, status.degradations);
+    notices.degradations = mergeDegradations(notices.degradations, status.degradations);
   }, { signal: run.controller.signal });
-  return outcome;
 }
 
 /** One download attempt (EXO-14): a failure is reported, never shown as a finished export. */
@@ -228,6 +240,11 @@ async function requestBackendCancel(
 function reportCancelled(report: ExportReporter): ExportOutcome {
   report.logger.info('导出已取消');
   report.showInfo(report.t.videoExport.exportCancelled);
+  report.recordOutcome({
+    status: 'cancelled',
+    error: report.t.videoExport.exportCancelled,
+    finishedAt: Date.now(),
+  });
   return 'cancelled';
 }
 
@@ -235,11 +252,48 @@ function reportExportFailure(error: unknown, run: ExportRun): ExportOutcome {
   if (run.controller.signal.aborted) return reportCancelled(run.report);
   const { logger, showError, t, locale } = run.report;
   logger.error('导出失败', error instanceof Error ? error : { error: String(error) });
-  // Backend text stays in the log above; the user reads a localized sentence.
+  // Backend text stays in the log above; the user reads a localized sentence
+  // (the one exception is a rejected compose request; see
+  // `CompositionRequestRejectedError`).
   const message = describeExportFailure(error, t, locale);
   if (message === null) return reportCancelled(run.report);
+  run.report.recordOutcome({ status: 'failed', error: message, finishedAt: Date.now() });
   showError(message, isExportTimeout(error) ? 10000 : 15000);
   return 'failed';
+}
+
+/** 4xx from the compose call (rejected request), not 5xx / network / timeout. */
+function isRejectedComposeCall(error: unknown): boolean {
+  if (!(error instanceof Error) || error.name !== 'ApiError') return false;
+  const status = (error as Error & { status?: unknown }).status;
+  return status === 400 || status === 422;
+}
+
+/**
+ * Starts a composition. Both ways the backend refuses the request — a 4xx
+ * `ApiError` and a 200 `{ success: false, message }` — carry a reason the
+ * user can act on, so both are wrapped in `CompositionRequestRejectedError`.
+ * Everything else (local validation, 5xx, network, timeout) is rethrown
+ * untouched and still shows the generic localized message.
+ */
+async function startComposition(
+  api: CompositionApi,
+  request: VideoCompositionRequest,
+): Promise<VideoCompositionResponse & { composition_id: string }> {
+  let response: VideoCompositionResponse;
+  try {
+    response = await api.composeVideo(request);
+  } catch (error) {
+    if (isRejectedComposeCall(error)) {
+      throw new CompositionRequestRejectedError((error as Error).message);
+    }
+    throw error;
+  }
+  const compositionId = response.composition_id;
+  if (!response.success || !compositionId) {
+    throw new CompositionRequestRejectedError(response.message || '');
+  }
+  return { ...response, composition_id: compositionId };
 }
 
 async function runComposition(run: ExportRun): Promise<ExportOutcome> {
@@ -248,10 +302,7 @@ async function runComposition(run: ExportRun): Promise<ExportOutcome> {
     if (run.controller.signal.aborted) return reportCancelled(run.report);
     const request = run.buildRequest();
     run.update({ progress: 20 });
-    const response = await api.composeVideo(request);
-    if (!response.success || !response.composition_id) {
-      throw new Error(response.message || 'Composition did not start');
-    }
+    const response = await startComposition(api, request);
     const compositionId = response.composition_id;
     run.update({ progress: 30, compositionId });
     if (run.controller.signal.aborted) {
@@ -262,7 +313,14 @@ async function runComposition(run: ExportRun): Promise<ExportOutcome> {
     // Not tied to this component's lifetime on purpose: leaving the editor
     // mid-export must still deliver the file, the backend keeps rendering.
     if (response.status !== 'completed') {
-      run.reportNotices(await pollUntilComposed(api, compositionId, run));
+      const notices: PollOutcome = { warnings: [], degradations: [] };
+      let succeeded = false;
+      try {
+        await pollUntilComposed(api, compositionId, run, notices);
+        succeeded = true;
+      } finally {
+        run.reportNotices(notices, succeeded);
+      }
       run.update({ progress: DOWNLOAD_PROGRESS });
     }
     // The agent cannot learn a composition id any other way, so hand it over
@@ -300,20 +358,33 @@ export const useVideoExport = ({
     () => getExportSession(sessionKey),
     () => undefined,
   );
+  const lastExportOutcome = useSyncExternalStore(
+    subscribeExportSessions,
+    () => getExportOutcome(sessionKey),
+    () => undefined,
+  );
   // Memoized on taskId — stable across renders, safe in useCallback deps.
   const logger = useMemo(
     () => new VideoEditingLogger({ component: 'useVideoExport', taskId }),
     [taskId]
   );
 
-  const reportCompositionNotices = useCallback((outcome: PollOutcome) => {
+  const reportCompositionNotices = useCallback((outcome: PollOutcome, succeeded: boolean) => {
     if (outcome.warnings.length > 0) {
-      // The export SUCCEEDED — "some clips rendered differently than the
-      // preview" must be visible but not framed as a failure.
+      // A succeeded export warns as a notice; a failed/cancelled one uses a
+      // neutral title so "Export finished, but..." is never shown as a lie.
       logger.warn('合成过程产生降级告警', { warnings: outcome.warnings });
-      showWarning([t.videoExport.compositionWarningsTitle, ...outcome.warnings].join('\n'), 12000);
+      const title = succeeded
+        ? t.videoExport.compositionWarningsTitle
+        : t.videoExport.compositionWarningsTitleFailed;
+      showWarning([title, ...outcome.warnings].join('\n'), 12000);
     }
-    const degradationMessage = formatDegradationMessage(outcome.degradations, t, locale);
+    const degradationMessage = formatDegradationMessage(
+      outcome.degradations,
+      t,
+      locale,
+      succeeded ? undefined : t.videoExport.degradedTitleFailed,
+    );
     if (degradationMessage) {
       // Reasons are backend text: logged for diagnosis, never shown (RV-08).
       logger.warn('导出内容有缺失', { degradations: outcome.degradations });
@@ -326,6 +397,12 @@ export const useVideoExport = ({
     // Synchronous guard: a second click, or a remounted editor, never starts
     // a second composition while this one runs.
     if (!beginExportSession(sessionKey, controller)) return;
+    const reporter: ExportReporter = {
+      logger, showError, showInfo, t, locale,
+      recordOutcome: (outcome) => recordExportOutcome(sessionKey, outcome),
+    };
+    const recordFailure = (message: string) =>
+      reporter.recordOutcome({ status: 'failed', error: message, finishedAt: Date.now() });
 
     // Freeze before the first await: the whole run uses one immutable project snapshot.
     const snapshot = structuredClone({ tracks: timelineState.tracks, materials: materials ?? [], aspectRatio });
@@ -333,7 +410,9 @@ export const useVideoExport = ({
     const coverCheck = validateCoverExport({ tracks: snapshot.tracks, materialsById, projectId, aspectRatio });
     const plan = planVideoExport(snapshot.tracks, materialsById);
     if (coverCheck.status === 'error') {
-      showError(t.coverStudio.errors[coverCheck.code] || t.coverStudio.exportInvalid);
+      const message = t.coverStudio.errors[coverCheck.code] || t.coverStudio.exportInvalid;
+      showError(message);
+      recordFailure(message);
       preflight?.onCoverCheck?.(coverCheck);
       endExportSession(sessionKey, controller);
       return;
@@ -341,7 +420,10 @@ export const useVideoExport = ({
     if (coverCheck.status === 'hidden' && options.confirmedHiddenCoverDigest !== coverCheck.digest) {
       preflight?.onCoverCheck?.(coverCheck, JSON.stringify(snapshot));
       if (preflight && plan.status === 'ready') preflight.onAdvisories(preflight.collect(plan.blackTailSeconds));
-      if (!preflight?.onCoverCheck) showError(t.coverStudio.exportHidden);
+      if (!preflight?.onCoverCheck) {
+        showError(t.coverStudio.exportHidden);
+        recordFailure(t.coverStudio.exportHidden);
+      }
       endExportSession(sessionKey, controller);
       return;
     }
@@ -351,7 +433,7 @@ export const useVideoExport = ({
         const revision = await videoCoverV2.getRevision(reference.project_id, reference.revision_id);
         // A cancelled preflight cannot reopen its sheet or start a new job.
         if (controller.signal.aborted) {
-          reportCancelled({ logger, showError, showInfo, t, locale });
+          reportCancelled(reporter);
           return;
         }
         const material = materialsById.get(coverCheck.item.materialId!);
@@ -363,11 +445,12 @@ export const useVideoExport = ({
         coverCheck.mode = revision.document.mode;
       } catch (error) {
         if (controller.signal.aborted) {
-          reportCancelled({ logger, showError, showInfo, t, locale });
+          reportCancelled(reporter);
           return;
         }
         logger.error('Cover export validation failed', { error: String(error) });
         showError(t.coverStudio.exportInvalid);
+        recordFailure(t.coverStudio.exportInvalid);
         preflight?.onCoverCheck?.({ status: 'error', code: 'COVER_ASSET_MISSING',
           itemId: coverCheck.item.id });
         endExportSession(sessionKey, controller);
@@ -376,7 +459,9 @@ export const useVideoExport = ({
     }
     logger.info('导出前检查', { status: plan.status, trackCount: timelineState.tracks.length });
     if (plan.status !== 'ready') {
-      showError(refusalMessage(plan, t, locale), 8000);
+      const message = refusalMessage(plan, t, locale);
+      showError(message, 8000);
+      recordFailure(message);
       endExportSession(sessionKey, controller);
       return;
     }
@@ -414,11 +499,14 @@ export const useVideoExport = ({
       buildRequest: () => request,
       controller,
       update: (patch) => updateExportSession(sessionKey, patch, controller),
-      report: { logger, showError, showInfo, t, locale },
+      report: reporter,
       reportNotices: reportCompositionNotices,
       projectId,
     });
     if (outcome !== 'downloaded') {
+      if (outcome === 'download-failed') {
+        recordFailure(t.videoExport.exportCompletedButDownloadFailed);
+      }
       endExportSession(sessionKey, controller);
       return;
     }
@@ -447,6 +535,7 @@ export const useVideoExport = ({
     exportStartTime: session?.startTime ?? null,
     exportStage: session?.stage,
     canCancelExport: isCancellable(session),
+    lastExportOutcome,
     handleExport,
     cancelExport,
   };

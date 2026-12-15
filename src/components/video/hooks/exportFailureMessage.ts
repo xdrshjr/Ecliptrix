@@ -11,9 +11,24 @@
 
 import type { CompositionErrorDetails } from '@/lib/api/videoComposition';
 import type { SupportedLocale, Translations } from '@/lib/i18n';
+import { sanitizeErrorMessage } from '@/lib/sanitizeError';
 import { formatNameList } from './exportDegradations';
 
 const COMPOSITION_FAILED_ERROR_NAME = 'CompositionFailedError';
+/** The synchronous compose request was rejected by the backend (2xx success=false or 4xx). */
+export const REQUEST_REJECTED_ERROR_NAME = 'CompositionRequestRejectedError';
+
+/**
+ * The backend refused to start the composition and gave a reason the user
+ * can act on. Kept apart from `CompositionFailedError` so only this source
+ * shows its message, while any other plain error stays localized (EX3-08).
+ */
+export class CompositionRequestRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = REQUEST_REJECTED_ERROR_NAME;
+  }
+}
 const CANCELLED_STAGE = 'cancelled';
 const MEDIA_RESOLUTION_STAGE = 'media_resolution';
 /** The backend reports `video_normalization`; `normalization` is the spec's name for it. */
@@ -32,6 +47,12 @@ export function isExportTimeout(error: unknown): boolean {
   return error instanceof Error
     && error.name === 'TimeoutError'
     && (error as Error & { code?: unknown }).code === STALLED_CODE;
+}
+
+/** First line only, sanitised and capped, or '' when nothing usable remains. */
+function requestRejectedMessage(error: Error): string {
+  const firstLine = error.message.split(/\r?\n/, 1)[0].trim();
+  return sanitizeErrorMessage(firstLine.slice(0, 240), '');
 }
 
 function compositionFailureDetails(error: unknown): CompositionErrorDetails | null {
@@ -67,6 +88,9 @@ export function describeExportFailure(
   locale?: SupportedLocale,
 ): string | null {
   if (isExportTimeout(error)) return t.videoExport.exportTimeout;
+  if (error instanceof Error && error.name === REQUEST_REJECTED_ERROR_NAME) {
+    return requestRejectedMessage(error) || t.videoExport.exportFailed;
+  }
   const details = compositionFailureDetails(error);
   if (!details) return t.videoExport.exportFailed;
   const stage = details.composition_stage ?? '';

@@ -91,11 +91,16 @@ function lineFor(
   return template.replace('{names}', formatNameList(names, t, locale));
 }
 
-/** One notice for everything that did not reach the video; null when nothing degraded. */
+/**
+ * One notice for everything that did not reach the video; null when nothing
+ * degraded. `title` overrides the default (succeeded-export) heading so a
+ * failed or cancelled export is not told it "finished".
+ */
 export function formatDegradationMessage(
   list: readonly CompositionDegradation[],
   t: Translations,
   locale?: SupportedLocale,
+  title?: string,
 ): string | null {
   if (list.length === 0) return null;
   const byKind = namesByKind(list);
@@ -103,5 +108,5 @@ export function formatDegradationMessage(
     lineFor(kind, byKind.get(kind) ?? [], t, locale),
   );
   if (lines.length === 0) return null;
-  return [t.videoExport.degradedTitle, ...lines].join('\n');
+  return [title ?? t.videoExport.degradedTitle, ...lines].join('\n');
 }

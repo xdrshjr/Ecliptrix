@@ -26,11 +26,25 @@ export interface ExportSession {
   controller: AbortController;
 }
 
+/**
+ * The last terminal result of an export (failed or cancelled), kept after
+ * the running session is gone so the task centre's recent list can show
+ * why it ended.
+ */
+export interface ExportOutcomeRecord {
+  status: 'failed' | 'cancelled';
+  /** User-facing reason, already localized / sanitised by the caller. */
+  error: string;
+  finishedAt: number;
+}
+
 export type ExportSessionPatch = Partial<
   Pick<ExportSession, 'status' | 'progress' | 'stage' | 'compositionId'>
 >;
 
 const sessions = new Map<string, ExportSession>();
+/** Kept apart from sessions: ending a run must not delete its reason. */
+const outcomes = new Map<string, ExportOutcomeRecord>();
 const listeners = new Set<() => void>();
 
 function notifyListeners(): void {
@@ -46,9 +60,20 @@ export function getExportSession(sessionKey: string): ExportSession | undefined 
   return sessions.get(sessionKey);
 }
 
+export function getExportOutcome(sessionKey: string): ExportOutcomeRecord | undefined {
+  return outcomes.get(sessionKey);
+}
+
+export function recordExportOutcome(sessionKey: string, outcome: ExportOutcomeRecord): void {
+  outcomes.set(sessionKey, outcome);
+  notifyListeners();
+}
+
 /** Starts a session; returns false, changing nothing, while one is already running. */
 export function beginExportSession(sessionKey: string, controller: AbortController): boolean {
   if (sessions.get(sessionKey)?.status === 'running') return false;
+  // A new export starts fresh: the previous failure is no longer "recent".
+  outcomes.delete(sessionKey);
   sessions.set(sessionKey, { status: 'running', progress: 0, startTime: Date.now(), controller });
   notifyListeners();
   return true;

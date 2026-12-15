@@ -7,7 +7,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { TimeoutError } from '@/lib/api/http-client';
+import { ApiError, TimeoutError } from '@/lib/api/http-client';
 import { getTranslations } from '@/lib/i18n';
 
 const api = vi.hoisted(() => ({
@@ -30,7 +30,9 @@ vi.mock('@/contexts/LocaleContext', async () => {
 
 import { useVideoExport } from '../useVideoExport';
 import { describeExportFailure } from '../exportFailureMessage';
-import { exportTranslations, singleClipTimeline, videoMaterial } from './useVideoExport.fixtures';
+import {
+  deferred, exportTranslations, pollUntilAborted, singleClipTimeline, videoMaterial,
+} from './useVideoExport.fixtures';
 
 type RealCompositionModule = typeof import('@/lib/api/videoComposition');
 
@@ -102,6 +104,124 @@ describe('useVideoExport failure messages', () => {
   it('a status request timeout is not reported as ten minutes without progress', async () => {
     // http-client names its 30 s request timeout `TimeoutError` as well.
     await exportRejectedWith(new TimeoutError('Request timed out after 30000ms'));
+
+    expect(notify.showError.mock.calls).toEqual([['failed', 15000]]);
+  });
+});
+
+
+describe('useVideoExport failure-path notices', () => {
+  it('keeps collected warnings and degradations when the poll ends in a composition failure', async () => {
+    api.pollCompositionStatus.mockImplementationOnce(async (_id: string, onProgress: (s: unknown) => void) => {
+      onProgress({
+        progress: 0.5,
+        status: 'processing',
+        warnings: ['clip A: 3D motion rendered as 2D'],
+        degradations: [{
+          kind: 'image_overlay', item_ids: ['img-2'], item_names: ['cover.png'],
+          reason: 'remote image is not available locally',
+        }],
+      });
+      throw await compositionFailure({ composition_stage: 'finalization' });
+    });
+
+    await exportRejectedWith(await compositionFailure({ composition_stage: 'finalization' }));
+
+    expect(notify.showWarning.mock.calls).toEqual([
+      ['warnings (failed)\nclip A: 3D motion rendered as 2D', 12000],
+      ['Some content is missing (failed):\nImages not rendered: cover.png', 15000],
+    ]);
+  });
+
+  it('keeps collected warnings when the poll stalls and times out', async () => {
+    const stalled = Object.assign(new Error('Composition polling timeout'), {
+      name: 'TimeoutError',
+      code: 'COMPOSITION_STALLED',
+    });
+    api.pollCompositionStatus.mockImplementationOnce(async (_id: string, onProgress: (s: unknown) => void) => {
+      onProgress({ progress: 0.5, status: 'processing', warnings: ['clip A: 3D motion rendered as 2D'] });
+      throw stalled;
+    });
+
+    await exportRejectedWith(stalled);
+
+    expect(notify.showWarning.mock.calls).toEqual([
+      ['warnings (failed)\nclip A: 3D motion rendered as 2D', 12000],
+    ]);
+    expect(notify.showError.mock.calls).toEqual([['timeout', 10000]]);
+  });
+
+  it('keeps collected warnings when the status channel gives up', async () => {
+    api.pollCompositionStatus.mockImplementationOnce(async (_id: string, onProgress: (s: unknown) => void) => {
+      onProgress({ progress: 0.5, status: 'processing', warnings: ['clip A: 3D motion rendered as 2D'] });
+      throw new Error('status request failed three times');
+    });
+
+    await exportRejectedWith(new Error('status request failed three times'));
+
+    expect(notify.showWarning.mock.calls).toEqual([
+      ['warnings (failed)\nclip A: 3D motion rendered as 2D', 12000],
+    ]);
+    expect(notify.showError.mock.calls).toEqual([['failed', 15000]]);
+  });
+
+  it('keeps collected warnings when the user cancels', async () => {
+    const started = deferred<void>();
+    api.pollCompositionStatus.mockImplementationOnce(
+      (_id: string, onProgress: (s: unknown) => void, options?: { signal?: AbortSignal }) => {
+        onProgress({ progress: 0.4, status: 'processing', warnings: ['clip A: 3D motion rendered as 2D'] });
+        started.resolve();
+        return pollUntilAborted(options?.signal) as Promise<void>;
+      },
+    );
+    const { result } = renderHook(() => useVideoExport({
+      timelineState: singleClipTimeline('mv'),
+      materials: [videoMaterial('mv')],
+      taskId: `task-cancel-${taskSequence}`,
+      aspectRatio: '16:9',
+    }));
+    let run: Promise<void> = Promise.resolve();
+    await act(async () => {
+      run = result.current.handleExport();
+      await started.promise;
+    });
+    await act(async () => {
+      await result.current.cancelExport();
+      await run;
+    });
+
+    expect(notify.showWarning.mock.calls).toEqual([
+      ['warnings (failed)\nclip A: 3D motion rendered as 2D', 12000],
+    ]);
+    expect(notify.showInfo.mock.calls).toEqual([['cancelled']]);
+  });
+
+  it('shows the backend reason when the compose request is rejected with success=false', async () => {
+    api.composeVideo.mockResolvedValueOnce({
+      success: false,
+      message: "Composition request rejected: item url 'ftp://x' uses disallowed scheme 'ftp:'",
+      status: 'failed',
+    });
+
+    await exportRejectedWith(new Error('unused'));
+
+    expect(notify.showError.mock.calls).toEqual([[
+      "Composition request rejected: item url 'ftp://x' uses disallowed scheme 'ftp:'", 15000,
+    ]]);
+  });
+
+  it('shows the backend reason for a 4xx ApiError from the compose call', async () => {
+    api.composeVideo.mockRejectedValueOnce(new ApiError(422, 'COVER_EXPORT_FAILED', '封面尚未通过导出校验'));
+
+    await exportRejectedWith(new Error('unused'));
+
+    expect(notify.showError.mock.calls).toEqual([['封面尚未通过导出校验', 15000]]);
+  });
+
+  it('still hides a 5xx ApiError behind the generic message', async () => {
+    api.composeVideo.mockRejectedValueOnce(new ApiError(500, 'HTTP_500', 'Internal Server Error'));
+
+    await exportRejectedWith(new Error('unused'));
 
     expect(notify.showError.mock.calls).toEqual([['failed', 15000]]);
   });

@@ -17,6 +17,7 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { useEditorFocusStore } from '@/stores/editorFocusStore';
 import { useTimelineStore } from '../timeline/store';
 import { useVideoExport, type ExportPreflight } from '../hooks/useVideoExport';
+import type { ExportOutcomeRecord } from '../hooks/exportSessionStore';
 import { collectExportAdvisories, type ExportAdvisory } from '../hooks/exportAdvisories';
 import { BLACK_TAIL_NOTICE_SECONDS, type CoverExportCheck } from '../hooks/videoExportItems';
 import type { SegmentLinksValue } from '../lib/segments/SegmentLinksContext';
@@ -48,6 +49,8 @@ export interface EditorExportState {
   progress: number;
   /** Why the export button is disabled; set only for an empty timeline. */
   disabledReason?: string;
+  /** Last failed / cancelled export, passed to the task centre. */
+  lastExportOutcome?: ExportOutcomeRecord;
 }
 
 export interface UseEditorExportWiringReturn {
@@ -149,6 +152,7 @@ export function useEditorExportWiring(
     canExport,
     isExporting: videoExport.isExporting,
     progress: videoExport.exportProgress,
+    lastExportOutcome: videoExport.lastExportOutcome,
     disabledReason: !canExport && !videoExport.isExporting
       ? t.workbench.topBar.exportEmpty
       : undefined,
