@@ -1,0 +1,11 @@
+
+ RUN  v4.1.5 M:/takoAI/Ecliptrix
+
+ ✓ docs/diagnoses/sentence-video-status-generating-stuck/repro.test.ts > recoverSentenceVideoGeneration — 三种落盘 generating 状态的恢复 > 只把 aiVideoStatus 处置为 failed；videoScriptStatus / aiVideoPromptStatus 仍是 generating 5ms
+ ✓ docs/diagnoses/sentence-video-status-generating-stuck/repro.test.ts > recoverSentenceVideoGeneration — 三种落盘 generating 状态的恢复 > 挂在 generating 的 aiVideoPromptStatus 使 shouldAutoGeneratePrompt 永远跳过重试 1ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  07:43:55
+   Duration  3.57s (transform 102ms, setup 287ms, import 88ms, tests 9ms, environment 2.21s)
+
