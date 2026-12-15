@@ -529,8 +529,8 @@ class VideoProjectService:
             row.name = payload.name.strip()
         if payload.description is not None:
             row.description = payload.description
-        if payload.category_id is not None:
-            # Empty string = unassign category
+        if "category_id" in payload.model_fields_set:
+            # Explicit null or empty string = unassign category; omitted = keep
             row.category_id = _as_uuid(payload.category_id) if payload.category_id else None
         previous_v2 = (row.project_data or {}).get("coverSchemaVersion") == 2
         if payload.cover_url is not None and not previous_v2:

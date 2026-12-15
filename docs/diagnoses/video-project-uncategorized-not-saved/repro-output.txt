@@ -1,0 +1,71 @@
+2026-12-15 07:56:16 - [32mbasic_service[0m - [32mINFO[0m - Logging initialized with level: INFO
+2026-12-15 07:56:16 - [32mbasic_service[0m - [32mINFO[0m - Log file location: logs\app.log
+2026-12-15 07:56:16 - [33mapp.database[0m - [33mWARNING[0m - Ignoring non-SQLite DATABASE_URL (postgresql+asyncpg); the desktop build is SQLite-only. Falling back to sqlite+aiosqlite:///./data/ecliptrix.db — remove DATABASE_URL from your .env to silence this.
+2026-12-15 07:56:16 - [32mapp.services.storage_service[0m - [32mINFO[0m - StorageService initialized
+2026-12-15 07:56:17 - [32mapp.services.video_analysis_service[0m - [32mINFO[0m - Configuration loaded from M:\takoAI\Ecliptrix\backend-services\basic-service\config\video-analysis-config.yaml
+2026-12-15 07:56:17 - [32mapp.services.video_analysis_service[0m - [32mINFO[0m - VideoAnalysisService initialized with config: concurrent_threads=3, default_frame_interval=5s
+2026-12-15 07:56:17 - [32mapp.services.tts_service[0m - [32mINFO[0m - TTSService 初始化
+2026-12-15 07:56:17 - [32mapp.services.tts_service[0m - [32mINFO[0m - ffmpeg is available for audio duration detection
+2026-12-15 07:56:17 - [32mapp.services.sentence_tts_service[0m - [32mINFO[0m - pydub库可用，将使用pydub进行音频拼接
+2026-12-15 07:56:17 - [32mapp.services.audio_transcription_service[0m - [32mINFO[0m - 音频转字幕服务初始化完成 (WS streaming): max_clip_seconds=300
+2026-12-15 07:56:19 - [32mapp.services.youtube_service[0m - [32mINFO[0m - YouTube服务初始化 - 最大并发下载数: 20, 代理: 未配置
+2026-12-15 07:56:19 - [32mapp.services.youtube_service[0m - [32mINFO[0m - YouTube服务初始化完成，下载目录: M:\takoAI\Ecliptrix\backend-services\basic-service\static\youtube-runtime\downloads
+2026-12-15 07:56:19 - [32mapp.services.video_analysis_storage_service[0m - [32mINFO[0m - VideoAnalysisStorageService initialized with in-memory cache
+2026-12-15 07:56:19 - [32mapp.services.video_analysis_service[0m - [32mINFO[0m - Configuration loaded from M:\takoAI\Ecliptrix\backend-services\basic-service\config\video-analysis-config.yaml
+2026-12-15 07:56:19 - [32mapp.services.video_analysis_service[0m - [32mINFO[0m - VideoAnalysisService initialized with config: concurrent_threads=3, default_frame_interval=5s
+== 1. Pydantic 模型层 ==
+[MODEL] absent : None fields_set= ['name']
+[MODEL] null   : None fields_set= ['category_id', 'name']
+[MODEL] empty  : '' fields_set= ['category_id', 'name']
+[MODEL] JSON payloads:
+        null  -> {"name": "X", "category_id": null}
+        empty -> {"name": "X", "category_id": ""}
+
+== 2. 服务层 ==
+2026-12-15 07:56:19 - [32mapp.services.video_project_service[0m - [32mINFO[0m - Created video project category
+2026-12-15 07:56:19 - [32mapp.services.video_project_service[0m - [32mINFO[0m - Created video project
+[SERVICE] created project category_id = 6e8cba79-5dc7-4b3e-aa00-9ed18ff485ad
+[SERVICE] after update(category_id=None) category_id = 6e8cba79-5dc7-4b3e-aa00-9ed18ff485ad
+[SERVICE] after update(category_id='') category_id = None
+
+== 3. HTTP 层（FastAPI ASGI，内存 SQLite） ==
+2026-12-15 07:56:19 - [32mapp.services.queue_manager[0m - [32mINFO[0m - QueueManager initialized
+2026-12-15 07:56:19 - [32mapp.services.video_search_service[0m - [32mINFO[0m - VideoSearchService initialized
+2026-12-15 07:56:19 - [32mapp.services.subtitle_service[0m - [32mINFO[0m - ffmpeg is available for subtitle processing
+2026-12-15 07:56:19 - [32mapp.services.subtitle_service[0m - [32mINFO[0m - SubtitleService initialized
+2026-12-15 07:56:19 - [32mapp.services.video_composition_service[0m - [32mINFO[0m - ffmpeg is available
+2026-12-15 07:56:20 - [32mapp.services.composition.encode[0m - [32mINFO[0m - GPU encoder detected: h264_qsv (Intel)
+2026-12-15 07:56:20 - [32mapp.services.video_composition_service[0m - [32mINFO[0m - VideoCompositionService initialized (gpu_encoder=h264_qsv)
+2026-12-15 07:56:20 - [32mapp.services.subtitle_service[0m - [32mINFO[0m - ffmpeg is available for subtitle processing
+2026-12-15 07:56:20 - [32mapp.services.subtitle_service[0m - [32mINFO[0m - SubtitleService initialized
+2026-12-15 07:56:20 - [32mapp.services.tts_service[0m - [32mINFO[0m - TTSService 初始化
+2026-12-15 07:56:20 - [32mapp.services.tts_service[0m - [32mINFO[0m - ffmpeg is available for audio duration detection
+2026-12-15 07:56:20 - [32mapp.services.tts_service[0m - [32mINFO[0m - TTSService 初始化
+2026-12-15 07:56:20 - [32mapp.services.tts_service[0m - [32mINFO[0m - ffmpeg is available for audio duration detection
+2026-12-15 07:56:20 - [32mapp.services.sentence_tts_service[0m - [32mINFO[0m - SentenceTTSService初始化
+2026-12-15 07:56:20 - [32mapp.services.waveform_service[0m - [32mINFO[0m - WaveformService initialized
+2026-12-15 07:56:21 - [32mapp.services.audio_search_service[0m - [32mINFO[0m - Audio search service initialized
+2026-12-15 07:56:21 - [32mapp.services.image_search_service[0m - [32mINFO[0m - Image search service initialized
+2026-12-15 07:56:21 - [32mapp.services.timeline_export_service[0m - [32mINFO[0m - TimelineExportService initialized
+2026-12-15 07:56:21 - [32mapp.services.timeline_import_service[0m - [32mINFO[0m - TimelineImportService initialized
+2026-12-15 07:56:21 - [32mbasic_service[0m - [32mINFO[0m - Logging initialized with level: INFO
+2026-12-15 07:56:21 - [32mbasic_service[0m - [32mINFO[0m - Log file location: logs\app.log
+2026-12-15 07:56:21 - [32mapp.services.llm_service[0m - [32mINFO[0m - LLMService initialized
+2026-12-15 07:56:21 - [32mapp.services.silence_removal_service[0m - [32mINFO[0m - SilenceRemovalService initialized, audio output dir: static\uploads\audio\silence_detect, removal temp dir: temp\silence_removal, removal output dir: static\uploads\video\silence_removed
+2026-12-15 07:56:22 - [32mapp.main[0m - [32mINFO[0m - FastAPI application configured successfully
+2026-12-15 07:56:22 - [32mapp.services.video_project_service[0m - [32mINFO[0m - Created video project category
+2026-12-15 07:56:22 - [32mapp.services.video_project_service[0m - [32mINFO[0m - Created video project
+2026-12-15 07:56:22 - [32mapp.main[0m - [32mINFO[0m - Request: PUT http://test/api/video-projects/e1a523fa-047f-4625-bf95-cec0a8d4e94e
+2026-12-15 07:56:22 - [32mapp.main[0m - [32mINFO[0m - Response: 200 - 0.016s
+[HTTP] PUT category_id=null -> status = 200
+[HTTP] PUT category_id=null -> response category_id = 6c9c2e1d-1784-4f3a-b027-f7c25b13759a
+2026-12-15 07:56:22 - [32mapp.main[0m - [32mINFO[0m - Request: PUT http://test/api/video-projects/e1a523fa-047f-4625-bf95-cec0a8d4e94e
+2026-12-15 07:56:22 - [32mapp.main[0m - [32mINFO[0m - Response: 200 - 0.008s
+[HTTP] PUT category_id=''   -> status = 200 response category_id = None
+2026-12-15 07:56:22 - [32mapp.main[0m - [32mINFO[0m - Request: GET http://test/api/video-projects/e1a523fa-047f-4625-bf95-cec0a8d4e94e
+2026-12-15 07:56:22 - [32mapp.main[0m - [32mINFO[0m - Response: 200 - 0.009s
+[HTTP] GET after empty-string update category_id = None
+
+ALL REPRO ASSERTIONS PASSED (即缺陷已复现)
+
+--- stderr ---

@@ -51,7 +51,7 @@ const ProjectFormDialog: React.FC<ProjectFormDialogProps> = ({
       await onSubmit({
         name: name.trim(),
         description: description.trim(),
-        category_id: categoryId || null,
+        category_id: categoryId || '',
       });
     } finally {
       setSubmitting(false);

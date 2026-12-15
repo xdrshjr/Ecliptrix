@@ -279,7 +279,7 @@ const VideoProjectListView: React.FC<VideoProjectListViewProps> = ({
       await updateVideoProject(projectId, {
         name: values.name,
         description: values.description,
-        category_id: values.category_id ?? null,
+        category_id: values.category_id ?? '',
       });
       setProjectDialog(null);
       showSuccess({ i18nKey: 'videoProjects.saved' });

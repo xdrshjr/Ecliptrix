@@ -424,3 +424,144 @@ async def test_create_request_rejects_user_id_field():
     """
     payload = CreateVideoProjectRequest(name="X")
     assert not hasattr(payload, "user_id")
+
+
+# ---------------------------------------------------------------------------
+# Regression: editing a project back to 「未分类」(uncategorized)
+#
+# 缺陷：前端编辑弹窗选「未分类」时发 JSON ``"category_id": null``；服务层原来用
+# ``if payload.category_id is not None:`` 判「是否提供」，显式 null 被当作
+# 「未提供」跳过 → 200 但分类不变。
+# 契约（修复后）：显式 null 或空字符串 "" = 解除分类；字段缺省 = 保持原分类。
+# ---------------------------------------------------------------------------
+
+
+async def _make_categorized_project(db_session):
+    cat = await video_project_service.create_category(
+        db=db_session,
+        user_id=USER_A,
+        payload=CreateVideoProjectCategoryRequest(name="分类甲"),
+    )
+    proj = await video_project_service.create_project(
+        db=db_session,
+        user_id=USER_A,
+        payload=CreateVideoProjectRequest(name="项目A", category_id=cat.id),
+    )
+    assert proj.category_id == cat.id
+    return cat, proj
+
+
+@pytest.mark.asyncio
+async def test_update_category_explicit_null_unassigns_category(db_session):
+    """null 路径：显式传 category_id=None 必须清空分类。"""
+    cat, proj = await _make_categorized_project(db_session)
+
+    updated = await video_project_service.update_project(
+        db=db_session,
+        user_id=USER_A,
+        project_id=proj.id,
+        payload=UpdateVideoProjectRequest(
+            name="项目A", description="", category_id=None
+        ),
+    )
+    assert updated is not None
+    assert updated.category_id is None
+
+    # 重新读取（模拟重新打开编辑框 / 刷新列表）
+    refetched = await video_project_service.get_project(
+        db=db_session, user_id=USER_A, project_id=proj.id, touch_last_opened=False
+    )
+    assert refetched is not None
+    assert refetched.category_id is None
+
+
+@pytest.mark.asyncio
+async def test_update_category_empty_string_unassigns_category(db_session):
+    """空串路径：category_id="" 也必须清空分类。"""
+    cat, proj = await _make_categorized_project(db_session)
+
+    updated = await video_project_service.update_project(
+        db=db_session,
+        user_id=USER_A,
+        project_id=proj.id,
+        payload=UpdateVideoProjectRequest(
+            name="项目A", description="", category_id=""
+        ),
+    )
+    assert updated is not None
+    assert updated.category_id is None
+
+
+@pytest.mark.asyncio
+async def test_update_project_without_category_keeps_existing_category(db_session):
+    """缺省不改：不带 category_id 的更新（改名/自动保存）不能清掉分类。"""
+    cat, proj = await _make_categorized_project(db_session)
+
+    updated = await video_project_service.update_project(
+        db=db_session,
+        user_id=USER_A,
+        project_id=proj.id,
+        payload=UpdateVideoProjectRequest(name="新名"),
+    )
+    assert updated is not None
+    assert updated.name == "新名"
+    assert updated.category_id == cat.id
+
+
+@pytest.mark.asyncio
+async def test_http_put_category_null_and_empty_string_clear_category(db_session):
+    """HTTP 层：PUT /api/video-projects/{id} 传 null / "" 后 GET 均为未分类。"""
+    from httpx import ASGITransport, AsyncClient
+
+    from app.database import get_db_session
+    from app.main import app
+
+    async def _override_session():
+        yield db_session
+
+    # 路由使用 LOCAL_OWNER_ID（app.constants），所以 HTTP 层的数据要用它创建。
+    from app.constants import LOCAL_OWNER_ID
+
+    app.dependency_overrides[get_db_session] = _override_session
+    try:
+        cat = await video_project_service.create_category(
+            db=db_session,
+            user_id=LOCAL_OWNER_ID,
+            payload=CreateVideoProjectCategoryRequest(name="分类乙"),
+        )
+        proj = await video_project_service.create_project(
+            db=db_session,
+            user_id=LOCAL_OWNER_ID,
+            payload=CreateVideoProjectRequest(name="项目B", category_id=cat.id),
+        )
+        assert proj.category_id == cat.id
+        await db_session.commit()
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # JSON null（旧前端发出的形态）
+            resp = await client.put(
+                f"/api/video-projects/{proj.id}",
+                json={"name": "项目B", "description": "", "category_id": None},
+            )
+            assert resp.status_code == 200
+            assert resp.json()["data"].get("category_id") is None
+            got = await client.get(f"/api/video-projects/{proj.id}")
+            assert got.json()["data"].get("category_id") is None
+
+            # 重新归类后，再验证空串路径
+            resp_set = await client.put(
+                f"/api/video-projects/{proj.id}",
+                json={"category_id": cat.id},
+            )
+            assert resp_set.status_code == 200
+            assert resp_set.json()["data"].get("category_id") == cat.id
+
+            resp_empty = await client.put(
+                f"/api/video-projects/{proj.id}",
+                json={"name": "项目B", "description": "", "category_id": ""},
+            )
+            assert resp_empty.status_code == 200
+            assert resp_empty.json()["data"].get("category_id") is None
+    finally:
+        app.dependency_overrides.pop(get_db_session, None)
