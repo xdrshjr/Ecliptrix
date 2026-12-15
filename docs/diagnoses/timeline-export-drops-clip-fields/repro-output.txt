@@ -1,0 +1,13 @@
+npx vitest run --config docs/diagnoses/timeline-export-drops-clip-fields/repro.config.ts --reporter=verbose --no-color
+
+[REPRO item keys] clipEnd,clipStart,color,duration,id,materialId,name,originalDuration,startTime,trackId,type
+[REPRO audioDetached] undefined
+[REPRO transitionIn] undefined
+[REPRO transitionOut] undefined
+[REPRO cameraMotion] undefined
+[REPRO cacheUrl] undefined
+[REPRO storageKey] undefined
+[REPRO sentenceSegments] undefined
+AssertionError: expected undefined to be true // Object.is equality
+ Test Files  1 failed (1)
+      Tests  1 failed (1)

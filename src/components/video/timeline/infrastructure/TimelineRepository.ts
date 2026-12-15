@@ -160,6 +160,9 @@ export interface TimelineExportData {
       metadata?: MaterialData['metadata'];
       url?: string;
       serverUrl?: string;
+      cacheUrl?: string;
+      storageKey?: string;
+      sentenceSegments?: unknown;
       volume?: number;
       opacity?: number;
       isSelected?: boolean;
@@ -296,6 +299,9 @@ export class TimelineRepository implements ITimelineRepository {
               transitionIn: item.transitionIn,
               transitionOut: item.transitionOut,
               cameraMotion: item.cameraMotion,
+              cacheUrl: item.cacheUrl,
+              storageKey: item.storageKey,
+              sentenceSegments: item.sentenceSegments,
             })),
           };
           // image- and subtitle-tracks do not carry a volume at rest
@@ -413,6 +419,10 @@ export class TimelineRepository implements ITimelineRepository {
           metadata: item.metadata,
           url: item.url,
           serverUrl: item.serverUrl,
+          cacheUrl: item.cacheUrl,
+          storageKey: item.storageKey,
+          sentenceSegments:
+            item.sentenceSegments as TimelineItemData['sentenceSegments'],
           volume: item.volume,
           opacity: item.opacity,
           isSelected: false, // Clear selection on import

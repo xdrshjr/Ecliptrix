@@ -223,7 +223,7 @@ describe('TimelineRepository persistence round-trip (spec 06)', () => {
     for (const track of exported.tracks) {
       for (const item of track.items) {
         expect(item.materialId === undefined || typeof item.materialId === 'string').toBe(true);
-        // The serialized item shape carries no url/serverUrl/cacheUrl fields.
+        // The fixture carries no url/serverUrl/cacheUrl; none is synthesized.
         expect((item as Record<string, unknown>).url).toBeUndefined();
         expect((item as Record<string, unknown>).serverUrl).toBeUndefined();
         expect((item as Record<string, unknown>).cacheUrl).toBeUndefined();

@@ -1,0 +1,37 @@
+
+ RUN  v4.1.5 M:/takoAI/Ecliptrix
+
+stdout | docs/diagnoses/timeline-export-drops-clip-fields/repro.test.ts > useTimelineExport — clip field preservation (repro) > exported JSON keeps audioDetached / transitionIn / transitionOut / cameraMotion / cacheUrl / storageKey / sentenceSegments
+[useTimelineExport] 开始导出时间轴JSON {
+  taskId: [32m'task-repro'[39m,
+  trackCount: [33m1[39m,
+  materialCount: [33m1[39m,
+  totalDuration: [33m10[39m,
+  timestamp: [32m'2026-12-15T13:52:51.184Z'[39m
+}
+
+stdout | docs/diagnoses/timeline-export-drops-clip-fields/repro.test.ts > useTimelineExport — clip field preservation (repro) > exported JSON keeps audioDetached / transitionIn / transitionOut / cameraMotion / cacheUrl / storageKey / sentenceSegments
+[useTimelineExport] 时间轴JSON导出成功 {
+  taskId: [32m'task-repro'[39m,
+  fileName: [32m'timeline-export-task-repro-1797342771187.json'[39m,
+  trackCount: [33m1[39m,
+  timestamp: [32m'2026-12-15T13:52:51.192Z'[39m
+}
+
+stdout | docs/diagnoses/timeline-export-drops-clip-fields/repro.test.ts > useTimelineExport — clip field preservation (repro) > exported JSON keeps audioDetached / transitionIn / transitionOut / cameraMotion / cacheUrl / storageKey / sentenceSegments
+[REPRO item keys] audioDetached,cacheUrl,cameraMotion,clipEnd,clipStart,color,duration,id,materialId,name,originalDuration,sentenceSegments,startTime,storageKey,trackId,transitionIn,transitionOut,type
+[REPRO audioDetached] [33mtrue[39m
+[REPRO transitionIn] {"type":"fade","duration":0.5}
+[REPRO transitionOut] {"type":"dissolve","duration":0.75}
+[REPRO cameraMotion] {"version":1,"mode":"2d","presetId":"push-in","intensity":1,"easing":"easeInOut","start":{"scale":1,"x":0.5,"y":0.5,"roll":0,"rotateX":0,"rotateY":0,"dolly":0},"end":{"scale":1.2,"x":0.5,"y":0.5,"roll":0,"rotateX":0,"rotateY":0,"dolly":0}}
+[REPRO cacheUrl] /api/storage/files/cached_materials/v.mp4
+[REPRO storageKey] video/cached/v.mp4
+[REPRO sentenceSegments] {"sentences":[{"text":"hi","startTime":0,"duration":1}],"total_duration":1,"segment_id":"seg-1"}
+
+ ✓ docs/diagnoses/timeline-export-drops-clip-fields/repro.test.ts > useTimelineExport — clip field preservation (repro) > exported JSON keeps audioDetached / transitionIn / transitionOut / cameraMotion / cacheUrl / storageKey / sentenceSegments 34ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  08:52:44
+   Duration  6.30s (transform 902ms, setup 361ms, import 1.62s, tests 38ms, environment 3.95s)
+

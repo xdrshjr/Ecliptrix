@@ -106,34 +106,15 @@ export const useTimelineExport = (taskId: string, coverSchemaVersion?: 2): UseTi
             isVisible: track.isVisible,
             order: track.order,
             items: track.items.map(item => {
-              const itemBase = {
-                id: item.id,
-                name: item.name,
-                type: item.type as 'video' | 'audio' | 'subtitle',
-                startTime: item.startTime,
-                duration: item.duration,
-                trackId: item.trackId,
-                color: item.color,
-                materialId: item.materialId,
-                metadata: item.metadata,
-                url: item.url,
-                serverUrl: item.serverUrl,
-                clipStart: item.clipStart,
-                clipEnd: item.clipEnd,
-                originalDuration: item.originalDuration,
-                thumbnailUrl: item.thumbnailUrl,
-                waveformData: item.waveformData,
-                text: item.text,
-                opacity: item.opacity,
-                isSelected: item.isSelected,
-                originalMaterialType: item.originalMaterialType,
-                subtitleStyle: item.subtitleStyle,
-                imagePosition: item.imagePosition,
-              };
+              // 完整透传 item，不要在 hook 里用字段白名单重建：否则 audioDetached /
+              // transitionIn / transitionOut / cameraMotion / cacheUrl / storageKey /
+              // sentenceSegments 以及未来新增的字段都会在进入 TimelineRepository
+              // 之前被静默剥掉。
+              const { volume, ...rest } = item;
               // Subtitle items do not carry a volume field
               return item.type === 'subtitle'
-                ? itemBase
-                : { ...itemBase, volume: item.volume };
+                ? rest
+                : { ...rest, volume };
             }),
           };
           // image- and subtitle-tracks do not carry a volume at rest
