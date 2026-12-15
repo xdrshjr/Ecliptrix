@@ -19,7 +19,8 @@ import { useTimelineStore } from '../timeline/store';
 import { useVideoExport, type ExportPreflight } from '../hooks/useVideoExport';
 import type { ExportOutcomeRecord } from '../hooks/exportSessionStore';
 import { collectExportAdvisories, type ExportAdvisory } from '../hooks/exportAdvisories';
-import { BLACK_TAIL_NOTICE_SECONDS, type CoverExportCheck } from '../hooks/videoExportItems';
+import { BLACK_TAIL_NOTICE_SECONDS, planVideoExport, type CoverExportCheck } from '../hooks/videoExportItems';
+import { indexMaterialsById } from '../timeline/infrastructure/renderableTimeline';
 import type { SegmentLinksValue } from '../lib/segments/SegmentLinksContext';
 import type { UseWorkbenchWiringReturn } from './useWorkbenchWiring';
 import ExportPreflightSheet from './ExportPreflightSheet';
@@ -47,7 +48,7 @@ export interface EditorExportState {
   isExporting: boolean;
   /** 0–100. */
   progress: number;
-  /** Why the export button is disabled; set only for an empty timeline. */
+  /** Why the export button is disabled: empty timeline, or no visible picture (hasVisualSpan). */
   disabledReason?: string;
   /** Last failed / cancelled export, passed to the task centre. */
   lastExportOutcome?: ExportOutcomeRecord;
@@ -74,9 +75,21 @@ const EMPTY_TIMELINE: TimelineState = {
   scrollLeft: 0,
 };
 
-/** Whether any track holds at least one item — the export gate. */
-export function hasExportableItem(timelineState: TimelineState | null | undefined): boolean {
-  return (timelineState?.tracks ?? []).some((track) => (track.items?.length ?? 0) > 0);
+/**
+ * Whether the timeline can start an export — the export gate.
+ * Reuses `planVideoExport` so the button and the export share one rule:
+ * `missing-materials` stays clickable (the click shows the actionable
+ * "materials were deleted" refusal), only `nothing-visible` disables it.
+ */
+export function hasExportableItem(
+  timelineState: TimelineState | null | undefined,
+  materials: readonly MaterialItem[],
+): boolean {
+  const plan = planVideoExport(
+    timelineState?.tracks ?? [],
+    indexMaterialsById(materials),
+  );
+  return plan.status !== 'nothing-visible';
 }
 
 export function useEditorExportWiring(
@@ -147,14 +160,21 @@ export function useEditorExportWiring(
     await runExport();
   }, [aspectRatioId, timelineState, materials, runExport, logger]);
 
-  const canExport = useMemo(() => hasExportableItem(timelineState), [timelineState]);
+  const canExport = useMemo(
+    () => hasExportableItem(timelineState, materials ?? []),
+    [timelineState, materials],
+  );
+  const hasAnyItem = useMemo(
+    () => (timelineState?.tracks ?? []).some((track) => (track.items?.length ?? 0) > 0),
+    [timelineState],
+  );
   const exportState: EditorExportState = {
     canExport,
     isExporting: videoExport.isExporting,
     progress: videoExport.exportProgress,
     lastExportOutcome: videoExport.lastExportOutcome,
     disabledReason: !canExport && !videoExport.isExporting
-      ? t.workbench.topBar.exportEmpty
+      ? (hasAnyItem ? t.videoExport.nothingVisibleToExport : t.workbench.topBar.exportEmpty)
       : undefined,
   };
 
