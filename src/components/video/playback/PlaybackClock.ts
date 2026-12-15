@@ -71,6 +71,11 @@ export class PlaybackClock implements IPlaybackClock {
   }
 
   stop(): void {
+    // 停止前先把当前位置冻结进 _baseCompositionTime：stop() 之后
+    // getCompositionTime() 应返回「实际停在哪里」，而不是 start() 写入的起播点。
+    if (this._running) {
+      this._baseCompositionTime = this._currentComp(this._now());
+    }
     this._running = false;
     if (this._rafId !== null) {
       this._caf(this._rafId);

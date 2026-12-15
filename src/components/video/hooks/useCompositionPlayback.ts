@@ -244,6 +244,11 @@ export interface UseCompositionPlaybackOptions {
   isPlaying: boolean;
   /** Push composition time back to the parent as the clock advances. */
   onTimeUpdate?: (t: number) => void;
+  /**
+   * 引擎进入 `ended`（播放到 timeline 结尾）时回调一次，用于把 React 播放态
+   * 回落为「暂停」，让下一次播放键点击直接触发重播而不是先暂停。
+   */
+  onEnded?: () => void;
   /** Letterbox aspect ratio for fixed-ratio preview, e.g. 16/9. */
   aspectRatio?: number;
   /** Exported frame size for the project aspect ratio; subtitles lay out against it (EXO-09). */
@@ -303,6 +308,7 @@ export function useCompositionPlayback(
     currentTime,
     isPlaying,
     onTimeUpdate,
+    onEnded,
     aspectRatio,
     outputSize,
     masterVolume,
@@ -347,6 +353,7 @@ export function useCompositionPlayback(
   const timelineStateRef = useRef(timelineState);
   const currentTimeRef = useRef(currentTime);
   const onTimeUpdateRef = useRef(onTimeUpdate);
+  const onEndedRef = useRef(onEnded);
   const masterVolumeRef = useRef(masterVolume);
   const outputSizeRef = useRef(outputSize);
   const videoFitRef = useRef<CanvasFit>(videoFit ?? 'contain');
@@ -355,6 +362,7 @@ export function useCompositionPlayback(
   timelineStateRef.current = timelineState;
   currentTimeRef.current = currentTime;
   onTimeUpdateRef.current = onTimeUpdate;
+  onEndedRef.current = onEnded;
   masterVolumeRef.current = masterVolume;
   outputSizeRef.current = outputSize;
   videoFitRef.current = videoFit ?? 'contain';
@@ -484,8 +492,19 @@ export function useCompositionPlayback(
       return undefined;
     }
 
+    // Bug 1 修复：引擎 phase 状态机 → React 播放态。引擎订阅通道早已存在
+    // （MultiTrackPlaybackEngine.subscribe），此前无生产订阅方，导致播放到
+    // 结尾后 UI 永远停在「播放中」。只在 `ended` 时回调一次（_setPhase 同值早退）。
+    let unsubPhase: (() => void) | undefined;
+    if (typeof engine.subscribe === 'function') {
+      unsubPhase = engine.subscribe((phase) => {
+        if (phase === 'ended') onEndedRef.current?.();
+      });
+    }
+
     return () => {
       engineRef.current = null;
+      unsubPhase?.();
       try {
         engine.dispose();
       } catch {

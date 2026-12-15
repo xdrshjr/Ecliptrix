@@ -1,0 +1,31 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.5 [39m[90mM:/takoAI/Ecliptrix[39m
+
+[90mstdout[2m | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts[2m > [22m[2mBug 2 复现：暂停时画面回卷到起播点[2m > [22m[2m2a. PlaybackClock.stop() 后 getCompositionTime() 返回起播基准（0）而非当前位置（5）
+[22m[39m[REPRO 2a] after stop getCompositionTime = [33m0[39m
+
+[90mstdout[2m | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts[2m > [22m[2mBug 2 复现：暂停时画面回卷到起播点[2m > [22m[2m2b. 引擎从 0 播放 5 秒后 pause()：渲染时间/解码元素回卷到 0（before=5 → after=0）
+[22m[39m[REPRO 2b] pause before = { comp: [33m5[39m, el: [33m5[39m } after = { comp: [33m0[39m, el: [33m0[39m }
+
+[90mstdout[2m | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts[2m > [22m[2mBug 2 复现：暂停时画面回卷到起播点[2m > [22m[2m2c. 同源连带症状：暂停态 seek(4) 后再 pause()（如 captureCoverFrame 的 engine.pause()）同样回卷
+[22m[39m[REPRO 2c] paused seek(4) then pause() -> comp = [33m0[39m el = [33m0[39m
+
+[90mstdout[2m | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts[2m > [22m[2mBug 1 复现：播放到结尾后状态停在「播放中」[2m > [22m[2m1a. 到达 totalDuration 时引擎进入 ended（subscribe 通道有信号，但生产代码无订阅方）
+[22m[39m[REPRO 1a] phases = [ [32m'playing'[39m, [32m'ended'[39m ] phase = ended
+
+[90mstdout[2m | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts[2m > [22m[2mBug 1 复现：播放到结尾后状态停在「播放中」[2m > [22m[2m1b. React 侧 isCompositionPlaying 仍为 true：播放键点击发出的是「暂停」（false），不是重播
+[22m[39m[REPRO 1b] setIsCompositionPlaying called with = [ [ [33mfalse[39m ] ]
+
+[90mstdout[2m | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts[2m > [22m[2mBug 1 复现：播放到结尾后状态停在「播放中」[2m > [22m[2m1d. 联动：ended 之后再被 pause()（React 状态回落必经的 prop-driven 效果）画面回卷到起播点
+[22m[39m[REPRO 1d] after ended -> pause(): phase = ended comp = [33m0[39m
+
+[90mstdout[2m | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts[2m > [22m[2mBug 1 复现：播放到结尾后状态停在「播放中」[2m > [22m[2m1c. 对照：若引擎 play() 在 ended 后再次被调用，它本身会从头重播（0 秒）
+[22m[39m[REPRO 1c] replay phase = playing comp = [33m0[39m
+
+ [32m✓[39m docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 54[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m7 passed[39m[22m[90m (7)[39m
+[2m   Start at [22m 06:46:17
+[2m   Duration [22m 4.59s[2m (transform 469ms, setup 377ms, import 1.03s, tests 54ms, environment 2.79s)[22m
+

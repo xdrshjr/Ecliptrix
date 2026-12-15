@@ -178,4 +178,19 @@ describe('PlaybackClock', () => {
     c.stop();
     expect(c.getCompositionTime()).toBe(10);
   });
+
+  it('stop() freezes the current position instead of rewinding to the start base', () => {
+    // Playback 5s from 0 then stop: the clock must report 5, not the 0 base
+    // written by start() (playback-end-state-and-pause-rewind Bug 2).
+    const fake = makeFakeRaf();
+    let now = 0;
+    const c = new PlaybackClock({ raf: fake.raf, caf: fake.caf, now: () => now });
+    c.start(0, 0, 1);
+    now = 5000;
+    c.stop();
+    expect(c.getCompositionTime()).toBeCloseTo(5, 5);
+    // A second stop() must not move the frozen position.
+    c.stop();
+    expect(c.getCompositionTime()).toBeCloseTo(5, 5);
+  });
 });

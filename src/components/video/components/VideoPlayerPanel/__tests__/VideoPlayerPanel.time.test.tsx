@@ -13,7 +13,7 @@
 
 import * as React from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 // @ts-expect-error -- Vite raw source for the JSX-preserve test loader.
 import panelSource from '../VideoPlayerPanel.tsx?raw';
 import {
@@ -33,6 +33,11 @@ const nothing = () => null;
 const PreviewCanvasStub = React.forwardRef<HTMLDivElement>(
   function PreviewCanvasStub(_props, ref) { return React.createElement('div', { ref }); },
 );
+// 捕获面板传给 useCompositionPlayback 的 options，用于驱动 onEnded。
+let capturedPlaybackOptions: Record<string, unknown> | null = null;
+function getCapturedPlaybackOptions(): Record<string, unknown> | null {
+  return capturedPlaybackOptions;
+}
 
 beforeAll(() => {
   restoreResizeObserver = installResizeObserverStub();
@@ -55,9 +60,12 @@ beforeAll(() => {
     './PreviewCanvas': { __esModule: true, default: PreviewCanvasStub },
     './CameraDegradeBadge': { __esModule: true, default: nothing },
     '../../hooks/useCompositionPlayback': {
-      useCompositionPlayback: () => ({
-        hostRef: { current: null }, seek: vi.fn(), camera3DDegraded: false,
-      }),
+      useCompositionPlayback: (opts: Record<string, unknown>) => {
+        capturedPlaybackOptions = opts;
+        return {
+          hostRef: { current: null }, seek: vi.fn(), camera3DDegraded: false,
+        };
+      },
     },
     './aspectRatios': aspectRatios,
     './imageOverlays': imageOverlays,
@@ -108,5 +116,27 @@ describe('VideoPlayerPanel play-bar time', () => {
     expect(container.querySelector('.current-time')?.textContent).toBe('00:03');
     const scrubber = container.querySelector<HTMLInputElement>('.console-scrubber');
     expect(Number(scrubber?.value)).toBeCloseTo(3.34);
+  });
+});
+
+describe('VideoPlayerPanel ended -> playback state falls back (Bug 1)', () => {
+  it('onEnded 把播放态回落为「暂停」，下一次点击播放键触发重播（发出 true）', () => {
+    capturedPlaybackOptions = null;
+    const { container } = renderRestoredPanel(0);
+    const btn = container.querySelector<HTMLButtonElement>('.console-play-btn');
+    expect(btn).not.toBeNull();
+    // 初始态：播放键（aria-label = 播放）
+    expect(btn?.getAttribute('aria-label')).toBe('播放');
+    // 点击播放 → 进入播放态（aria-label = 暂停）
+    fireEvent.click(btn as HTMLButtonElement);
+    expect(btn?.getAttribute('aria-label')).toBe('暂停');
+    // 引擎进入 ended → onEnded 回调 → React 播放态回落（按钮回到播放）
+    const onEnded = getCapturedPlaybackOptions()?.onEnded as (() => void) | undefined;
+    expect(typeof onEnded).toBe('function');
+    act(() => onEnded?.());
+    expect(btn?.getAttribute('aria-label')).toBe('播放');
+    // 下一次点击直接触发播放（重播），而不是先发出一次暂停
+    fireEvent.click(btn as HTMLButtonElement);
+    expect(btn?.getAttribute('aria-label')).toBe('暂停');
   });
 });

@@ -32,6 +32,13 @@ const seekSpy = vi.fn();
 const disposeSpy = vi.fn();
 let lastDeps: MultiTrackAttachDeps | null = null;
 let phase = 'idle';
+// Bug 1 回归：MockEngine 补齐 subscribe 通道，测试可推送 phase 变化。
+const phaseListeners = new Set<(p: string) => void>();
+function setPhase(next: string) {
+  if (phase === next) return;
+  phase = next;
+  phaseListeners.forEach((l) => l(next));
+}
 
 vi.mock('../../playback', async () => {
   const actual = await vi.importActual<typeof import('../../playback')>(
@@ -44,11 +51,11 @@ vi.mock('../../playback', async () => {
     }
     play() {
       playSpy();
-      phase = 'playing';
+      setPhase('playing');
     }
     pause() {
       pauseSpy();
-      phase = 'paused';
+      setPhase('paused');
     }
     seek(t: number) {
       seekSpy(t);
@@ -56,9 +63,15 @@ vi.mock('../../playback', async () => {
     getPhase() {
       return phase;
     }
+    subscribe(listener: (p: string) => void) {
+      phaseListeners.add(listener);
+      return () => {
+        phaseListeners.delete(listener);
+      };
+    }
     dispose() {
       disposeSpy();
-      phase = 'disposed';
+      setPhase('disposed');
     }
   }
   return { ...actual, MultiTrackPlaybackEngine: MockEngine };
@@ -153,6 +166,7 @@ beforeEach(() => {
   disposeSpy.mockClear();
   lastDeps = null;
   phase = 'idle';
+  phaseListeners.clear();
 });
 
 // ---------------------------------------------------------------------------
@@ -478,6 +492,37 @@ describe('useCompositionPlayback — engine lifecycle', () => {
     );
     unmount();
     expect(disposeSpy).toHaveBeenCalled();
+  });
+
+  it('calls onEnded exactly once when the engine phase becomes ended (Bug 1)', () => {
+    const onEnded = vi.fn();
+    renderUseCompositionPlayback(
+      composition({ videoSequences: [vseq({ id: 'a', materialId: 'mat-1' })] }),
+      [directLocalMaterial('mat-1')],
+      { onEnded },
+    );
+    act(() => setPhase('playing'));
+    expect(onEnded).not.toHaveBeenCalled();
+    act(() => setPhase('ended'));
+    act(() => setPhase('ended')); // 同值重复不重复通知
+    act(() => setPhase('paused'));
+    expect(onEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('unsubscribes the phase listener on unmount (no callback after unmount)', () => {
+    const onEnded = vi.fn();
+    const { unmount } = renderUseCompositionPlayback(
+      composition({ videoSequences: [vseq({ id: 'a', materialId: 'mat-1' })] }),
+      [directLocalMaterial('mat-1')],
+      { onEnded },
+    );
+    expect(phaseListeners.size).toBe(1);
+    unmount();
+    expect(phaseListeners.size).toBe(0);
+    // 卸载后再推送 ended 也不应回调。
+    phase = 'playing';
+    setPhase('ended');
+    expect(onEnded).not.toHaveBeenCalled();
   });
 });
 

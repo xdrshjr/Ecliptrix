@@ -252,6 +252,25 @@ describe('MultiTrackPlaybackEngine — play tick pipeline', () => {
     h.control.tick();
     expect(h.engine.getPhase()).toBe('ended');
     expect(h.control.clock.isRunning()).toBe(false);
+    // The overshot tick must not leave the clock base past total: it is
+    // pinned to total so a later pause() keeps the end frame (Bug 2 / C-2).
+    expect(h.control.clock.getCompositionTime()).toBeCloseTo(3, 5);
+  });
+
+  it('a pause() after ended keeps the last frame at total (no rewind, no overshoot)', () => {
+    // ended -> React falls back to paused -> prop-driven engine.pause()
+    // (playback-end-state-and-pause-rewind repro 1d).
+    const h = buildHarness({
+      videoGroups: [{ trackId: 't1', z: 0, items: [vseq({ id: 'a', duration: 3 })] }],
+      total: 3,
+    });
+    h.engine.play();
+    h.control.advance(3500);
+    h.control.tick();
+    expect(h.engine.getPhase()).toBe('ended');
+    h.engine.pause();
+    expect(h.engine.getPhase()).toBe('ended');
+    expect(h.engine.getCompositionTime()).toBeCloseTo(3, 5);
   });
 });
 
@@ -291,6 +310,51 @@ describe('MultiTrackPlaybackEngine — pause / seek', () => {
     expect(h.engine.getPhase()).toBe('playing');
     expect(h.currentTime.value).toBe(5);
     expect(h.control.clock.isRunning()).toBe(true);
+  });
+
+  it('pause() keeps the current position instead of rewinding to the start (Bug 2)', () => {
+    // Reproduces before=5 -> after=0: pause() used to repaint with the stale
+    // clock base (the 0 start point) and rewind the canvas + decode element.
+    const h = buildHarness({
+      videoGroups: [{ trackId: 't1', z: 0, items: [vseq({ id: 'a' })] }],
+      total: 10,
+    });
+    h.engine.play();
+    h.control.advance(5000);
+    h.control.tick();
+    expect(h.engine.getCompositionTime()).toBeCloseTo(5, 1);
+    expect(h.videoEl.currentTime).toBeCloseTo(5, 1);
+
+    h.engine.pause();
+    expect(h.engine.getCompositionTime()).toBeCloseTo(5, 1);
+    expect(h.videoEl.currentTime).toBeCloseTo(5, 1);
+    expect(h.control.clock.getCompositionTime()).toBeCloseTo(5, 1);
+  });
+
+  it('pause() between ticks past total clamps to total instead of painting a black frame', () => {
+    // Pausing after the clock has run past total but BEFORE the ended tick ran:
+    // an unclamped comp falls outside activeClipAt and renders black.
+    const h = buildHarness({
+      videoGroups: [{ trackId: 't1', z: 0, items: [vseq({ id: 'a', duration: 3 })] }],
+      total: 3,
+    });
+    h.engine.play();
+    h.control.advance(3500);
+    h.engine.pause();
+    expect(h.engine.getCompositionTime()).toBeCloseTo(3, 5);
+    expect(h.control.clock.getCompositionTime()).toBeCloseTo(3, 5);
+  });
+
+  it('pause() after a paused seek keeps the seek target (captureCoverFrame path)', () => {
+    const h = buildHarness({
+      videoGroups: [{ trackId: 't1', z: 0, items: [vseq({ id: 'a' })] }],
+      total: 10,
+    });
+    h.engine.seek(4);
+    expect(h.engine.getCompositionTime()).toBeCloseTo(4, 5);
+    h.engine.pause();
+    expect(h.engine.getCompositionTime()).toBeCloseTo(4, 5);
+    expect(h.videoEl.currentTime).toBeCloseTo(4, 5);
   });
 });
 

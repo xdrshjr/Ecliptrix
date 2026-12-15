@@ -324,9 +324,23 @@ export class MultiTrackPlaybackEngine {
 
   pause(): void {
     if (this._disposed || !this._deps) return;
+    // 先取显示位置再停表；时钟未运行时（暂停态 seek、ended、captureCoverFrame
+    // 调用 pause）回退到 _lastRenderComp —— 那才是画面上真正显示的时间。
+    // 只读时钟会把画面与解码元素回卷到陈旧的起播基准。
+    const live = this.clock.isRunning()
+      ? this.clock.getCompositionTime()
+      : this._lastRenderComp;
+    // 播放中可能在两次 tick 之间按下暂停：此刻时钟已越过 total 而 ended 分支
+    // 尚未跑到，越界值在 activeClipAt 里落不到任何片段（黑帧）。与 seek() /
+    // _onTick 的 ended 分支一致，夹到时间线结尾。
+    const total = this._deps.timeline.getTotalDuration();
+    const comp = total > 0 ? Math.min(live, total) : live;
     this.clock.stop();
+    // 时钟 base 已在 stop() 里冻结为过冲值；把它钉回实际绘制的 comp，
+    // 避免暂停后 getCompositionTime() 与画面再次不一致。
+    if (comp !== live) this.clock.reanchor(comp);
     this._disarmStartReanchor();
-    this._renderAt(this.clock.getCompositionTime(), false);
+    this._renderAt(comp, false);
     if (this._phase !== 'ended') this._setPhase('paused');
   }
 
@@ -424,6 +438,9 @@ export class MultiTrackPlaybackEngine {
     const total = this._deps.timeline.getTotalDuration();
     if (total > 0 && comp >= total) {
       this.clock.stop();
+      // stop() 会把过冲的 tick 值（可能 > total）冻结进基准；把它钉回时间线结尾，
+      // 否则后续 pause()/getCompositionTime() 看到的是越界值（会绘出黑帧）。
+      this.clock.reanchor(total);
       this._renderAt(total, false);
       this.playhead.forceSet(total);
       this._setPhase('ended');

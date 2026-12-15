@@ -1,0 +1,32 @@
+
+ RUN  v4.1.5 M:/takoAI/Ecliptrix
+
+stdout | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts > Bug 2 复现：暂停时画面回卷到起播点 > 2a. PlaybackClock.stop() 后 getCompositionTime() 返回当前位置（5），不回卷到起播基准（0）
+[REPRO 2a] after stop getCompositionTime = [33m5[39m
+
+stdout | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts > Bug 2 复现：暂停时画面回卷到起播点 > 2b. 引擎从 0 播放 5 秒后 pause()：渲染时间/解码元素停留在 5（不再回卷到 0）
+[REPRO 2b] pause before = { comp: [33m5[39m, el: [33m5[39m } after = { comp: [33m5[39m, el: [33m5[39m }
+
+stdout | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts > Bug 2 复现：暂停时画面回卷到起播点 > 2c. 同源连带：暂停态 seek(4) 后再 pause()（如 captureCoverFrame 的 engine.pause()）停在 4
+[REPRO 2c] paused seek(4) then pause() -> comp = [33m4[39m el = [33m4[39m
+
+stdout | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts > Bug 1 复现：播放到结尾后状态停在「播放中」 > 1a. 到达 totalDuration 时引擎进入 ended（subscribe 通道有信号，但生产代码无订阅方）
+[REPRO 1a] phases = [ [32m'playing'[39m, [32m'ended'[39m ] phase = ended
+
+stdout | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts > Bug 1 复现：播放到结尾后状态停在「播放中」 > 1b. 修复后：ended 经 onEnded 回落 React 播放态后，下一次点击播放键发出「播放」（true）→ 重播
+[REPRO 1b] setIsCompositionPlaying called with = [ [ [33mtrue[39m ] ]
+
+stdout | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts > Bug 1 复现：播放到结尾后状态停在「播放中」 > 1d. 联动：ended 之后再被 pause() 仍停在结尾帧（total），不回卷到起播点
+[REPRO 1d] after ended -> pause(): phase = ended comp = [33m3[39m
+
+stdout | docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts > Bug 1 复现：播放到结尾后状态停在「播放中」 > 1c. 对照：若引擎 play() 在 ended 后再次被调用，它本身会从头重播（0 秒）
+[REPRO 1c] replay phase = playing comp = [33m0[39m
+
+ ✓ docs/diagnoses/playback-end-state-and-pause-rewind/repro.test.ts (7 tests) 45ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  07:33:08
+   Duration  4.64s (transform 417ms, setup 296ms, import 927ms, tests 45ms, environment 2.27s)
+
+

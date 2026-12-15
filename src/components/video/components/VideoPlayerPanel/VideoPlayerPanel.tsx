@@ -205,6 +205,9 @@ const VideoPlayerPanel = React.forwardRef<VideoPlayerPanelRef, VideoPlayerPanelP
       if (onTimelineTimeUpdate) onTimelineTimeUpdate(time);
       if (onCompositionTimeUpdate) onCompositionTimeUpdate(time);
     },
+    // 播放到时间线结尾：引擎进入 ended 时把 React 播放态回落为「暂停」，
+    // 下一次点击播放键即触发重播（而不是先发出一次暂停）。
+    onEnded: () => setIsCompositionPlaying(false),
     aspectRatio: previewAspectRatio,
     outputSize: outputSizeForAspect(selectedAspectRatio.id),
     masterVolume: volume,
