@@ -96,26 +96,6 @@ const WatermarkRemovalModal: React.FC<WatermarkRemovalModalProps> = ({
     }
   }, [isOpen, material?.id]);
 
-  // 处理键盘事件
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
-      
-      if (e.key === 'Escape') {
-        if (isProcessing) return; // 处理中不允许关闭
-        onClose();
-      } else if (e.key === ' ') {
-        e.preventDefault();
-        if (!isProcessing) {
-          handlePlayPause();
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isProcessing]);
-
   // 视频加载完成
   const handleLoadedMetadata = useCallback(() => {
     if (videoRef.current) {
@@ -147,6 +127,26 @@ const WatermarkRemovalModal: React.FC<WatermarkRemovalModalProps> = ({
       setIsPlaying(!isPlaying);
     }
   }, [isPlaying, isProcessing]);
+
+  // 处理键盘事件（依赖 handlePlayPause，保证监听闭包随 isPlaying/isProcessing 更新）
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isOpen) return;
+
+      if (e.key === 'Escape') {
+        if (isProcessing) return; // 处理中不允许关闭
+        onClose();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        if (!isProcessing) {
+          handlePlayPause();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isProcessing, handlePlayPause, onClose]);
 
   // 跳转到指定时间
   const seekTo = useCallback((time: number) => {
@@ -541,6 +541,8 @@ const WatermarkRemovalModal: React.FC<WatermarkRemovalModalProps> = ({
                   onLoadedMetadata={handleLoadedMetadata}
                   onTimeUpdate={handleTimeUpdate}
                   onEnded={() => setIsPlaying(false)}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
                   controls={false}
                   style={{ pointerEvents: isProcessing ? 'none' : 'auto' }}
                 />

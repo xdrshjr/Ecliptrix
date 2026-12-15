@@ -22,6 +22,7 @@ import { isEditLocked } from './timeline/store/editLock';
 import { useScriptAutoMix, toScriptSegmentRefs } from './hooks/useScriptAutoMix';
 import type { VideoCutClipRequest } from '@/types';
 import { buildClipPlaceholder, buildCutClipMaterial, matchClipCutResults } from './lib/clipCutResults';
+import { selectPlaybackUrl, stripLocalOrigin } from './lib/selectPlaybackUrl';
 import { describeClipCutOutcome } from './lib/clipCutNotices';
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog';
 import '../../styles/video-editing.css';
@@ -1392,12 +1393,7 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
       showSuccess(clipCutMessages.processing.replace('{count}', String(clips.length)));
 
       const { videoCutAPI } = await import('@/lib/api/videoCut');
-      const sourceRef =
-        originalMaterial.metadata?.localResolvedUrl ||
-        originalMaterial.cacheUrl ||
-        originalMaterial.url ||
-        originalMaterial.serverUrl ||
-        '';
+      const sourceRef = stripLocalOrigin(selectPlaybackUrl(originalMaterial, { purpose: 'export' }));
       console.log(`[VideoEditingInterface] 开始视频切分处理`, {
         taskId,
         originalMaterialId: originalMaterial.id,

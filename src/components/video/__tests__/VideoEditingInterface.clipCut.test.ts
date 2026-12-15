@@ -32,4 +32,13 @@ describe('VideoEditingInterface — clip cut outcome', () => {
   it('every placeholder left without a cut result is discarded', () => {
     expect(handler).toMatch(/discardPendingMaterials\(unmatched\.map\(entry\s*=>\s*entry\.material\.id\)\)/);
   });
+
+  it('cuts from the export-purpose source, never a preview source', () => {
+    // 缺陷2：剪切源与全片导出共用 selectPlaybackUrl(export)（过滤 blob:/预览代理，
+    // 并经 stripLocalOrigin 保持相对路径）；不得再按 metadata.localResolvedUrl 第一顺位取值。
+    expect(handler).toMatch(
+      /const sourceRef = stripLocalOrigin\(selectPlaybackUrl\(originalMaterial, \{ purpose: 'export' \}\)\);/,
+    );
+    expect(handler).not.toMatch(/metadata\?\.localResolvedUrl/);
+  });
 });

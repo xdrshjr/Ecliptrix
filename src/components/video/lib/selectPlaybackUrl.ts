@@ -245,12 +245,12 @@ export function selectPlaybackUrl(
     // (_guard_request_urls → url_guard `_BLOCKED_HOSTS`). This mirrors
     // CompositionAdapter.selectCanonicalExportReference, which also keeps
     // same-origin references relative. See docs/diagnoses/video-export-localhost-ssrf-block.
-    if (directLocal) {
+    if (directLocal && !_isPreviewOnlyReference(directLocal)) {
       return directLocal;
     }
 
     const local = [m.localResolvedUrl, m.cacheUrl, m.url, m.serverUrl].find(
-      candidate => isLocalMediaReference(candidate),
+      candidate => !_isPreviewOnlyReference(candidate) && isLocalMediaReference(candidate),
     );
     if (local) {
       return local;
@@ -259,7 +259,7 @@ export function selectPlaybackUrl(
     // Export NEVER reads preview-proxy / media-proxy fields. Server-side
     // composition needs a durable media reference.
     return [m.serverUrl, m.url].find(
-      candidate => !_isPreviewOnlyReference(candidate),
+      candidate => !!candidate && !_isPreviewOnlyReference(candidate),
     ) || '';
   }
 

@@ -131,6 +131,49 @@ describe('selectPlaybackUrl', () => {
     expect(url).not.toContain('/api/media/proxy');
     expect(url).not.toContain('preview-proxies');
   });
+
+  it('export never emits a preview-only top-level localResolvedUrl (blob: or preview-proxies)', () => {
+    // 缺陷2 兜底：顶层 localResolvedUrl 若被污染成 blob:/480p 预览代理，
+    // purpose:'export' 仍须跳过它，回退到 cacheUrl（原码率落盘源）。
+    const withBlob = {
+      id: 'remote-1',
+      name: 'remote.mp4',
+      type: 'video',
+      format: 'mp4',
+      size: 1,
+      url: 'https://cdn.example.com/v.mp4',
+      serverUrl: 'https://cdn.example.com/v.mp4',
+      localResolvedUrl: 'blob:http://localhost/abc',
+      cacheUrl: '/api/storage/files/cached_materials/pexels/1.mp4',
+      createdAt: new Date(),
+    } as MaterialItem;
+    expect(selectPlaybackUrl(withBlob, { purpose: 'export' })).toBe(
+      '/api/storage/files/cached_materials/pexels/1.mp4',
+    );
+
+    const withPreviewProxy = {
+      ...withBlob,
+      localResolvedUrl: '/api/storage/files/preview-proxies/remote-1/480p.mp4',
+    } as MaterialItem;
+    expect(selectPlaybackUrl(withPreviewProxy, { purpose: 'export' })).toBe(
+      '/api/storage/files/cached_materials/pexels/1.mp4',
+    );
+
+    // 预览代理既不能经 directLocal 也不能经 local 候选链泄出。
+    const proxyOnly = {
+      id: 'remote-2',
+      name: 'remote.mp4',
+      type: 'video',
+      format: 'mp4',
+      size: 1,
+      url: 'https://cdn.example.com/v.mp4',
+      localResolvedUrl: '/api/storage/files/preview-proxies/remote-2/480p.mp4',
+      createdAt: new Date(),
+    } as MaterialItem;
+    const exported = selectPlaybackUrl(proxyOnly, { purpose: 'export' });
+    expect(exported).not.toContain('preview-proxies');
+    expect(exported).toBe('https://cdn.example.com/v.mp4');
+  });
 });
 
 describe('stripLocalOrigin (export invariant: no loopback absolute URL)', () => {

@@ -114,23 +114,6 @@ const VideoCutModal: React.FC<VideoCutModalProps> = ({
     }
   }, [isOpen, material?.id, resolvedPlayback?.url, resolvedPlayback?.source]);
 
-  // 处理键盘事件
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
-      
-      if (e.key === 'Escape') {
-        onClose();
-      } else if (e.key === ' ') {
-        e.preventDefault();
-        handlePlayPause();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
-
   // 视频加载完成
   const handleLoadedMetadata = useCallback(() => {
     if (originalVideoRef.current) {
@@ -163,6 +146,23 @@ const VideoCutModal: React.FC<VideoCutModalProps> = ({
       setIsPlaying(!isPlaying);
     }
   }, [isPlaying]);
+
+  // 处理键盘事件（依赖 handlePlayPause，确保监听闭包随 isPlaying 更新）
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isOpen) return;
+
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        handlePlayPause();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, handlePlayPause, onClose]);
 
   // 跳转到指定时间
   const seekTo = useCallback((time: number) => {
@@ -299,13 +299,7 @@ const VideoCutModal: React.FC<VideoCutModalProps> = ({
     });
 
     if (onExportClips) {
-      onExportClips(clips, {
-        ...material,
-        metadata: {
-          ...material.metadata,
-          localResolvedUrl: videoSource,
-        },
-      });
+      onExportClips(clips, material);
       showSuccess(`${t.videoCut.clipsExported}${clips.length} ${t.videoCut.clipCount}`);
       
       // 自动关闭弹窗
