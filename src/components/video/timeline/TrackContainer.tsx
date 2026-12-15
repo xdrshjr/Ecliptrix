@@ -39,6 +39,8 @@ interface TrackContainerProps {
   /** Open the camera-motion panel for a clip (camera-motion-2d-3d §4.5.1). */
   onOpenCameraMotion?: (itemId: string) => void;
   onOpenEffects?: (itemId: string) => void;
+  /** 分离视频片段内嵌音轨到独立音频轨 */
+  onDetachAudio?: (itemId: string) => void;
   /** A material dragged from the materials panel was dropped on a lane. */
   onMaterialDrop: (materialId: string, trackId: string) => void;
   /** Whether a clip's material is gone; omitted until the library has loaded (N-01). */
@@ -62,6 +64,7 @@ const TrackContainer: React.FC<TrackContainerProps> = ({
   onRetryLocalDownload,
   onOpenCameraMotion,
   onOpenEffects,
+  onDetachAudio,
   onMaterialDrop,
   isMaterialMissing,
   projectId,
@@ -322,6 +325,7 @@ const TrackContainer: React.FC<TrackContainerProps> = ({
                   onRetryLocalDownload={onRetryLocalDownload}
                   onOpenCameraMotion={onOpenCameraMotion}
                   onOpenEffects={onOpenEffects}
+                  onDetachAudio={onDetachAudio}
                   onMaterialDrop={onMaterialDrop}
                   isMaterialMissing={isMaterialMissing}
                   projectId={projectId}

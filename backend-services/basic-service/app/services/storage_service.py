@@ -591,6 +591,7 @@ class StorageService:
         height: Optional[int] = None
         thumbnail_url: Optional[str] = None
         has_audio = False
+        audio_probed = False
 
         # --- Extract metadata via ffprobe ---
         try:
@@ -613,6 +614,7 @@ class StorageService:
                         height = stream.get("height")
                     elif codec_type == "audio":
                         has_audio = True
+                audio_probed = True
                 duration_str = probe_data.get("format", {}).get("duration")
                 if duration_str:
                     duration = float(duration_str)
@@ -687,6 +689,7 @@ class StorageService:
 
         upload_result.update({
             "thumbnail_url": thumbnail_url,
+            "has_audio": has_audio if audio_probed else None,
             "duration": duration,
             "width": width,
             "height": height,

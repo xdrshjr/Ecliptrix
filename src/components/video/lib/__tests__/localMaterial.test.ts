@@ -174,3 +174,57 @@ describe('createLocalMaterialFromUpload', () => {
     ).toThrow(/direct local/i);
   });
 });
+
+
+describe('createLocalMaterialFromUpload has_audio mapping', () => {
+  const makeFile = () => new File(['x'], 'clip.mp4', { type: 'video/mp4' });
+
+  it('writes hasAudio true when the upload response reports audio', () => {
+    const existing = material({ id: 'upload-stable-id' });
+    const local = createLocalMaterialFromUpload(existing, makeFile(), {
+      success: true,
+      video_url: '/api/storage/files/video/clip.mp4',
+      has_audio: true,
+      metadata: { storage_key: 'video/clip.mp4' },
+    });
+    expect((local.metadata as Record<string, unknown>).hasAudio).toBe(true);
+  });
+
+  it('writes hasAudio false when the upload response reports no audio', () => {
+    const existing = material({ id: 'upload-stable-id' });
+    const local = createLocalMaterialFromUpload(existing, makeFile(), {
+      success: true,
+      video_url: '/api/storage/files/video/clip.mp4',
+      has_audio: false,
+      metadata: { storage_key: 'video/clip.mp4' },
+    });
+    expect((local.metadata as Record<string, unknown>).hasAudio).toBe(false);
+  });
+
+  it('clears a stale hasAudio when the re-upload was not probed (null)', () => {
+    const existing = material({
+      id: 'upload-stable-id',
+      metadata: { hasAudio: true } as MaterialItem['metadata'],
+    });
+    const local = createLocalMaterialFromUpload(existing, makeFile(), {
+      success: true,
+      video_url: '/api/storage/files/video/clip.mp4',
+      has_audio: null,
+      metadata: { storage_key: 'video/clip.mp4' },
+    });
+    expect((local.metadata as Record<string, unknown>).hasAudio).toBeUndefined();
+  });
+
+  it('clears a stale hasAudio when the response omits has_audio', () => {
+    const existing = material({
+      id: 'upload-stable-id',
+      metadata: { hasAudio: true } as MaterialItem['metadata'],
+    });
+    const local = createLocalMaterialFromUpload(existing, makeFile(), {
+      success: true,
+      video_url: '/api/storage/files/video/clip.mp4',
+      metadata: { storage_key: 'video/clip.mp4' },
+    });
+    expect((local.metadata as Record<string, unknown>).hasAudio).toBeUndefined();
+  });
+});

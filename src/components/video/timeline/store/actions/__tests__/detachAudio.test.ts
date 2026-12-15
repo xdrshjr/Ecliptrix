@@ -151,3 +151,117 @@ describe('detachAudioAction', () => {
     expect(detachedAudio.startTime).toBe(video.startTime);
   });
 });
+
+
+describe('detachAudioAction — outcome, pre-flight and history rollback', () => {
+  beforeEach(() => {
+    useTimelineStore.getState().initTimeline(baseData());
+    useTimelineStore.getState().clearHistory();
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      setTimeout(() => cb(performance.now()), 0);
+      return 0 as unknown as number;
+    });
+  });
+
+  afterEach(() => {
+    useTimelineStore.getState().setExternalEditLock(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('returns the created audio item id and target track id on success', () => {
+    const outcome = detachAudioAction(() => useTimelineStore.getState(), 'v-a', withAudio);
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      const audioTrack = useTimelineStore.getState().tracks.find(t => t.id === 'audio-track-1')!;
+      expect(audioTrack.items.some(i => i.id === outcome.audioItemId)).toBe(true);
+      expect(outcome.targetTrackId).toBe('audio-track-1');
+    }
+  });
+
+  it('rejects a locked source track before recording history and keeps the redo branch', () => {
+    const get = () => useTimelineStore.getState();
+    // Build one undone entry so a redo branch exists: resize then undo.
+    get().recordAction('UPDATE_ITEM', { itemId: 'v-a' });
+    get().resizeItem('v-a', 'end', 3);
+    get().captureNextState();
+    get().undo();
+    expect(get().canUndo).toBe(false);
+    expect(get().canRedo).toBe(true);
+
+    get().toggleTrackLock('video-track-1');
+    expect(get().tracks.find(t => t.id === 'video-track-1')!.isLocked).toBe(true);
+
+    const outcome = detachAudioAction(get, 'v-a', withAudio);
+    expect(outcome).toEqual({ ok: false, reason: 'track-locked' });
+
+    const history = get()._historyService.getHistory();
+    expect(history.length).toBe(1);
+    expect(get().canUndo).toBe(false);
+    expect(get().canRedo).toBe(true);
+    expect(get().tracks.find(t => t.id === 'audio-track-1')!.items.length).toBe(0);
+
+    get().redo();
+    expect(get().tracks.find(t => t.id === 'video-track-1')!.items.find(i => i.id === 'v-a')!.duration).toBe(3);
+  });
+
+  it('rolls back the open history entry when the domain rejects, keeping the redo branch', () => {
+    const get = () => useTimelineStore.getState();
+    get().recordAction('UPDATE_ITEM', { itemId: 'v-a' });
+    get().resizeItem('v-a', 'end', 3);
+    get().captureNextState();
+    get().undo();
+    const before = {
+      count: get()._historyService.getHistory().length,
+      canUndo: get().canUndo,
+      canRedo: get().canRedo,
+    };
+
+    const originalDetach = get().detachAudio;
+    useTimelineStore.setState({ detachAudio: () => null });
+    try {
+      const outcome = detachAudioAction(get, 'v-a', withAudio);
+      expect(outcome).toEqual({ ok: false, reason: 'domain-rejected' });
+      expect({
+        count: get()._historyService.getHistory().length,
+        canUndo: get().canUndo,
+        canRedo: get().canRedo,
+      }).toEqual(before);
+    } finally {
+      useTimelineStore.setState({ detachAudio: originalDetach });
+    }
+  });
+
+  it('rejects image-derived clips with not-eligible and records no history', () => {
+    const data = baseData();
+    data.tracks[0].items[0].originalMaterialType = 'image';
+    useTimelineStore.getState().initTimeline(data);
+    useTimelineStore.getState().clearHistory();
+
+    const outcome = detachAudioAction(() => useTimelineStore.getState(), 'v-a', withAudio);
+    expect(outcome).toEqual({ ok: false, reason: 'not-eligible' });
+    expect(useTimelineStore.getState()._historyService.getHistory().length).toBe(0);
+    expect(useTimelineStore.getState().tracks.find(t => t.id === 'audio-track-1')!.items.length).toBe(0);
+  });
+
+  it('returns no-material-audio for a silent material with no history', () => {
+    const outcome = detachAudioAction(() => useTimelineStore.getState(), 'v-a', { type: 'video', hasAudio: false });
+    expect(outcome).toEqual({ ok: false, reason: 'no-material-audio' });
+    expect(useTimelineStore.getState()._historyService.getHistory().length).toBe(0);
+  });
+
+  it('rollbackLastAction withdraws an open record without captureNextState', () => {
+    const get = () => useTimelineStore.getState();
+    get().recordAction('UPDATE_ITEM', { itemId: 'v-a' });
+    get().resizeItem('v-a', 'end', 3);
+    get().captureNextState();
+    expect(get().canUndo).toBe(true);
+
+    // Open a fresh record with no captureNextState, then roll it back.
+    get().recordAction('UPDATE_ITEM', { itemId: 'v-a' });
+    const countAfterRecord = get()._historyService.getHistory().length;
+    get().rollbackLastAction();
+    expect(get()._historyService.getHistory().length).toBe(countAfterRecord - 1);
+    expect(get().canUndo).toBe(true);
+    expect(get().canRedo).toBe(false);
+  });
+});

@@ -16,6 +16,7 @@ interface StorageUploadResult {
   thumbnail_url?: string;
   file_size?: number;
   duration?: number;
+  has_audio?: boolean | null;
   width?: number;
   height?: number;
   file_path?: string;
@@ -127,6 +128,13 @@ export function createLocalMaterialFromUpload(
   }
   const storageKey = storageKeyFromUpload(result);
   const format = file.name.split('.').pop() || existingMaterial.format || '';
+  const hasAudio =
+    typeof result.has_audio === 'boolean' ? result.has_audio : undefined;
+  const metadataBase: Record<string, unknown> = {
+    ...existingMaterial.metadata,
+  };
+  if (hasAudio !== undefined) metadataBase.hasAudio = hasAudio;
+  else delete metadataBase.hasAudio;
   const thumbnailUrl =
     materialType === 'image'
       ? localUrl
@@ -150,7 +158,7 @@ export function createLocalMaterialFromUpload(
     uploadStatus: 'completed',
     uploadProgress: 100,
     metadata: {
-      ...existingMaterial.metadata,
+      ...metadataBase,
       storageKind: 'local',
       storageKey,
       localResolvedUrl: localUrl,

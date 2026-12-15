@@ -1338,6 +1338,8 @@ export interface Translations {
         durationUnknownFallback: string;
         probingDuration: string;
         featureComingSoon: string;
+        detachAudioNoAudio: string;
+        detachAudioUnavailable: string;
         effectsRequireSelection: string;
         transitionsRequireSelection: string;
         exportJsonSuccess: string;
@@ -6150,6 +6152,8 @@ export const translations: Record<string, Translations> = {
         durationUnknownFallback: "Couldn't read this clip's length; it was added as 5 s",
         probingDuration: "Reading the clip's length…",
         featureComingSoon: 'This feature is coming soon',
+        detachAudioNoAudio: 'This clip has no audio to detach',
+        detachAudioUnavailable: 'Cannot detach audio from this clip',
         effectsRequireSelection: 'Select a clip on the timeline first to add effects. (Feature coming soon)',
         transitionsRequireSelection: 'Select two adjacent clips first to add a transition. (Feature coming soon)',
         exportJsonSuccess: 'Timeline data successfully exported to JSON file: {filename}',
@@ -10821,6 +10825,8 @@ export const translations: Record<string, Translations> = {
           durationUnknownFallback: '无法读取片段时长，已按 5 秒添加',
           probingDuration: '正在读取片段时长…',
           featureComingSoon: '该功能即将推出',
+          detachAudioNoAudio: '该片段没有可分离的音轨',
+          detachAudioUnavailable: '无法从该片段分离音频',
           effectsRequireSelection: '请先在时间轴上选中片段，再添加特效。（功能开发中）',
           transitionsRequireSelection: '请先选中两段相邻片段，再添加转场。（功能开发中）',
           exportJsonSuccess: '时间轴数据已成功导出为JSON文件: {filename}',

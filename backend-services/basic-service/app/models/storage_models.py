@@ -26,6 +26,7 @@ class VideoUploadResponse(BaseModel):
     file_path: str = ""
     file_size: int = 0
     duration: Optional[float] = None
+    has_audio: Optional[bool] = None
     width: Optional[int] = None
     height: Optional[int] = None
     thumbnail_url: Optional[str] = None

@@ -14,7 +14,9 @@ import {
   removeItemsAction,
   addTrackAction,
   setCameraMotionAction,
+  detachAudioAction,
 } from './store';
+import { resolveDetachAudioTarget } from './lib/detachAudioEligibility';
 import { useShallow } from 'zustand/react/shallow';
 import TimelineToolbar from './TimelineToolbar';
 import TimelineRuler from './TimelineRuler';
@@ -1113,6 +1115,35 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
     showInfo(t.timeline.messages.featureComingSoon, 3000);
   }, [showInfo, t]);
 
+  const handleDetachAudio = useCallback((itemId: string) => {
+    const state = useTimelineStore.getState();
+    const target = resolveDetachAudioTarget(
+      state.tracks, materialsRef.current, itemId,
+    );
+    if (!target) {
+      showWarning(t.timeline.messages.detachAudioUnavailable);
+      return;
+    }
+    const outcome = detachAudioAction(
+      () => useTimelineStore.getState(), target.itemId, target.material,
+    );
+    if (outcome.ok) return;
+    switch (outcome.reason) {
+      case 'edit-locked':
+        showWarning(t.timeline.messages.editLockedByAgent);
+        break;
+      case 'track-locked':
+        showWarning(t.timeline.track.trackLocked);
+        break;
+      case 'no-material-audio':
+        showWarning(t.timeline.messages.detachAudioNoAudio);
+        break;
+      default:
+        showWarning(t.timeline.messages.detachAudioUnavailable);
+        break;
+    }
+  }, [showWarning, t]);
+
   // ---------------------------------------------------------------------------
   // Subtitle extraction (kept as local handler - complex API call)
   // ---------------------------------------------------------------------------
@@ -1560,6 +1591,7 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
         onRetryLocalDownload={onRetryLocalDownload}
         onOpenCameraMotion={handleOpenCameraMotion}
         onOpenEffects={onOpenEffects}
+        onDetachAudio={handleDetachAudio}
         onMaterialDrop={handleMaterialDropById}
         isMaterialMissing={isMaterialMissing} projectId={taskId}
         footerLeading={footerLeading}

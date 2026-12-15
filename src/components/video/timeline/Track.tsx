@@ -73,6 +73,8 @@ interface TrackProps {
   /** Open the camera-motion panel for a clip (camera-motion-2d-3d §4.5.1). */
   onOpenCameraMotion?: (itemId: string) => void;
   onOpenEffects?: (itemId: string) => void;
+  /** 分离视频片段内嵌音轨到独立音频轨 */
+  onDetachAudio?: (itemId: string) => void;
   /**
    * A material from the materials panel was dropped here. The panel resolves
    * the id against the library so a drop builds the same clip as "add to
@@ -100,6 +102,7 @@ const Track: React.FC<TrackProps> = ({
   onRetryLocalDownload,
   onOpenCameraMotion,
   onOpenEffects,
+  onDetachAudio,
   onMaterialDrop,
   isMaterialMissing,
   projectId,
@@ -696,6 +699,7 @@ const Track: React.FC<TrackProps> = ({
             onRetryLocalDownload={onRetryLocalDownload}
             onOpenCameraMotion={onOpenCameraMotion}
                   onOpenEffects={onOpenEffects}
+            onDetachAudio={onDetachAudio}
             isMaterialMissing={isMaterialMissing?.(item) ?? false}
           />
         ))}

@@ -37,7 +37,11 @@ export { swapItemsAction } from './actions/swapItems';
 export { splitAction } from './actions/splitItem';
 export type { SplitOutcome, SplitScope } from './actions/splitItem';
 export { detachAudioAction } from './actions/detachAudio';
-export type { DetachAudioMaterialInfo } from './actions/detachAudio';
+export type {
+  DetachAudioMaterialInfo,
+  DetachAudioOutcome,
+  DetachAudioFailureReason,
+} from './actions/detachAudio';
 export { setCameraMotionAction } from './actions/setCameraMotion';
 export { setClipTransitionAction } from './actions/setClipTransition';
 export {

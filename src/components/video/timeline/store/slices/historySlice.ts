@@ -46,6 +46,13 @@ export interface HistorySlice {
   captureNextState: () => void;
 
   /**
+   * Withdraw the most recent still-open recordAction() because the mutation
+   * failed before captureNextState() — restores the redo branch the add
+   * truncated and refreshes canUndo / canRedo. No-op when nothing is open.
+   */
+  rollbackLastAction: () => void;
+
+  /**
    * Undo the most recent action by restoring its before-snapshot.
    * No-op while the external edit lock is held or a drag is in flight.
    */
@@ -135,6 +142,15 @@ export const createHistorySlice: StateCreator<
     if (!unchanged || !state._historyService.discardLastAction()) {
       state._historyService.captureAfterState(afterSnapshot);
     }
+    set({
+      canUndo: state._historyService.canUndo(),
+      canRedo: state._historyService.canRedo(),
+    });
+  },
+
+  rollbackLastAction: () => {
+    const state = get();
+    state._historyService.discardLastAction();
     set({
       canUndo: state._historyService.canUndo(),
       canRedo: state._historyService.canRedo(),

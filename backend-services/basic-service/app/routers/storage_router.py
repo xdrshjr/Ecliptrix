@@ -495,6 +495,7 @@ async def upload_video(
             file_path=result.get("file_path", ""),
             file_size=result["file_size"],
             duration=result.get("duration"),
+            has_audio=result.get("has_audio"),
             width=result.get("width"),
             height=result.get("height"),
             thumbnail_url=result.get("thumbnail_url"),
