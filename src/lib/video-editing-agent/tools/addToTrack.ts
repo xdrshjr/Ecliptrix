@@ -4,7 +4,7 @@ import type { ToolContext } from '../types';
 import { checkStillGuard } from './stillGuard';
 import { isMetadataOnlyMaterial, materialNotMaterializedFailure } from './stillClip';
 import { VIDEO_CANDIDATE_NEXT_STEP } from './materializeVideo';
-import { findMaterial, findTrack, getDefaultTrackForType, getTrackEndTime, generateClipId, materialTrackMismatchError, toolErrorResponse, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts, findClip, toAgentClipMaterial, POSITION_EPSILON } from './index';
+import { findMaterial, findTrack, getDefaultTrackForType, getTrackEndTime, generateClipId, materialTrackMismatchError, toolErrorResponse, applyTimelineOrRefuse, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts, findClip, toAgentClipMaterial, POSITION_EPSILON } from './index';
 
 const parameters = Type.Object({
   segment_id: Type.Optional(Type.String({ description: '用于脚本段落的画面/配音时传入稳定段 ID；音频默认继承素材归属，不修改源素材。' })),
@@ -129,6 +129,8 @@ export function createAddToTrackTool(context: ToolContext): AgentTool<typeof par
       if (stillRejection) return toolErrorResponse(stillRejection);
 
       let trackId = params.trackId;
+      // Track this call auto-created so a refused add_clip can drop it again.
+      let autoCreatedTrackId: string | null = null;
       if (!trackId) {
         trackId = getDefaultTrackForType(context.timelineState, material.type) ?? undefined;
         if (!trackId) {
@@ -151,6 +153,7 @@ export function createAddToTrackTool(context: ToolContext): AgentTool<typeof par
           const autoTrackError = materialTrackMismatchError(autoTrack, material.type);
           if (autoTrackError) return toolErrorResponse(autoTrackError);
           context.timelineState.tracks.push(autoTrack as any);
+          autoCreatedTrackId = autoTrack.id;
           trackId = autoTrack.id;
         }
       }
@@ -186,12 +189,21 @@ export function createAddToTrackTool(context: ToolContext): AgentTool<typeof par
       };
 
       const before = collectClipStarts(context.timelineState, [trackId]);
-      context.updateTimeline(toolCallId, {
+      const refusal = applyTimelineOrRefuse(context, toolCallId, {
         type: 'add_clip',
         clip: newClip,
         // Snapshot the playback fields so the clip survives the material leaving the library.
         material: toAgentClipMaterial(material),
       });
+      if (refusal) {
+        // The local mirror refused: drop the track this call auto-created so no
+        // empty track the client never received stays behind.
+        if (autoCreatedTrackId) {
+          const idx = context.timelineState.tracks.findIndex(t => t.id === autoCreatedTrackId);
+          if (idx !== -1) context.timelineState.tracks.splice(idx, 1);
+        }
+        return toolErrorResponse(refusal);
+      }
 
       const startTime = findClip(context.timelineState, newClip.id)?.item.startTime ?? requestedStartTime;
       const shiftedClips = diffClipStarts(before, collectClipStarts(context.timelineState, [trackId]), newClip.id);

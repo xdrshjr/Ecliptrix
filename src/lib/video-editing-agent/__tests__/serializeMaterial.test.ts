@@ -77,7 +77,7 @@ describe('agent material payloads', () => {
   });
 
   it('add_clip snapshot carries serverUrl, cacheUrl, storageKey', async () => {
-    const updateTimeline = vi.fn();
+    const updateTimeline = vi.fn().mockReturnValue({ applied: true as const });
     const context: ToolContext = {
       timelineState: {
         currentTime: 0, totalDuration: 0, zoomLevel: 1, selectedItems: [],

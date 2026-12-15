@@ -1,7 +1,7 @@
 import { Type, type Static } from '@mariozechner/pi-ai';
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { ToolContext } from '../types';
-import { findClip, trackEditError, toolErrorResponse, isStillClip, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts } from './index';
+import { findClip, trackEditError, toolErrorResponse, applyTimelineOrRefuse, isStillClip, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts } from './index';
 
 const parameters = Type.Object({
   clipId: Type.String({ description: 'The ID of the clip to trim' }),
@@ -75,13 +75,14 @@ export function createTrimClipTool(context: ToolContext): AgentTool<typeof param
       const newDuration = newEnd - newStart;
 
       const before = collectClipStarts(context.timelineState, [found.trackId]);
-      context.updateTimeline(toolCallId, {
+      const refusal = applyTimelineOrRefuse(context, toolCallId, {
         type: 'trim_clip',
         clipId: params.clipId,
         clipStart: newStart,
         clipEnd: newEnd,
         duration: newDuration,
       });
+      if (refusal) return toolErrorResponse(refusal);
       const shiftedClips = diffClipStarts(
         before,
         collectClipStarts(context.timelineState, [found.trackId]),

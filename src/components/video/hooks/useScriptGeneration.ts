@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { ScriptSegment, VideoEditingTaskContent, ScriptGenerationConfig, ChatMessage } from '@/types';
 import { UseScriptGenerationReturn } from '../types';
 import { VideoEditingLogger } from '../utils';
@@ -180,6 +180,21 @@ export const useScriptGeneration = (
 
   const scriptService = useMemo(() => createScriptService(taskId), [taskId]);
 
+  // 异步完成时的写回基底必须取最新 content，而不是发起时闭包捕获的 currentContent：
+  // 生成/视频理解请求耗时数十秒，期间用户新增素材、拖时间轴、改 uiState 或文档，
+  // 过期快照整份覆盖会把它们抹掉（docs/diagnoses/async-script-timeline-state-sync）。
+  // ref 对象身份稳定，被 useConvertToScript / useVideoUnderstandingScript 等捕获的
+  // 旧回调读到的也是最新值。
+  // 仅在父组件传入新的 content 对象时同步（与 useVideoChatContentBridge 的
+  // seen/contentRef 同一做法）：本 hook 自身状态变化触发的重渲染仍带旧 prop
+  // 引用，若每次渲染无条件赋值，会把刚写入的 updatedContent 覆盖回旧快照。
+  const latestContentRef = useRef(currentContent);
+  const contentPropRef = useRef(currentContent);
+  if (currentContent !== contentPropRef.current) {
+    contentPropRef.current = currentContent;
+    latestContentRef.current = currentContent;
+  }
+
   // 脚本生成状态
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(0);
@@ -257,12 +272,14 @@ export const useScriptGeneration = (
         });
 
         // 片段先落面板（不再阻塞等待关键词），保留原有数据
+        const base = latestContentRef.current ?? currentContent;
         const updatedContent: VideoEditingTaskContent = {
-          ...currentContent, // 保留所有原有数据（包括conversations等）
-          markdownContent: markdownContent,
+          ...base, // 保留最新 content 里的 materials/uiState 等所有原有数据
+          markdownContent: base?.markdownContent ?? markdownContent,
           lastModified: new Date(),
           scriptSegments: result.segments,
         };
+        latestContentRef.current = updatedContent;
 
         onUpdateContent(updatedContent);
 
@@ -332,12 +349,14 @@ export const useScriptGeneration = (
     });
 
     // 更新脚本片段，同时保留原有数据（包括conversations等）
+    const base = latestContentRef.current ?? currentContent;
     const updatedContent: VideoEditingTaskContent = {
-      ...currentContent, // 保留所有原有数据
-      markdownContent: markdownContent,
+      ...base, // 保留最新 content 里的所有原有数据
+      markdownContent: base?.markdownContent ?? markdownContent,
       lastModified: new Date(),
       scriptSegments: updatedSegments,
     };
+    latestContentRef.current = updatedContent;
 
     onUpdateContent(updatedContent);
 
@@ -358,12 +377,14 @@ export const useScriptGeneration = (
     });
 
     // 更新脚本片段，同时保留原有数据（包括conversations等）
+    const base = latestContentRef.current ?? currentContent;
     const updatedContent: VideoEditingTaskContent = {
-      ...currentContent, // 保留所有原有数据
-      markdownContent: markdownContent,
+      ...base, // 保留最新 content 里的所有原有数据
+      markdownContent: base?.markdownContent ?? markdownContent,
       lastModified: new Date(),
       scriptSegments: generatedSegments,
     };
+    latestContentRef.current = updatedContent;
 
     onUpdateContent(updatedContent);
 

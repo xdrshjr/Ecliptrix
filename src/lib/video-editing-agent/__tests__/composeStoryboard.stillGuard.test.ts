@@ -21,7 +21,7 @@ function videoTrack(): Track {
 }
 
 function makeContext(tracks: Track[], materials: MaterialItem[]) {
-  const updateTimeline = vi.fn();
+  const updateTimeline = vi.fn(() => ({ applied: true as const }));
   const context: ToolContext = {
     timelineState: {
       currentTime: 0, totalDuration: 0, zoomLevel: 1, selectedItems: [], tracks,

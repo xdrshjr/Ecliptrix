@@ -1,7 +1,7 @@
 import { Type, type Static } from '@mariozechner/pi-ai';
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { ToolContext } from '../types';
-import { findClip, findTrack, trackEditError, materialTrackMismatchError, toolErrorResponse, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts, POSITION_EPSILON } from './index';
+import { findClip, findTrack, trackEditError, materialTrackMismatchError, toolErrorResponse, applyTimelineOrRefuse, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts, POSITION_EPSILON } from './index';
 
 const parameters = Type.Object({
   clipId: Type.String({ description: 'The ID of the clip to move' }),
@@ -55,13 +55,14 @@ export function createMoveClipTool(context: ToolContext): AgentTool<typeof param
         : [found.trackId, targetTrackId];
       const before = collectClipStarts(context.timelineState, affectedTrackIds);
 
-      context.updateTimeline(toolCallId, {
+      const refusal = applyTimelineOrRefuse(context, toolCallId, {
         type: 'move_clip',
         clipId: params.clipId,
         fromTrackId: found.trackId,
         toTrackId: targetTrackId,
         newStartTime: params.newStartTime,
       });
+      if (refusal) return toolErrorResponse(refusal);
 
       // Report where reconcile actually put the clip, not the request.
       const landed = findClip(context.timelineState, params.clipId);

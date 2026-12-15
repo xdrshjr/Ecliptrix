@@ -9,11 +9,15 @@ import {
   generateClipId,
   materialTrackMismatchError,
   toAgentClipMaterial,
+  toolErrorResponse,
+  applyTimelineOrRefuse,
+  timelineApplyRefusal,
   checkTrackDurationConstraint,
   formatDurationWarning,
   runOverlapPostCheck,
   formatOverlapWarning,
 } from './index';
+import { findLockedTrackId, validateOperationTargets } from '../operationGuards';
 import { checkStillGuard, STILL_NEEDS_CONVERSION, type StillGuardRejection } from './stillGuard';
 
 // ---------------------------------------------------------------------------
@@ -101,6 +105,22 @@ function textResponse(error: Record<string, unknown>) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(error) }], details: error };
 }
 
+/** First reason the batch would be rejected by the shared guards; null when valid. */
+function findBatchRejection(context: ToolContext, operations: TimelineOperation[]): string | null {
+  for (const operation of operations) {
+    const validation = validateOperationTargets(context.timelineState, operation);
+    if (!validation.ok) return validation.reason;
+    if (findLockedTrackId(context.timelineState, operation) !== null) return 'locked-track';
+  }
+  return null;
+}
+
+/** Remove an auto-created track the client never received. */
+function removeTrack(context: ToolContext, trackId: string): void {
+  const idx = context.timelineState.tracks.findIndex(t => t.id === trackId);
+  if (idx !== -1) context.timelineState.tracks.splice(idx, 1);
+}
+
 // ---------------------------------------------------------------------------
 // Tool factory
 // ---------------------------------------------------------------------------
@@ -152,15 +172,8 @@ export function createComposeStoryboardTool(context: ToolContext): AgentTool<typ
           skipped.push({ scene_id: mapping.scene_id, material_id: mapping.material_id, reason: reason ?? '' });
           continue;
         }
-        // An auto-created track joins the timeline only with its first clip,
-        // so a fully skipped call leaves no track the client never received.
-        if (isNew && !context.timelineState.tracks.includes(track)) context.timelineState.tracks.push(track);
-
         const operation = buildSceneOperation(material, track.id, currentStartTime);
         allOperations.push(operation);
-        // updateTimeline applies locally AND records the operation (last one wins
-        // in the operations map, but all are applied to local timeline state).
-        context.updateTimeline(toolCallId, operation);
         currentStartTime += material.duration || 5;
       }
 
@@ -176,6 +189,38 @@ export function createComposeStoryboardTool(context: ToolContext): AgentTool<typ
           ...(onlyStills ? { error_code: STILL_NEEDS_CONVERSION } : {}),
           ...(skipped.length > 0 ? { skipped } : {}),
         });
+      }
+
+      // Receipt contract (agent-subtitles spec D-4 / P0-2): the local mirror
+      // refuses the whole batch before anything is written — the browser
+      // applier's applyBatch is all or nothing — and a refused call reports
+      // success:false without `operations` (AgentEventRouter applies
+      // result.operations regardless of success).
+      if (context.abortSignal?.aborted) {
+        return toolErrorResponse(timelineApplyRefusal('cancelled'));
+      }
+      // Validate the whole batch on the current state before it joins; a refused
+      // call creates no track the client never received.
+      const batchRejection = findBatchRejection(context, allOperations);
+      if (batchRejection) return toolErrorResponse(timelineApplyRefusal(batchRejection));
+      // An auto-created track joins the timeline only with its first clip.
+      if (isNew) context.timelineState.tracks.push(track);
+      let appliedCount = 0;
+      for (const operation of allOperations) {
+        const refusal = applyTimelineOrRefuse(context, toolCallId, operation);
+        if (refusal) {
+          // Defensive: the pre-check passed, so a mid-batch refusal means the
+          // local mirror changed under us. Report failure without `operations`,
+          // and drop the operation this call registered so agent.ts does not
+          // forward a partial batch to the client as a single operation.
+          context.operations.delete(toolCallId);
+          if (isNew && appliedCount === 0) removeTrack(context, track.id);
+          return toolErrorResponse({
+            ...refusal,
+            ...(appliedCount > 0 ? { applied_count: appliedCount } : {}),
+          });
+        }
+        appliedCount++;
       }
 
       const clipsAdded = allOperations.length;

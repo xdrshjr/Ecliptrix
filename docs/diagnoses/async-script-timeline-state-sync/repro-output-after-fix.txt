@@ -1,0 +1,239 @@
+
+ RUN  v4.1.5 M:/takoAI/Ecliptrix
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B1 add_to_track 取消后返回 success:false / cancelled 且本地未写入
+[VideoEditingAgent] systemPrompt tokens≈9184 chars=18367 exploredCategories=[]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B1 add_to_track 取消后返回 success:false / cancelled 且本地未写入
+[REPRO B1] result = {"success":false,"error_code":"cancelled","failureClass":"cancelled","reason":"cancelled","error":"The turn stopped before the timeline change was written; the timeline is unchanged.","next_step":"Stop and tell the user the turn was cancelled; do not retry.","error_details":{"failure_class":"cancelled","retryable":false,"reason":"cancelled"}}
+[REPRO B1] receipt = {"applied":false,"reason":"cancelled"} operations= [33m0[39m
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B2 move_clip / trim_clip / resize_clip / delete_clip / compose_storyboard 同样丢弃回执
+[VideoEditingAgent] systemPrompt tokens≈9185 chars=18369 exploredCategories=[]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B2 move_clip / trim_clip / resize_clip / delete_clip / compose_storyboard 同样丢弃回执
+[VideoEditingAgent] systemPrompt tokens≈9185 chars=18369 exploredCategories=[]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B2 move_clip / trim_clip / resize_clip / delete_clip / compose_storyboard 同样丢弃回执
+[VideoEditingAgent] systemPrompt tokens≈9185 chars=18369 exploredCategories=[]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B2 move_clip / trim_clip / resize_clip / delete_clip / compose_storyboard 同样丢弃回执
+[VideoEditingAgent] systemPrompt tokens≈9185 chars=18369 exploredCategories=[]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B2 move_clip / trim_clip / resize_clip / delete_clip / compose_storyboard 同样丢弃回执
+[VideoEditingAgent] systemPrompt tokens≈9185 chars=18369 exploredCategories=[]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B2 move_clip / trim_clip / resize_clip / delete_clip / compose_storyboard 同样丢弃回执
+[REPRO B2] {"move_clip":{"success":false,"error_code":"cancelled","operations":0},"trim_clip":{"success":false,"error_code":"cancelled","operations":0},"resize_clip":{"success":false,"error_code":"cancelled","operations":0},"delete_clip":{"success":false,"error_code":"cancelled","operations":0},"compose_storyboard":{"success":false,"error_code":"cancelled","operations":0}}
+
+ ✓ docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B1 add_to_track 取消后返回 success:false / cancelled 且本地未写入 35ms
+ ✓ docs/diagnoses/async-script-timeline-state-sync/bug-b.repro.test.ts > Bug B：时间线编辑工具消费 updateTimeline 回执（修复后：拒绝不得 success:true） > B2 move_clip / trim_clip / resize_clip / delete_clip / compose_storyboard 同样丢弃回执 55ms
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A1 handleGenerateScriptWithConfig 期间新增的 materials/uiState 被保留
+[useScriptGeneration] 开始生成脚本（带配置） {
+  taskId: [32m'task-1'[39m,
+  config: { language: [32m'chinese'[39m, consistency: [32m'moderate'[39m, segmentCount: [33m3[39m },
+  markdownLength: [33m4[39m,
+  chatMessageCount: [33m0[39m,
+  hasCustomPrompt: [33mfalse[39m,
+  customPromptLength: [33m0[39m,
+  usesChatMessages: [90mundefined[39m,
+  usesMarkdownContent: [33mtrue[39m,
+  timestamp: [32m'2026-12-15T15:51:22.578Z'[39m
+}
+[ScriptService] API调用开始 {
+  taskId: [32m'task-1'[39m,
+  action: [32m'开始生成脚本（带配置）'[39m,
+  endpoint: [32m'/api/video-script-generation'[39m,
+  params: {
+    markdownLength: [33m4[39m,
+    wordCount: [33m1[39m,
+    taskId: [32m'task-1'[39m,
+    config: { language: [32m'chinese'[39m, consistency: [32m'moderate'[39m, segmentCount: [33m3[39m },
+    chatMessageCount: [33m0[39m,
+    usesChatMessages: [90mundefined[39m,
+    usesMarkdownContent: [33mtrue[39m
+  },
+  context: [90mundefined[39m,
+  timestamp: [32m'2026-12-15T15:51:22.580Z'[39m
+}
+
+stderr | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A1 handleGenerateScriptWithConfig 期间新增的 materials/uiState 被保留
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to TestComponent inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A1 handleGenerateScriptWithConfig 期间新增的 materials/uiState 被保留
+[ScriptService] 开始验证脚本片段 {
+  taskId: [32m'task-1'[39m,
+  segmentCount: [33m1[39m,
+  timestamp: [32m'2026-12-15T15:51:22.583Z'[39m
+}
+[ScriptService] 脚本片段验证完成 {
+  taskId: [32m'task-1'[39m,
+  isValid: [33mtrue[39m,
+  errorCount: [33m0[39m,
+  warningCount: [33m0[39m,
+  statistics: {
+    totalSegments: [33m1[39m,
+    totalSentences: [33m1[39m,
+    totalDuration: [33m5[39m,
+    averageSegmentLength: [33m1[39m
+  },
+  timestamp: [32m'2026-12-15T15:51:22.584Z'[39m
+}
+[ScriptService] API调用完成 {
+  taskId: [32m'task-1'[39m,
+  action: [32m'脚本生成成功（带配置）'[39m,
+  endpoint: [32m'/api/video-script-generation'[39m,
+  success: [33mtrue[39m,
+  responseTime: [32m'3.5727999999999156ms'[39m,
+  context: {
+    segmentCount: [33m1[39m,
+    totalSentences: [33m1[39m,
+    validationResult: [32m'passed'[39m,
+    validationWarnings: [33m0[39m,
+    config: { language: [32m'chinese'[39m, consistency: [32m'moderate'[39m, segmentCount: [33m3[39m }
+  },
+  timestamp: [32m'2026-12-15T15:51:22.584Z'[39m
+}
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A1 handleGenerateScriptWithConfig 期间新增的 materials/uiState 被保留
+[useScriptGeneration] 脚本生成成功，片段先落面板，随后后台异步生成英文关键词 {
+  taskId: [32m'task-1'[39m,
+  segmentCount: [33m1[39m,
+  timestamp: [32m'2026-12-15T15:51:22.585Z'[39m
+}
+[useScriptGeneration] 脚本内容已更新到任务中（带配置；关键词后台生成） {
+  taskId: [32m'task-1'[39m,
+  segmentCount: [33m1[39m,
+  totalSentences: [33m1[39m,
+  totalDuration: [33m5[39m,
+  metadata: [90mundefined[39m,
+  appliedConfig: { language: [32m'chinese'[39m, consistency: [32m'moderate'[39m, segmentCount: [33m3[39m },
+  timestamp: [32m'2026-12-15T15:51:22.586Z'[39m
+}
+[useScriptGeneration] 脚本生成流程结束（带配置） {
+  taskId: [32m'task-1'[39m,
+  success: [33mtrue[39m,
+  totalTime: [33m9.751800000000003[39m,
+  config: { language: [32m'chinese'[39m, consistency: [32m'moderate'[39m, segmentCount: [33m3[39m },
+  timestamp: [32m'2026-12-15T15:51:22.586Z'[39m
+}
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A1 handleGenerateScriptWithConfig 期间新增的 materials/uiState 被保留
+[REPRO A1] final materials = [{"id":"m-new","name":"新素材","type":"video","format":"mp4","size":1,"url":"/n.mp4"}]
+[REPRO A1] final uiState = {"timelineCurrentTime":12,"currentTimelineState":{"tracks":[{"id":"v1","items":[]}]}}
+[REPRO A1] final scriptSegments = [ [32m'gen-1'[39m ]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A2 捕获的 handleScriptGenerated（视频理解回调）在 content 变化后也保留新素材
+[useScriptGeneration] 用户操作 {
+  taskId: [32m'task-2'[39m,
+  action: [32m'接收视频理解生成的脚本'[39m,
+  target: [32m'convertToScript'[39m,
+  context: {
+    segmentCount: [33m1[39m,
+    totalSentences: [33m1[39m,
+    totalDuration: [33m5[39m,
+    hasVideos: [33mfalse[39m
+  },
+  userAgent: [32m'Mozilla/5.0 (win32) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/29.0.2'[39m,
+  timestamp: [32m'2026-12-15T15:51:22.595Z'[39m
+}
+[useScriptGeneration] 视频理解生成的脚本已更新到任务中 {
+  taskId: [32m'task-2'[39m,
+  segmentCount: [33m1[39m,
+  totalSentences: [33m1[39m,
+  totalDuration: [33m5[39m,
+  segmentsWithVideos: [33m0[39m,
+  lastModified: [32m'2026-12-15T15:51:22.595Z'[39m,
+  timestamp: [32m'2026-12-15T15:51:22.595Z'[39m
+}
+[REPRO A2] final materials = [{"id":"m-new","name":"新素材","type":"video","format":"mp4","size":1,"url":"/n.mp4"}]
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A3 捕获的 handleUpdateSegments 在 content 变化后也保留 materials/uiState
+[useScriptGeneration] 用户操作 {
+  taskId: [32m'task-3'[39m,
+  action: [32m'更新脚本片段'[39m,
+  target: [32m'segmentEditor'[39m,
+  context: {
+    segmentCount: [33m1[39m,
+    totalSentences: [33m1[39m,
+    totalDuration: [33m5[39m,
+    changeType: [32m'manual_update'[39m
+  },
+  userAgent: [32m'Mozilla/5.0 (win32) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/29.0.2'[39m,
+  timestamp: [32m'2026-12-15T15:51:22.600Z'[39m
+}
+[useScriptGeneration] 脚本片段手动更新完成 {
+  taskId: [32m'task-3'[39m,
+  segmentCount: [33m1[39m,
+  totalSentences: [33m1[39m,
+  lastModified: [32m'2026-12-15T15:51:22.600Z'[39m,
+  timestamp: [32m'2026-12-15T15:51:22.600Z'[39m
+}
+[REPRO A3] final materials = [{"id":"m-new","name":"新素材","type":"video","format":"mp4","size":1,"url":"/n.mp4"}]
+[REPRO A3] final uiState = {"timelineCurrentTime":9}
+
+stdout | docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A4 经真实 useVideoChatContentBridge：会话、素材与 uiState 都保留
+[useScriptGeneration] 用户操作 {
+  taskId: [32m'task-4'[39m,
+  action: [32m'接收视频理解生成的脚本'[39m,
+  target: [32m'convertToScript'[39m,
+  context: {
+    segmentCount: [33m1[39m,
+    totalSentences: [33m1[39m,
+    totalDuration: [33m5[39m,
+    hasVideos: [33mfalse[39m
+  },
+  userAgent: [32m'Mozilla/5.0 (win32) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/29.0.2'[39m,
+  timestamp: [32m'2026-12-15T15:51:22.604Z'[39m
+}
+[useScriptGeneration] 视频理解生成的脚本已更新到任务中 {
+  taskId: [32m'task-4'[39m,
+  segmentCount: [33m1[39m,
+  totalSentences: [33m1[39m,
+  totalDuration: [33m5[39m,
+  segmentsWithVideos: [33m0[39m,
+  lastModified: [32m'2026-12-15T15:51:22.604Z'[39m,
+  timestamp: [32m'2026-12-15T15:51:22.604Z'[39m
+}
+[REPRO A4] final materials = [{"id":"m-new","name":"新素材","type":"video","format":"mp4","size":1,"url":"/n.mp4"}]
+[REPRO A4] final uiState = {"timelineCurrentTime":7}
+
+ ✓ docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A1 handleGenerateScriptWithConfig 期间新增的 materials/uiState 被保留 29ms
+ ✓ docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A2 捕获的 handleScriptGenerated（视频理解回调）在 content 变化后也保留新素材 5ms
+ ✓ docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A3 捕获的 handleUpdateSegments 在 content 变化后也保留 materials/uiState 5ms
+ ✓ docs/diagnoses/async-script-timeline-state-sync/bug-a.repro.test.ts > Bug A：脚本生成异步完成取最新 content 为基底（修复后） > A4 经真实 useVideoChatContentBridge：会话、素材与 uiState 都保留 3ms
+
+ Test Files  2 passed (2)
+      Tests  6 passed (6)
+   Start at  10:51:13
+   Duration  9.12s (transform 1.71s, setup 598ms, import 4.84s, tests 137ms, environment 2.28s)
+

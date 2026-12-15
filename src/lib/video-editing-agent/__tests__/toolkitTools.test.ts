@@ -18,7 +18,7 @@ function makeContext(): ToolContext {
     materials: [],
     apiBaseUrl: 'http://127.0.0.1:3000',
     operations: new Map(),
-    updateTimeline: vi.fn(),
+    updateTimeline: vi.fn(() => ({ applied: true as const })),
     recordOperation: vi.fn(),
     turnState: {}, callBudget: { used: 0 },
   };

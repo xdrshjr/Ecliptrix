@@ -217,7 +217,8 @@ export interface ToolContext {
  * `applyOperationLocally` 拒绝一个操作时**必须**把「没写进去」告诉工具：旧签名
  * 返回 `void`，工具无法区分「已写进本地副本」与「被静默丢弃」，于是一边回
  * `success:true` 一边什么都没落地——正是历史事故 F-AIEDIT-RV02 的形态。
- * 现有工具忽略返回值即可（它们校验通过后不会再被拒）。
+ * 调用方必须检查回执；被拒时不得返回 success:true（共享守卫
+ * `tools/index.ts` 的 `applyTimelineOrRefuse`）。
  */
 export type TimelineApplyReceipt =
   | { applied: true }

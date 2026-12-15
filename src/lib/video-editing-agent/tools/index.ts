@@ -2,7 +2,7 @@ import { createScriptTools } from './scriptTools';
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { TimelineState, Track, TimelineItem, MaterialItem, AgentMaterialData } from '@/types';
 import { isInlineMediaUrl } from '@/lib/inlineUrl';
-import type { ToolContext } from '../types';
+import type { ToolContext, TimelineOperation } from '../types';
 import type { ToolActivationState } from '../registry/ToolActivationState';
 import { createWebTools } from './webTools';
 import { createAcquireWebMaterialsTool } from './acquireWebMaterials';
@@ -113,6 +113,8 @@ export function getDefaultTrackForType(
 export interface ToolErrorResult {
   error_code?: string;
   failureClass?: string;
+  reason?: string;
+  error_details?: Record<string, unknown>;
   next_step?: unknown;
   success: false;
   error: string;
@@ -124,6 +126,49 @@ export function toolErrorResponse(error: ToolErrorResult) {
     content: [{ type: 'text' as const, text: JSON.stringify(error) }],
     details: error,
   };
+}
+
+/**
+ * Failure envelope for a timeline operation the local mirror refused
+ * (`TimelineApplyReceipt` with `applied: false`). The tool must return this
+ * instead of a `success: true` payload: a tool that reports success while the
+ * operation never reached the timeline is the F-AIEDIT-RV02 failure shape.
+ *
+ * `failure_class` is written at the top level and under `error_details`
+ * (`agent.ts` reads only the nested one). `cancelled` and `validation` are
+ * both exempt from the consecutive-failure breaker as classified failures.
+ */
+export function timelineApplyRefusal(reason: string): ToolErrorResult {
+  const cancelled = reason === 'cancelled';
+  const failureClass = cancelled ? 'cancelled' : 'validation';
+  return {
+    success: false,
+    error_code: cancelled ? 'cancelled' : 'timeline_apply_refused',
+    failureClass,
+    reason,
+    error: cancelled
+      ? 'The turn stopped before the timeline change was written; the timeline is unchanged.'
+      : `The timeline refused the change (${reason}). Call get_timeline, fix the target (clip/track/lock/time), then retry once.`,
+    next_step: cancelled
+      ? 'Stop and tell the user the turn was cancelled; do not retry.'
+      : 'Call get_timeline to refresh ids and lock state; retry once; if it repeats, report the reason to the user.',
+    error_details: { failure_class: failureClass, retryable: false, reason },
+  };
+}
+
+/**
+ * Apply one timeline operation to the local mirror and consume its receipt
+ * (agent-subtitles spec D-4 / P0-2). Returns null when the operation was
+ * applied; otherwise the refusal the tool must return.
+ */
+export function applyTimelineOrRefuse(
+  context: ToolContext,
+  toolCallId: string,
+  operation: TimelineOperation,
+): ToolErrorResult | null {
+  const receipt = context.updateTimeline(toolCallId, operation);
+  if (!receipt.applied) return timelineApplyRefusal(receipt.reason);
+  return null;
 }
 
 /** Why a track cannot be edited (missing or locked); null when it can. */

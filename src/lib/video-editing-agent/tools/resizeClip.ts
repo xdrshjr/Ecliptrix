@@ -1,7 +1,7 @@
 import { Type, type Static } from '@mariozechner/pi-ai';
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { ToolContext } from '../types';
-import { findClip, trackEditError, toolErrorResponse, isStillClip, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts } from './index';
+import { findClip, trackEditError, toolErrorResponse, applyTimelineOrRefuse, isStillClip, checkTrackDurationConstraint, formatDurationWarning, runOverlapPostCheck, formatOverlapWarning, collectClipStarts, diffClipStarts } from './index';
 
 const parameters = Type.Object({
   clipId: Type.String({ description: 'The ID of the clip to resize' }),
@@ -54,7 +54,7 @@ export function createResizeClipTool(context: ToolContext): AgentTool<typeof par
       const previousDuration = found.item.duration;
 
       const before = collectClipStarts(context.timelineState, [found.trackId]);
-      context.updateTimeline(toolCallId, {
+      const refusal = applyTimelineOrRefuse(context, toolCallId, {
         type: 'resize_clip',
         clipId: params.clipId,
         newDuration: params.newDuration,
@@ -63,6 +63,7 @@ export function createResizeClipTool(context: ToolContext): AgentTool<typeof par
         // stretched image back to its original length.
         clipEnd: clipStart + params.newDuration,
       });
+      if (refusal) return toolErrorResponse(refusal);
       const shiftedClips = diffClipStarts(
         before,
         collectClipStarts(context.timelineState, [found.trackId]),
