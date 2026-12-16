@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getEventListeners } from 'node:events';
 import { createCrewMember, MAX_MODEL_CALLS, MAX_TOOL_CALLS } from '../createCrewMember';
 import type { CrewTaskInput, MemberSnapshot } from '../crewTypes';
 import {
@@ -218,5 +219,41 @@ describe('research crew member: stop and timeout', () => {
     // Cutting one member must not close the shared run or stop the parent.
     expect(ctx.run.controller.signal.aborted).toBe(false);
     expect(ctx.stop.signal.aborted).toBe(false);
+  });
+});
+
+
+describe('research crew member: abort listener cleanup', () => {
+  it('leaves zero abort listeners and never touches the parent turnCleanups (RV-04)', async () => {
+    const ctx = makeContext();
+    ctx.context.turnCleanups = [];
+    respondWithSearch();
+    const { member } = start(ctx, [{ calls: [searchCall()] }, { calls: [submitCall(goodReport())] }]);
+
+    const outcome = await member.run();
+
+    expect(outcome.status).toBe('done');
+    expect(getEventListeners(ctx.stop.signal, 'abort').length).toBe(0);
+    expect(ctx.context.turnCleanups).toEqual([]);
+  });
+
+  it('fallback runtime (no AbortSignal.any) still cleans the parent signal after run()', async () => {
+    const original = (AbortSignal as unknown as { any?: unknown }).any;
+    try {
+      delete (AbortSignal as unknown as { any?: unknown }).any;
+      const ctx = makeContext();
+      ctx.context.turnCleanups = [];
+      respondWithSearch();
+      const { member } = start(ctx, [{ calls: [searchCall()] }, { calls: [submitCall(goodReport())] }]);
+
+      const outcome = await member.run();
+
+      expect(outcome.status).toBe('done');
+      expect(getEventListeners(ctx.stop.signal, 'abort').length).toBe(0);
+      // The member's fallback cleanups live in its own array, not the parent's.
+      expect(ctx.context.turnCleanups).toEqual([]);
+    } finally {
+      if (original !== undefined) (AbortSignal as unknown as { any?: unknown }).any = original;
+    }
   });
 });

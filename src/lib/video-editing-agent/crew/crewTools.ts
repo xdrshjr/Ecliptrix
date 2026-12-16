@@ -67,6 +67,8 @@ export function deriveMemberContext(parent: ToolContext, memberSignal: AbortSign
     updateTimeline: forbidSideEffect,
     recordOperation: forbidSideEffect,
     turnState: {},
+    // 成员私有新数组：不得经 { ...parent } 继承父回合的 turnCleanups（RV-04）。
+    turnCleanups: [],
     abortSignal: memberSignal,
     // Depth is capped structurally: a member can neither emit UI events,
     // load tools, nor reach the crew settings that would let it delegate.

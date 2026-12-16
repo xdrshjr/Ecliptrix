@@ -4,6 +4,7 @@ import type { Model } from '@mariozechner/pi-ai';
 import { streamSimple } from '@mariozechner/pi-ai';
 import { resolveModelFormat } from '../modelFormat';
 import { budgetModelContext, localErrorStream } from '../modelContextBudget';
+import { combineSignals, runTurnCleanups, trackAbortListener, withIsolatedSignal } from '../abortSignals';
 import type { CrewMainModel, ToolContext } from '../types';
 import { buildCrewTaskMessage, CREW_SYSTEM_PROMPT } from './crewPrompt';
 import {
@@ -56,26 +57,23 @@ function buildMemberModel(config: CrewMainModel) {
   return model;
 }
 
-/** `AbortSignal.any` where it exists (Node 20.3+); a manual relay elsewhere. */
-function anySignal(signals: AbortSignal[]): AbortSignal {
-  if ('any' in AbortSignal) return AbortSignal.any(signals);
-  const relay = new AbortController();
-  for (const signal of signals) {
-    if (signal.aborted) { relay.abort(); break; }
-    signal.addEventListener('abort', () => relay.abort(), { once: true });
-  }
-  return relay.signal;
+/**
+ * Member provider call: the shared per-prompt signal is swapped for a
+ * per-request derived signal (spec §3.4.2), so SDK abort listeners never
+ * accumulate on the agent's long-lived signal. `cleanups` is only written on
+ * the fallback runtime without `AbortSignal.any`.
+ */
+function streamProvider(cleanups: Array<() => void>): StreamFn {
+  return (model, context, options) => {
+    try {
+      const budget = budgetModelContext(context, model.contextWindow);
+      return streamSimple(model, budget.context,
+        withIsolatedSignal({ ...options, maxTokens: Math.min(MEMBER_MAX_TOKENS, budget.maxTokens) }, cleanups));
+    } catch (error) {
+      return localErrorStream(error instanceof Error ? error.message : 'context_budget_exceeded', model);
+    }
+  };
 }
-
-const streamProvider: StreamFn = (model, context, options) => {
-  try {
-    const budget = budgetModelContext(context, model.contextWindow);
-    return streamSimple(model, budget.context,
-      { ...options, maxTokens: Math.min(MEMBER_MAX_TOKENS, budget.maxTokens) });
-  } catch (error) {
-    return localErrorStream(error instanceof Error ? error.message : 'context_budget_exceeded', model);
-  }
-};
 
 /** Maps a provider failure to a stable code; the raw text may echo credentials. */
 function classifyFailure(message: string): string {
@@ -97,6 +95,8 @@ const refusal = (code: string) => ({
 class CrewMemberRun implements CrewMember {
   private readonly agent: Agent;
   private readonly signal: AbortSignal;
+  /** 成员自己的清理数组：独立于父回合（RV-04），只由成员 run() 的 finally 清空。 */
+  private readonly turnCleanups: Array<() => void> = [];
   private readonly seen: SeenSet = createSeenSet();
   private readonly timeout = new AbortController();
   private readonly now: () => number;
@@ -121,6 +121,9 @@ class CrewMemberRun implements CrewMember {
     // and must let us tell a timeout from a user stop.
     this.signal = this.combine(input.parent.abortSignal, this.timeout.signal);
     const context = deriveMemberContext(input.parent, this.signal);
+    // 成员派生的上下文复用成员自己的清理数组（不与父回合共享）：成员工具
+    // 登记的 abort 监听在成员 run() 结束时一并释放。
+    context.turnCleanups = this.turnCleanups;
     const tools = createMemberTools(context, report => this.acceptReport(report))
       .map(tool => this.guard(tool));
     this.agent = new Agent({
@@ -130,11 +133,11 @@ class CrewMemberRun implements CrewMember {
       getApiKey: () => input.model.apiKey,
     });
     this.agent.subscribe(event => this.observe(event));
-    this.signal.addEventListener('abort', () => this.agent.abort(), { once: true });
+    trackAbortListener(this.signal, () => this.agent.abort(), this.turnCleanups);
   }
 
   private combine(parent: AbortSignal | undefined, own: AbortSignal): AbortSignal {
-    return parent ? anySignal([parent, own]) : own;
+    return parent ? combineSignals([parent, own], this.turnCleanups) : own;
   }
 
   private get halted(): boolean {
@@ -171,7 +174,7 @@ class CrewMemberRun implements CrewMember {
     // pi-agent-core never catches a throw from here (the turn would hang until
     // the member timeout), so a failing provider call becomes an error stream.
     try {
-      return (this.deps.streamModel ?? streamProvider)(...args);
+      return (this.deps.streamModel ?? streamProvider(this.turnCleanups))(...args);
     } catch (error) {
       return localErrorStream(error instanceof Error ? error.message : 'member_error', model);
     }
@@ -245,6 +248,8 @@ class CrewMemberRun implements CrewMember {
       clearTimeout(timer);
       dispose();
       this.agent.abort();
+      // 只清成员自己的数组（RV-04）：父回合的 turnCleanups 由 chat 路由 finally 清理。
+      runTurnCleanups({ turnCleanups: this.turnCleanups });
     }
     return this.settle();
   }

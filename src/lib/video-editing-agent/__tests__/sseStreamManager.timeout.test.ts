@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * AG2-21: the client ends a run for lack of progress, not after a fixed 30
  * minutes, and only after the server's own idle timeout plus a grace period

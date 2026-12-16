@@ -5,6 +5,7 @@ import { backendConfig } from '@/lib/config/backend';
 import { normalizeApiType, streamLlmChat, type LlmApiType } from '@/lib/llm/streamLlmChat';
 import { createVideoEditingAgent, formatErrorDetail, subscribeAgentEvents } from '@/lib/video-editing-agent/agent';
 import { createDefaultAgentTimelineState } from '@/lib/video-editing-agent/defaultTimeline';
+import { runTurnCleanups } from '@/lib/video-editing-agent/abortSignals';
 import { loadSkillIndex } from '@/lib/video-editing-agent/skillContext';
 import { loadCrewSettings } from '@/lib/video-editing-agent/crewSettingsLoader';
 import { registerRun, unregisterRun } from '@/lib/server/agentRunRegistry';
@@ -749,6 +750,9 @@ export async function POST(request: NextRequest) {
           }
           try { send('[DONE]'); } catch { /* controller may already be closed */ }
           try { controller.close(); } catch { /* already closed by triggerAbort */ }
+          // 回合结束：成对移除登记在 turnCleanups 上的 abort 监听（spec §3.4.8 / RV-05：
+          // 放在 researchRun.close() 之前紧挨着执行；toolContext 为 null 时安全跳过）。
+          try { runTurnCleanups(refs.toolContext); } catch { /* 清理失败不阻断收尾 */ }
           // AC-37: wait for the backend to confirm, so回收不依赖 45s 租约。
           // close() 自带 2s 超时；此时响应已结束，不阻塞用户。
           await researchRun.close().catch(() => undefined);

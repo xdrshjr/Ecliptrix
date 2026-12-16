@@ -26,6 +26,7 @@ import type {
 } from './types';
 import { DEFAULT_CREW_SETTINGS } from './types';
 import { resolveModelFormat } from './modelFormat';
+import { withIsolatedSignal } from './abortSignals';
 
 export { resolveModelFormat };
 import { buildSystemPrompt, L0_PROMPT_CHAR_CEILING } from './systemPrompt';
@@ -155,6 +156,8 @@ contextWindow: config.contextWindowTokens ?? 128000,
       plan: scanLatestPlan(config.conversationHistory, editingGoal) ?? undefined,
       editingGoal,
     },
+    // 回合级 abort 监听清理（spec §3.4.7）：chat 路由 finally 调 runTurnCleanups。
+    turnCleanups: [],
     conversationId: config.conversationId,
     generationConfigRevision: config.generationConfigRevision,
     recoveryReset: config.recoveryReset,
@@ -304,7 +307,10 @@ contextWindow: config.contextWindowTokens ?? 128000,
         // schema bytes ToolActivationState enforces (spec §12.3 D-07).
         activation.setSchemaBudget(tokensToBytes(window - maxTokens -
           2048 - budget.estimatedTokens));
-        return streamSimple(currentModel, budget.context, { ...options, maxTokens });
+        // 共享信号（pi-agent-core 的 agent.abortController.signal）不得直接交给
+        // SDK：每次模型调用派生出短命信号（spec §3.4.1）。
+        return streamSimple(currentModel, budget.context,
+          withIsolatedSignal({ ...options, maxTokens }, toolContext.turnCleanups));
       };
       // The retry runs inside the stream wrapper, so a local refusal of the
       // tighter window has to become a terminal error stream there — a throw

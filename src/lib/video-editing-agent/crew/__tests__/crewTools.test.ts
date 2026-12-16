@@ -74,10 +74,14 @@ describe('deriveMemberContext', () => {
 
   it('gives each member its own signal and strips what would allow delegation', () => {
     const { context, stop } = makeContext();
+    context.turnCleanups = [];
     const member = new AbortController();
     const derived = deriveMemberContext(context, member.signal);
     expect(derived.abortSignal).toBe(member.signal);
     expect(derived.abortSignal).not.toBe(stop.signal);
+    // RV-04: a member's turnCleanups is a fresh array, never the parent's.
+    expect(derived.turnCleanups).toEqual([]);
+    expect(derived.turnCleanups).not.toBe(context.turnCleanups);
     expect(derived.emit).toBeUndefined();
     expect(derived.crewRuntime).toBeUndefined();
     expect(derived.loadTools).toBeUndefined();

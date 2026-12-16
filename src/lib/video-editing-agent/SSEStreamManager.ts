@@ -35,6 +35,7 @@
 
 import type { SSEEvent } from './types';
 import { AGENT_IDLE_TIMEOUT_MS, AGENT_MAX_DURATION_MS, CLIENT_IDLE_GRACE_MS } from './timeouts';
+import { abortableDelay } from './abortSignals';
 import {
   type StreamError,
   type StreamErrorContext,
@@ -126,21 +127,6 @@ const TRANSIENT_PROGRESS_TYPES: ReadonlySet<SSEEvent['type']> = new Set<SSEEvent
 function fieldValue(line: string, prefixLength: number): string {
   const value = line.slice(prefixLength);
   return value.startsWith(' ') ? value.slice(1) : value;
-}
-
-/** Delay helper that respects AbortSignal. */
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Aborted', 'AbortError'));
-      return;
-    }
-    const id = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(id);
-      reject(new DOMException('Aborted', 'AbortError'));
-    }, { once: true });
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -325,7 +311,7 @@ export class SSEStreamManager {
     const delayController = new AbortController();
     this.controller = delayController;
     try {
-      await delay(delayMs, delayController.signal);
+      await abortableDelay(delayMs, delayController.signal);
     } catch {
       // Aborted during delay (e.g. user cancel) — exit
       if (this._isCancelled) return false;

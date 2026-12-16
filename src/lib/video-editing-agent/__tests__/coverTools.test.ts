@@ -1,4 +1,7 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getEventListeners } from 'node:events';
+import { runTurnCleanups } from '../abortSignals';
 import { createToolRegistry } from '../tools';
 import type { ToolContext } from '../types';
 import { createCoverDocument } from '@/components/video/cover/templates';
@@ -228,5 +231,40 @@ describe('封面工具', () => {
     abort.abort();
     expect(fetch).toHaveBeenCalledTimes(4);
     expect(fetch.mock.calls[3][0]).toContain('/cancel-by-request');
+  });
+});
+
+
+describe('封面工具 — abort 监听清理', () => {
+  it('queued 任务监听登记在 turnCleanups，回合结束归零，abort 仍触发取消', async () => {
+    const abort = new AbortController();
+    const fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (String(url).includes('/cancel-by-request')) return response({ status: 'cancelled' });
+      if (String(url).includes('/jobs')) return response({ job_id: 'job', status: 'queued' });
+      if (String(url).includes('/draft')) return response({ document: null, version: 0 });
+      return response({ document: null, version: 0 });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const ctx = context(abort.signal);
+    ctx.turnCleanups = [];
+    for (let i = 0; i < 12; i += 1) {
+      await tool(ctx, 'create_video_cover').execute(`call-${i}`, {
+        mode: 'ai', templateId: 'bold', prompt: '日出',
+      });
+    }
+    expect(getEventListeners(abort.signal, 'abort').length).toBe(12);
+    runTurnCleanups(ctx);
+    expect(getEventListeners(abort.signal, 'abort').length).toBe(0);
+    expect(ctx.turnCleanups).toEqual([]);
+
+    // A second registration on a live signal still fires on abort.
+    await tool(ctx, 'create_video_cover').execute('call-abort', {
+      mode: 'ai', templateId: 'bold', prompt: '日出',
+    });
+    abort.abort();
+    await vi.waitFor(() => {
+      expect(fetch.mock.calls.some(call => String(call[0]).includes('/cancel-by-request')))
+        .toBe(true);
+    });
   });
 });

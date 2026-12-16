@@ -27,9 +27,13 @@ export class ResearchRunClient {
   private deadline: number;
   readonly controller = new AbortController();
 
+  /** Saved so `close()` can remove the listener (spec §3.4.6). */
+  private readonly abortHandler: () => void;
+
   constructor(private options: RunOptions) {
     this.deadline = Date.now() + Math.min(options.remainingMs ?? 7200000, 7200000);
-    options.signal?.addEventListener('abort', () => { void this.close(); }, { once: true });
+    this.abortHandler = () => { void this.close(); };
+    options.signal?.addEventListener('abort', this.abortHandler, { once: true });
     if (options.signal?.aborted) this.closed = true;
   }
 
@@ -131,6 +135,7 @@ export class ResearchRunClient {
 
   close(): Promise<void> {
     this.closed = true;
+    this.options.signal?.removeEventListener('abort', this.abortHandler);
     this.controller.abort();
     if (this.lease) clearInterval(this.lease);
     this.closing ??= this.finishClose();

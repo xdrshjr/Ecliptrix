@@ -3,6 +3,7 @@ import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { CoverDocument, CoverRevision } from '@/types/videoCover';
 import { applyCoverTemplate, createCoverDocument } from '@/components/video/cover/templates';
 import type { CoverOperation, ToolContext } from '../types';
+import { trackAbortListener } from '../abortSignals';
 import { toolFetch } from './apiHelper';
 
 const strict = { additionalProperties: false };
@@ -227,11 +228,12 @@ async function createCover(context: ToolContext, id: string,
     });
     context.abortSignal?.throwIfAborted();
     if (job.status === 'queued' || job.status === 'running') {
-      // The tool can finish before the Agent connection does. Keep its
-      // cleanup attached to that connection, using a fresh bounded signal.
-      context.abortSignal?.addEventListener('abort', () => {
+      // The tool can finish before the Agent connection does. Register the
+      // listener on the turn cleanup list so it is removed when the turn
+      // ends normally (spec §3.4.3).
+      trackAbortListener(context.abortSignal, () => {
         void cancelRequest(context, id);
-      }, { once: true });
+      }, context.turnCleanups);
     }
     if (job.status !== 'cancelled') context.recordOperation(id, {
       ...common, action: 'watch_job', jobId: job.jobId,

@@ -1,4 +1,5 @@
 import type { ToolContext } from '../types';
+import { combineSignals, runTurnCleanups } from '../abortSignals';
 
 /**
  * Construct an absolute URL for internal API calls from the server-side agent context.
@@ -59,27 +60,21 @@ export async function toolFetch(
   // circuit the fetch. AbortSignal.any is feature-detected — on older Node
   // (< 19) we fall back to relaying manually via a fresh AbortController so
   // a cancel from any input still aborts the underlying fetch.
+  // 不得把 `context.abortSignal` 直接传给 `fetch`：共享长生命周期信号上的
+  // abort 监听不会被 fetch/undici 摘除，每次调用都会 +1
+  // （docs/plans/agent-abort-signal-listener-leak/spec.md §3.4.5）。
   const timeoutSignal = AbortSignal.timeout(timeout);
   const signals: AbortSignal[] = [timeoutSignal];
   if (callerSignal) signals.push(callerSignal);
   if (context.abortSignal) signals.push(context.abortSignal);
-  const hasAbortSignalAny = typeof AbortSignal !== 'undefined' && 'any' in AbortSignal;
-  let signal: AbortSignal;
-  if (signals.length === 1) {
-    signal = signals[0];
-  } else if (hasAbortSignalAny) {
-    signal = (AbortSignal as unknown as { any: (s: AbortSignal[]) => AbortSignal }).any(signals);
-  } else {
-    const relay = new AbortController();
-    for (const s of signals) {
-      if (s.aborted) {
-        relay.abort();
-        break;
-      }
-      s.addEventListener('abort', () => relay.abort(), { once: true });
-    }
-    signal = relay.signal;
-  }
+  // 旧运行时的回退 relay 会给源信号挂监听：挂到回合级清理数组上；没有回合
+  // 上下文（单测直接构造 context）时用局部数组，并在本函数 finally 中执行。
+  // `AbortSignal.any` 的特性检测集中在 combineSignals（spec §3.3），主路径
+  // 不向 cleanups 写任何东西。
+  const localCleanups: Array<() => void> = [];
+  const signal: AbortSignal = signals.length === 1
+    ? signals[0]
+    : combineSignals(signals, context.turnCleanups ?? localCleanups);
 
   // Merge headers — ensure Content-Type defaults to application/json but
   // callers can override by passing their own Content-Type. Normalise the
@@ -102,39 +97,43 @@ export async function toolFetch(
   const url = apiUrl(context, path);
   const fetchInit: RequestInit = { ...restInit, headers, signal };
 
-  const maxAttempts = retry ? 1 + maxRetries : 1;
+  try {
+    const maxAttempts = retry ? 1 + maxRetries : 1;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const response = await fetch(url, fetchInit);
-      // Return on any HTTP response — even 4xx/5xx. The caller decides how to
-      // handle non-ok statuses. We do NOT retry on HTTP errors because those
-      // are deterministic backend responses, not transient network issues.
-      return response;
-    } catch (error: unknown) {
-      // TimeoutError (from AbortSignal.timeout()) or AbortError (from caller
-      // cancellation) — never retry either case.
-      if (
-        error instanceof DOMException &&
-        (error.name === 'TimeoutError' || error.name === 'AbortError')
-      ) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const response = await fetch(url, fetchInit);
+        // Return on any HTTP response — even 4xx/5xx. The caller decides how to
+        // handle non-ok statuses. We do NOT retry on HTTP errors because those
+        // are deterministic backend responses, not transient network issues.
+        return response;
+      } catch (error: unknown) {
+        // TimeoutError (from AbortSignal.timeout()) or AbortError (from caller
+        // cancellation) — never retry either case.
+        if (
+          error instanceof DOMException &&
+          (error.name === 'TimeoutError' || error.name === 'AbortError')
+        ) {
+          throw error;
+        }
+
+        // TypeError indicates a network-level failure (DNS, connection refused,
+        // etc.). Retry if we have attempts remaining.
+        if (error instanceof TypeError && attempt < maxAttempts) {
+          await delay(1_000);
+          continue;
+        }
+
+        // Out of retries or non-retryable error — propagate.
         throw error;
       }
-
-      // TypeError indicates a network-level failure (DNS, connection refused,
-      // etc.). Retry if we have attempts remaining.
-      if (error instanceof TypeError && attempt < maxAttempts) {
-        await delay(1_000);
-        continue;
-      }
-
-      // Out of retries or non-retryable error — propagate.
-      throw error;
     }
-  }
 
-  // TypeScript exhaustiveness — the loop always returns or throws.
-  throw new Error('toolFetch: unexpected end of retry loop');
+    // TypeScript exhaustiveness — the loop always returns or throws.
+    throw new Error('toolFetch: unexpected end of retry loop');
+  } finally {
+    if (localCleanups.length) runTurnCleanups({ turnCleanups: localCleanups });
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -118,6 +118,11 @@ export interface ToolContext {
    * promptly even if the SDK has no native cancel API.
    */
   abortSignal?: AbortSignal;
+  /**
+   * 回合结束（chat 路由 finally）统一执行的清理函数（abort 监听 removeEventListener 等）。
+   * 每回合/每成员各自持有独立数组；见 docs/plans/agent-abort-signal-listener-leak/spec.md §3.4.7。
+   */
+  turnCleanups?: Array<() => void>;
   /** Map of toolCallId → operation produced by that tool call */
   operations: Map<string, AgentOperation>;
   /** Called by tools to record an operation and update local state */
