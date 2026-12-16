@@ -5,6 +5,7 @@ Error codes are API: once shipped they are never renamed.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Tuple
 
@@ -48,6 +49,22 @@ _ALL_CODES = {**_CODE_TABLE, **LOCAL_CODES}
 _RETRYABLE = frozenset({"router_busy", "router_upstream_error", "router_unreachable"})
 
 
+def safe_gateway_message(message: Any, *, limit: int = 300) -> str:
+    """Sanitize a gateway-provided ``message`` for logs and ErrorResponse details.
+
+    Collapses newlines/control characters, masks key-like tokens (``ar-…``,
+    ``Bearer …``, data URIs) and truncates to ``limit`` characters. Never used
+    for request bodies or prompts (those are never logged at all).
+    """
+    text = str(message or "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    text = re.sub(r"[\x00-\x1f\x7f]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"ar-[A-Za-z0-9_-]{6,}", "ar-***", text)
+    text = re.sub(r"Bearer\s+[A-Za-z0-9._-]+", "Bearer ***", text)
+    text = re.sub(r"data:[^\s]{24,}", "data:***", text)
+    return text[:limit]
+
+
 @dataclass
 class RouterError(Exception):
     """A gateway or transport failure. ``message`` never contains a credential."""
@@ -79,6 +96,9 @@ class RouterError(Exception):
             "gateway_code": self.code,
             "retryable": self.is_retryable,
         }
+        sanitized = safe_gateway_message(self.message)
+        if sanitized:
+            details["gateway_message"] = sanitized
         if self.retry_after is not None:
             details["retry_after_seconds"] = self.retry_after
         for key in ("resets_at", "capability", "suggest"):
@@ -93,4 +113,4 @@ def from_gateway(
 ) -> RouterError:
     """Build a RouterError from a gateway ``{error:{code,message}}`` envelope."""
     return RouterError(code or "upstream_unavailable", http_status,
-                       (message or "")[:300], retry_after, details or {})
+                       safe_gateway_message(message), retry_after, details or {})

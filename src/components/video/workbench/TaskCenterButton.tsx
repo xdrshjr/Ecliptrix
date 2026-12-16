@@ -14,6 +14,7 @@ import React, {
 } from 'react';
 import { Loader2 } from './icons';
 import { useLocale } from '@/contexts/LocaleContext';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 import { useVideoEditingStore } from '@/stores/videoEditingStore';
 import { useEditorFocusStore } from '@/stores/editorFocusStore';
 import { useSegmentLinksValue } from '../lib/segments/SegmentLinksContext';
@@ -70,10 +71,11 @@ interface TaskRowViewProps {
   row: TaskRow;
   copy: TaskCenterCopy;
   retryLabel: string;
+  videoErrorCopy: ReturnType<typeof useLocale>['t']['integrations']['videoGeneration'];
   onRetry?(segmentId: string): void;
 }
 
-function TaskRowView({ row, copy, retryLabel, onRetry }: TaskRowViewProps) {
+function TaskRowView({ row, copy, retryLabel, videoErrorCopy, onRetry }: TaskRowViewProps) {
   const name = rowName(row, copy);
   const isFailed = row.status === 'failed';
   const isTerminal = isFailed || row.status === 'cancelled';
@@ -102,7 +104,7 @@ function TaskRowView({ row, copy, retryLabel, onRetry }: TaskRowViewProps) {
       )}
       {isTerminal && (
         <p className="ws-task-error">
-          {row.error ?? (row.status === 'cancelled' ? copy.statusCancelled : copy.statusFailed)}
+          {row.error ? describeVideoError(row.error, videoErrorCopy, { fallbackUnknownCode: false }) : (row.status === 'cancelled' ? copy.statusCancelled : copy.statusFailed)}
         </p>
       )}
       {retryTarget && onRetry && (
@@ -135,6 +137,7 @@ function usePopoverDismiss(
 const TaskCenterButton: React.FC<TaskCenterButtonProps> = ({ exportTask, onRetrySegmentVoice }) => {
   const { t } = useLocale();
   const copy = t.workbench.taskCenter;
+  const videoErrorCopy = t.integrations.videoGeneration;
   const commandCopy = t.workbench.segmentCommands;
   const tasks = useVideoEditingStore((state) => state.tasks);
   const convertingSegmentIds = useEditorFocusStore(
@@ -195,7 +198,7 @@ const TaskCenterButton: React.FC<TaskCenterButtonProps> = ({ exportTask, onRetry
           {summary.active.length > 0 && (
             <ul className="ws-task-list">
               {summary.active.map((row) => (
-                <TaskRowView key={row.id} row={row} copy={copy}
+                <TaskRowView key={row.id} row={row} copy={copy} videoErrorCopy={videoErrorCopy}
                   retryLabel={commandCopy.retryTask} onRetry={onRetrySegmentVoice} />
               ))}
             </ul>
@@ -206,7 +209,7 @@ const TaskCenterButton: React.FC<TaskCenterButtonProps> = ({ exportTask, onRetry
               <div className="ws-task-title">{copy.recent}</div>
               <ul className="ws-task-list">
                 {summary.recent.map((row) => (
-                  <TaskRowView key={row.id} row={row} copy={copy}
+                  <TaskRowView key={row.id} row={row} copy={copy} videoErrorCopy={videoErrorCopy}
                     retryLabel={commandCopy.retryTask} onRetry={onRetrySegmentVoice} />
                 ))}
               </ul>

@@ -9,6 +9,7 @@ import type { AsyncTask } from '@/stores/slices/asyncTaskSlice';
 import type { MaterialItem } from '@/types';
 import { http } from '@/lib/api/http-client';
 import { arkVideoPollDelay, arkVideoMaterialId, getArkVideoStatus, isArkVideoReady, type ArkVideoStatusResult } from '@/lib/api/arkVideo';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 
 interface BatchScene extends Omit<ArkVideoStatusResult, 'status'> {
   frame_index: number;
@@ -117,7 +118,7 @@ export function AsyncTaskPoller() {
     } catch (error) {
       const latest = useVideoEditingStore.getState().getTask(task.taskId);
       if (!controller.signal.aborted && latest?.createdAt === task.createdAt) {
-        useVideoEditingStore.getState().updateTask(task.taskId, { result: { recoveryError: error instanceof Error ? error.message : labels.retryFailed } });
+        useVideoEditingStore.getState().updateTask(task.taskId, { result: { recoveryError: describeVideoError(error instanceof Error ? error.message : labels.retryFailed, labels) } });
       }
     } finally {
       recoveryRequests.current.delete(task.taskId);
@@ -180,21 +181,12 @@ export function AsyncTaskPoller() {
       for (const controller of Array.from(active.values())) controller.abort();
     };
   }, []);
-  const messages: Record<string, string> = {
-    video_download_failed: labels.downloadFailed,
-    invalid_video_artifact: labels.invalidArtifact,
-    video_cache_failed: labels.cacheFailed,
-    generation_submission_unknown: labels.submissionUnknown,
-    video_wait_timeout: labels.waitTimeout,
-    video_configuration_changed: labels.configurationChanged,
-    provider_authentication: labels.authenticationFailed,
-  };
   if (!failedVideos.length) return null;
   return <aside className="fixed bottom-4 right-4 z-[10000] flex max-w-sm flex-col gap-2" aria-label={labels.statusLabel}>
     {failedVideos.map(task => <div key={task.taskId} role="alert" className="rounded-lg border border-border bg-background p-3 text-sm text-foreground shadow-lg">
-      <p>{messages[task.error ?? ''] ?? task.error ?? labels.generationFailed}</p>
+      <p>{describeVideoError(task.error, labels)}</p>
       {task.metadata.arkTaskId ? <p className="mt-1 break-all text-xs text-muted-foreground">{labels.taskLabel}：{String(task.metadata.arkTaskId)}</p> : null}
-      {(task.result as { recoveryError?: string } | null)?.recoveryError && <p className="mt-1 text-red-400">{String((task.result as { recoveryError: string }).recoveryError)}</p>}
+      {(task.result as { recoveryError?: string } | null)?.recoveryError && <p className="mt-1 text-red-400">{describeVideoError(String((task.result as { recoveryError: string }).recoveryError), labels)}</p>}
       <div className="mt-2 flex gap-3">
         {task.metadata.arkTaskId && ['video_download_failed', 'invalid_video_artifact', 'video_cache_failed', 'video_wait_timeout'].includes(task.error ?? '') ?
           <button type="button" disabled={recovering.includes(task.taskId)} onClick={() => void recover(task)} className="text-primary disabled:opacity-50">{labels.artifactRetry}</button> : null}

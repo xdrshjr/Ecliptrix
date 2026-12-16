@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { StoryboardScriptSegment } from '@/types';
 import { useLocale } from '@/contexts/LocaleContext';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 
 interface StoryboardSegmentCardProps {
   segment: StoryboardScriptSegment;
@@ -283,8 +284,8 @@ const StoryboardSegmentCard: React.FC<StoryboardSegmentCardProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-xs text-destructive truncate mr-2">
                 {isTimeout
-                  ? `${t.storyboardScriptTab.generationTimeout || '生成超时'}${segment.generationError ? ': ' + segment.generationError : ''}`
-                  : `生成失败: ${segment.generationError}`}
+                  ? `${t.storyboardScriptTab.generationTimeout || '生成超时'}${segment.generationError ? ': ' + describeVideoError(segment.generationError, t.integrations.videoGeneration) : ''}`
+                  : `生成失败: ${describeVideoError(segment.generationError, t.integrations.videoGeneration)}`}
               </span>
               <button
                 onClick={onGenerateVideo}

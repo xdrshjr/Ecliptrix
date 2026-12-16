@@ -10,6 +10,8 @@ import { useVideoEditingStore } from '@/stores/videoEditingStore';
 import { useEditorFocusStore } from '@/stores/editorFocusStore';
 import type { AsyncTask } from '@/stores/slices/asyncTaskSlice';
 import * as collect from '../collectActiveTasks';
+import { translations as allTranslations } from '@/lib/i18n';
+import * as videoErrorCopy from '@/lib/api/videoErrorCopy';
 import * as segmentContext from '../../lib/segments/SegmentLinksContext';
 import type { SegmentLinksValue } from '../../lib/segments/SegmentLinksContext';
 import type { TaskCenterButtonProps } from '../TaskCenterButton';
@@ -30,6 +32,7 @@ beforeAll(() => {
     '@/stores/editorFocusStore': { useEditorFocusStore },
     '../lib/segments/SegmentLinksContext': segmentContext,
     './collectActiveTasks': collect,
+    '@/lib/api/videoErrorCopy': videoErrorCopy,
   });
 });
 
@@ -154,3 +157,15 @@ describe('TaskCenterButton', () => {
   });
 });
 
+
+
+it('known video error code is localized in the popover', () => {
+  useVideoEditingStore.setState({ tasks: {
+    f: agentTask('f', { status: 'failed', error: 'video_task_not_found' }),
+  } });
+  renderButton();
+  fireEvent.click(screen.getByRole('button', { expanded: false }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent(allTranslations['zh-CN'].integrations.videoGeneration.errorCodes.video_task_not_found);
+  expect(dialog).not.toHaveTextContent('video_task_not_found');
+});

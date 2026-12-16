@@ -28,7 +28,7 @@ import httpx
 from app.logger import get_logger
 from app.services.net_env import loopback_env_kwargs
 from app.services.skillrouter.config import RouterSnapshot, require_ready
-from app.services.skillrouter.errors import RouterError, from_gateway
+from app.services.skillrouter.errors import RouterError, from_gateway, safe_gateway_message
 
 logger = get_logger(__name__)
 
@@ -118,7 +118,15 @@ def interpret_response(response: httpx.Response) -> Any:
     if isinstance(resets, (int, float)):
         details["resets_at"] = int(resets)
     details["request_sent"] = response.status_code >= 500
-    raise from_gateway(code, response.status_code, str(error.get("message") or ""),
+    message = str(error.get("message") or "")
+    if not message and response.status_code >= 400:
+        # Non-JSON failure bodies (proxy error pages, plain text): keep a short,
+        # sanitized preview so the log line still explains what the gateway said.
+        try:
+            message = safe_gateway_message(response.text[:200])
+        except (UnicodeDecodeError, RuntimeError):
+            message = ""
+    raise from_gateway(code, response.status_code, message,
                        retry_after_seconds(response), details)
 
 
@@ -146,6 +154,15 @@ def transport_error(error: Exception) -> RouterError:
 def _log(method: str, path: str, status: object, started: float) -> None:
     logger.info("skillrouter %s %s -> %s %.0fms", method, path, status,
                 (time.monotonic() - started) * 1000)
+
+
+def _log_gateway_error(method: str, path: str, status: int, error: RouterError) -> None:
+    """Record the gateway's own error code/message for any failed response."""
+    logger.warning(
+        "skillrouter %s %s -> %s gateway_code=%s ecliptrix_code=%s message=%s",
+        method, path, status, error.code, error.error_code,
+        safe_gateway_message(error.message),
+    )
 
 
 # --- concurrency gates ------------------------------------------------------
@@ -219,7 +236,11 @@ class AsyncRouterClient:
             _log(method, path, type(error).__name__, started)
             raise transport_error(error) from None
         _log(method, path, response.status_code, started)
-        return interpret_response(response)
+        try:
+            return interpret_response(response)
+        except RouterError as error:
+            _log_gateway_error(method, path, response.status_code, error)
+            raise
 
     async def _follow_once(self, client, method, url, response):
         if not response.is_redirect:
@@ -272,9 +293,13 @@ class SyncRouterClient:
             _log(method, path, type(error).__name__, started)
             raise transport_error(error) from None
         _log(method, path, response.status_code, started)
-        if response.is_redirect:
-            raise RouterError("router_redirect_blocked", 502, "Gateway redirect refused.")
-        return interpret_response(response)
+        try:
+            if response.is_redirect:
+                raise RouterError("router_redirect_blocked", 502, "Gateway redirect refused.")
+            return interpret_response(response)
+        except RouterError as error:
+            _log_gateway_error(method, path, response.status_code, error)
+            raise
 
 
 def _is_retryable_get(error: RouterError) -> bool:

@@ -31,6 +31,8 @@ class VideoTaskContext:
     error_code: str | None = None
     finished_at: float | None = None
     retry_at: float = 0
+    not_found_streak: int = 0
+    not_found_first_at: float | None = None
     worker: asyncio.Task | None = field(default=None, repr=False)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 

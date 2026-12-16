@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+import json
+import logging
+
+import httpx
 import pytest
 
 from app.models.model_settings_models import ModelFunctionType
@@ -10,8 +14,9 @@ from app.services.model_settings_service import model_settings_service
 from app.services.setup_status_service import compute_capability_status
 from app.services.skillrouter import catalog, get_snapshot
 from app.services.skillrouter.assets import download_asset
-from app.services.skillrouter.client import AsyncRouterClient
-from app.services.skillrouter.errors import RouterError
+from app.services.skillrouter import client as client_module
+from app.services.skillrouter.client import AsyncRouterClient, SyncRouterClient
+from app.services.skillrouter.errors import RouterError, from_gateway, safe_gateway_message
 from app.services.skillrouter.llm_overlay import pick_default_model
 
 
@@ -231,3 +236,156 @@ async def test_status_unreachable_gateway_is_indeterminate(fake_gateway):
     catalog.reset()
     items = await _states()
     assert items["tts"].state == "indeterminate"
+
+# ------------------------------------------------- gateway 4xx diagnostics
+
+
+def _mock_async_response(monkeypatch, status: int, body: str, content_type: str,
+                         seen: list | None = None):
+    """Swap the async client factory for a MockTransport returning ``status``."""
+    def handler(request):
+        if seen is not None:
+            seen.append(request)
+        return httpx.Response(status, content=body.encode("utf-8"),
+                              headers={"content-type": content_type})
+
+    monkeypatch.setattr(client_module, "_async_client_factory", lambda timeout, **_: httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), timeout=timeout))
+
+
+def _mock_sync_response(monkeypatch, status: int, body: str, content_type: str):
+    def handler(request):
+        return httpx.Response(status, content=body.encode("utf-8"),
+                              headers={"content-type": content_type})
+
+    monkeypatch.setattr(client_module, "_sync_client_factory", lambda timeout, **_: httpx.Client(
+        transport=httpx.MockTransport(handler), timeout=timeout))
+
+
+@pytest.mark.asyncio
+async def test_gateway_4xx_logs_gateway_code_and_message(fake_gateway, caplog):
+    fake_gateway.fail("POST", "/api/v1/media/images/generations", 400, "unsupported_media")
+    with caplog.at_level(logging.WARNING, logger="app.services.skillrouter.client"):
+        with pytest.raises(RouterError) as error:
+            await AsyncRouterClient().post("media/images/generations", {"prompt": "x"})
+    assert error.value.code == "unsupported_media"
+    text = caplog.text
+    assert "skillrouter POST media/images/generations -> 400" in text
+    assert "gateway_code=unsupported_media" in text
+    assert "ecliptrix_code=router_invalid_request" in text
+    assert "message=unsupported_media" in text
+    assert fake_gateway.api_key not in text
+
+
+@pytest.mark.asyncio
+async def test_sync_get_4xx_logs_with_sanitized_single_line_message(fake_gateway, monkeypatch, caplog):
+    body = json.dumps({"error": {
+        "code": "invalid_request",
+        "message": "line one\nline two " + "ar-abcdef123456 " + "x" * 400,
+    }})
+    _mock_sync_response(monkeypatch, 400, body, "application/json")
+    with caplog.at_level(logging.WARNING, logger="app.services.skillrouter.client"):
+        with pytest.raises(RouterError) as error:
+            SyncRouterClient().get("capabilities")
+    assert error.value.code == "invalid_request"
+    record = next(r for r in caplog.records if "gateway_code=invalid_request" in r.getMessage())
+    message = record.getMessage()
+    assert "\n" not in message
+    assert "ar-abcdef123456" not in message and "ar-***" in message
+    assert "ecliptrix_code=router_invalid_request" in message
+    # gateway message is truncated to 300 chars (log adds the prefix only)
+    logged = message.split("message=", 1)[1]
+    assert len(logged) <= 300
+    assert error.value.message == logged
+
+
+@pytest.mark.asyncio
+async def test_sync_redirect_blocks_log_gateway_code(fake_gateway, caplog):
+    fake_gateway.redirect_paths["/api/v1/capabilities"] = "http://127.0.0.1:1/steal"
+    with caplog.at_level(logging.WARNING, logger="app.services.skillrouter.client"):
+        with pytest.raises(RouterError) as error:
+            SyncRouterClient().get("capabilities")
+    assert error.value.code == "router_redirect_blocked"
+    assert "gateway_code=router_redirect_blocked" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_non_json_4xx_body_becomes_a_sanitized_preview(fake_gateway, monkeypatch, caplog):
+    html = "<html><body>502 Bad Gateway\nupstream ar-secretkey123456</body></html>" + "z" * 400
+    _mock_async_response(monkeypatch, 400, html, "text/html")
+    with caplog.at_level(logging.WARNING, logger="app.services.skillrouter.client"):
+        with pytest.raises(RouterError) as error:
+            await AsyncRouterClient().get("capabilities", retry=False)
+    assert error.value.code == "upstream_unavailable"  # _code_from_status(400)
+    assert error.value.message
+    assert "\n" not in error.value.message
+    assert "ar-secretkey123456" not in error.value.message
+    assert len(error.value.message) <= 200
+    assert "message=<html>" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_success_response_never_logs_gateway_error_line(fake_gateway, caplog):
+    with caplog.at_level(logging.WARNING, logger="app.services.skillrouter.client"):
+        await AsyncRouterClient().get("capabilities")
+    assert "gateway_code=" not in caplog.text
+
+
+def test_safe_gateway_message_bounds_and_masks():
+    assert safe_gateway_message(None) == ""
+    raw = "a\r\nb\tc\x00" + "ar-1234567890abcdef" + " Bearer abc.def-ghi data:image/png;base64,AAAAAAAABBBBBBBBCCCCCCCC"
+    out = safe_gateway_message(raw)
+    assert "\n" not in out and "\r" not in out and "\x00" not in out
+    assert "ar-1234567890abcdef" not in out
+    assert "Bearer abc.def-ghi" not in out
+    assert len(safe_gateway_message("x" * 1000)) == 300
+
+
+def test_public_details_carries_gateway_message():
+    error = RouterError("unsupported_media", 400, "size 1024x1024 not supported")
+    details = error.public_details()
+    assert details["gateway_code"] == "unsupported_media"
+    assert details["gateway_message"] == "size 1024x1024 not supported"
+    blank = RouterError("upstream_unavailable", 502, "   ")
+    assert "gateway_message" not in blank.public_details()
+
+
+def test_from_gateway_sanitizes_message():
+    error = from_gateway("invalid_request", 400, "first\nsecond ar-abcdef123456")
+    assert error.message == "first second ar-***"
+    assert error.public_details()["gateway_message"] == "first second ar-***"
+
+
+def test_router_error_response_exposes_sanitized_gateway_message():
+    from app.routers.skillrouter_router import router_error_response
+
+    error = from_gateway("unsupported_media", 400, "size 1024x1024 not supported\nsecond line")
+    body = json.loads(router_error_response(error).body)
+    assert body["success"] is False
+    assert body["error_code"] == "router_invalid_request"
+    assert body["message"] == "size 1024x1024 not supported second line"
+    assert body["error_details"]["gateway_code"] == "unsupported_media"
+    assert body["error_details"]["gateway_message"] == "size 1024x1024 not supported second line"
+
+
+def test_video_error_response_passes_gateway_message_through():
+    from app.services.credential_errors import video_error_response
+    from app.services.skillrouter import video_adapter
+
+    router_error = from_gateway("not_found", 404, "job not found")
+    video_error = video_adapter._status_error(router_error)
+    assert video_error.code == "video_status_unavailable"
+    assert video_error.status_code == 502
+    assert video_error.details["retryable"] is True
+    assert video_error.details["gateway_code"] == "not_found"
+    assert video_error.details["gateway_message"] == "job not found"
+    body = json.loads(video_error_response(video_error).body)
+    assert body["message"] == "video_status_unavailable"
+    assert body["error_code"] == "video_status_unavailable"
+    assert body["error_details"]["gateway_code"] == "not_found"
+    assert body["error_details"]["gateway_message"] == "job not found"
+
+    submission_error = video_adapter.to_video_error(
+        from_gateway("unsupported_media", 400, "size 1024x1024 not supported"), "submit")
+    assert submission_error.code == "router_invalid_request"
+    assert submission_error.details["gateway_message"] == "size 1024x1024 not supported"

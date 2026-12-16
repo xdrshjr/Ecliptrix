@@ -188,3 +188,28 @@ describe('逐句视频完成契约', () => {
     expect(result.current.segments[0].generationStatus).toBe('failed');
   });
 });
+
+
+describe('可重试的瞬时 404 与本地化', () => {
+  it('可重试 404 继续查询，最终失败时 generationError 为本地化文案', async () => {
+    const transient = new ApiError(502, 'video_status_unavailable', 'video_status_unavailable', { retryable: true, gateway_code: 'not_found' });
+    vi.mocked(ark.getArkVideoStatus).mockRejectedValue(transient);
+    const { result } = setup();
+    await act(async () => { await result.current.generateVideo('scene'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(vi.mocked(ark.getArkVideoStatus).mock.calls.length).toBeGreaterThan(1);
+    expect(result.current.segments[0].generationStatus).toBe('failed');
+    expect(result.current.segments[0].generationError).toBe(translations['zh-CN'].integrations.videoGeneration.errorCodes.video_status_unavailable);
+    expect(result.current.segments[0].generationError).not.toContain('video_status_unavailable');
+  });
+
+  it('终态 video_task_not_found 渲染本地化文案', async () => {
+    vi.mocked(ark.getArkVideoStatus).mockRejectedValue(
+      new ApiError(404, 'video_task_not_found', 'video_task_not_found', { retryable: false, gateway_code: 'not_found' }));
+    const { result } = setup();
+    await act(async () => { await result.current.generateVideo('scene'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(result.current.segments[0].generationStatus).toBe('failed');
+    expect(result.current.segments[0].generationError).toBe(translations['zh-CN'].integrations.videoGeneration.errorCodes.video_task_not_found);
+  });
+});

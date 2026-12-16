@@ -66,3 +66,14 @@ it('模型不再支持尾帧时保留可移除的尾帧槽，删除后允许提�
   fireEvent.click(screen.getByRole('button', { name: `remove ${lastFrameLabel}` }));
   expect(screen.getByRole('button', { name: translations.en.scriptPanel.aiVideoScript.startGenerate })).toBeEnabled();
 });
+
+
+it('状态查询错误 502 video_status_unavailable 显示本地化文案而非原始码', async () => {
+  const confirm = vi.fn().mockRejectedValue(new ApiError(502, 'video_status_unavailable', 'video_status_unavailable', { retryable: true }));
+  render(<AiVideoModal isOpen onClose={vi.fn()} onConfirm={confirm} initialPrompt="纸船" />);
+  await screen.findByText(/Seedance Fast/);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: translations.en.scriptPanel.aiVideoScript.startGenerate })); });
+  const alert = screen.getByRole('alert');
+  expect(alert).toHaveTextContent(translations.en.integrations.videoGeneration.errorCodes.video_status_unavailable);
+  expect(alert).not.toHaveTextContent('video_status_unavailable');
+});

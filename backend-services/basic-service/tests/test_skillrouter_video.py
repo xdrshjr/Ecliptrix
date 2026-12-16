@@ -513,3 +513,106 @@ async def test_missing_key_is_credential_not_configured(fake_gateway, video_env,
         await video_adapter.submit_job(ArkVideoGenerateRequest(prompt="p"))
     assert error.value.integration_id == "skillrouter"
     assert router_config  # module imported for clarity of the patched seam
+
+
+# --- transient gateway 404: confirm before declaring the task missing --------
+
+def _job_path(fake_gateway):
+    return "/api/v1/media/jobs/job1"
+
+
+@pytest.mark.asyncio
+async def test_single_gateway_404_is_retryable_and_keeps_task_running(fake_gateway, video_env):
+    submission = await service.create_task(ArkVideoGenerateRequest(prompt="p"))
+    path = _job_path(fake_gateway)
+    fake_gateway.fail("GET", path, 404, "not_found")
+    with pytest.raises(VideoError) as error:
+        await service.get_status(submission.task_id)
+    assert error.value.code == "video_status_unavailable"
+    assert error.value.status_code == 502
+    assert error.value.details["retryable"] is True
+    assert error.value.details["gateway_code"] == "not_found"
+    assert error.value.details.get("gateway_message") == "not_found"
+    assert error.value.details["operation"] == "status"
+    ctx = service.video_task_contexts.by_task(submission.task_id)
+    assert ctx is not None
+    assert ctx.finished_at is None and ctx.status == "running"
+    assert ctx.not_found_streak == 1 and ctx.not_found_first_at is not None
+    assert fake_gateway.count("GET", path) == 1
+    await service.video_task_contexts.close()
+
+
+@pytest.mark.asyncio
+async def test_streak_inside_window_is_still_retryable(fake_gateway, video_env, monkeypatch):
+    now = {"t": 1000.0}
+    monkeypatch.setattr(service, "_clock", lambda: now["t"])
+    submission = await service.create_task(ArkVideoGenerateRequest(prompt="p"))
+    path = _job_path(fake_gateway)
+    fake_gateway.fail("GET", path, 404, "not_found")
+    for tick in (0.0, 1.0, 2.0):
+        now["t"] = 1000.0 + tick
+        with pytest.raises(VideoError) as error:
+            await service.get_status(submission.task_id)
+        assert error.value.code == "video_status_unavailable"
+        assert error.value.details["retryable"] is True
+    ctx = service.video_task_contexts.by_task(submission.task_id)
+    assert ctx.not_found_streak == 3 and ctx.finished_at is None
+    await service.video_task_contexts.close()
+
+
+@pytest.mark.asyncio
+async def test_consecutive_404_after_window_is_terminal(fake_gateway, video_env, monkeypatch):
+    now = {"t": 1000.0}
+    monkeypatch.setattr(service, "_clock", lambda: now["t"])
+    submission = await service.create_task(ArkVideoGenerateRequest(prompt="p"))
+    path = _job_path(fake_gateway)
+    fake_gateway.fail("GET", path, 404, "not_found")
+    with pytest.raises(VideoError) as first:
+        await service.get_status(submission.task_id)
+    assert first.value.code == "video_status_unavailable"
+    now["t"] = 1003.0
+    with pytest.raises(VideoError) as second:
+        await service.get_status(submission.task_id)
+    assert second.value.code == "video_status_unavailable"
+    now["t"] = 1010.0
+    with pytest.raises(VideoError) as third:
+        await service.get_status(submission.task_id)
+    assert third.value.code == "video_task_not_found"
+    assert third.value.status_code == 404
+    assert third.value.details["retryable"] is False
+    assert third.value.details["gateway_code"] == "not_found"
+    ctx = service.video_task_contexts.by_task(submission.task_id)
+    assert ctx.status == "failed" and ctx.error_code == "video_task_not_found"
+    assert ctx.finished_at is not None
+    calls = fake_gateway.count("GET", path)
+    result = await service.get_status(submission.task_id)
+    assert result.status == "failed" and result.error_code == "video_task_not_found"
+    assert fake_gateway.count("GET", path) == calls
+    await service.video_task_contexts.close()
+
+
+@pytest.mark.asyncio
+async def test_404_then_running_resets_confirmation(fake_gateway, video_env):
+    submission = await service.create_task(ArkVideoGenerateRequest(prompt="p"))
+    path = _job_path(fake_gateway)
+    fake_gateway.fail("GET", path, 404, "not_found")
+    with pytest.raises(VideoError) as error:
+        await service.get_status(submission.task_id)
+    assert error.value.code == "video_status_unavailable"
+    ctx = service.video_task_contexts.by_task(submission.task_id)
+    assert ctx.not_found_streak == 1
+    fake_gateway.failures.pop(("GET", path), None)
+    fake_gateway.job_script["job1"] = [{"status": "running", "phase": "generating"}]
+    result = await service.get_status(submission.task_id)
+    assert result.status == "running"
+    assert ctx.not_found_streak == 0 and ctx.not_found_first_at is None
+    assert ctx.finished_at is None
+    await service.video_task_contexts.close()
+
+
+def test_manual_ark_status_404_stays_terminal():
+    """The direct (non-gateway) Ark path keeps its immediate 404 -> not found."""
+    transient = service.status_error(None)
+    assert transient.code == "video_status_unavailable"
+    terminal = service.status_error(httpx.Response(404))
+    assert terminal.code == "video_task_not_found" and terminal.status_code == 404

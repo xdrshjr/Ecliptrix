@@ -84,3 +84,26 @@ it('十分钟期限会中止挂起的状态查询', async () => {
   expect(query.mock.calls[0][1]?.signal?.aborted).toBe(true);
   expect(useVideoEditingStore.getState().getTask('test')).toMatchObject({ status: 'failed', error: 'video_wait_timeout' });
 });
+
+
+it('video_task_not_found 显示本地化文案而非原始错误码', async () => {
+  addTask();
+  useVideoEditingStore.getState().updateTask('test', { status: 'failed', error: 'video_task_not_found' });
+  render(<AsyncTaskPoller />);
+  const alert = screen.getByRole('alert');
+  expect(alert.textContent).toContain(translations['zh-CN'].integrations.videoGeneration.errorCodes.video_task_not_found);
+  expect(alert.textContent).not.toContain('video_task_not_found');
+});
+
+it('瞬时可重试 404 会继续轮询，最终失败后显示本地化文案', async () => {
+  const transient = new ApiError(502, 'video_status_unavailable', 'video_status_unavailable', { retryable: true, gateway_code: 'not_found' });
+  const query = vi.spyOn(api, 'getArkVideoStatus').mockRejectedValue(transient);
+  addTask();
+  render(<AsyncTaskPoller />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+  expect(query.mock.calls.length).toBeGreaterThan(1);
+  expect(useVideoEditingStore.getState().getTask('test')?.status).toBe('failed');
+  const alert = screen.getByRole('alert');
+  expect(alert.textContent).toContain(translations['zh-CN'].integrations.videoGeneration.errorCodes.video_status_unavailable);
+  expect(alert.textContent).not.toContain('video_status_unavailable');
+});

@@ -7,6 +7,7 @@ import { useLocale } from '@/contexts/LocaleContext';
 import ConfigureCta from '@/components/integrations/ConfigureCta';
 import { useVideoModelConfig } from './useVideoModelConfig';
 import { ApiError } from '@/lib/api/http-client';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 import ImagePickerSlot from '../AIVideoScriptTab/ImagePickerSlot';
 import { ARK_DURATION_BUCKETS, ArkDurationBucket, isArkDurationBucket, mapSentenceDurationToArkBucket } from '../../utils/arkVideoDuration';
 
@@ -236,7 +237,7 @@ const AiVideoModal: React.FC<AiVideoModalProps> = ({
       if (error instanceof ApiError && error.status === 409) {
         setSubmissionError(t.integrations.videoGeneration.configurationChanged);
         await videoConfig.refresh();
-      } else setSubmissionError(error instanceof Error ? error.message : t.integrations.videoGeneration.submissionUnknown);
+      } else setSubmissionError(describeVideoError(error instanceof Error ? error.message : t.integrations.videoGeneration.submissionUnknown, t.integrations.videoGeneration));
     } finally { setSubmitting(false); }
   };
 

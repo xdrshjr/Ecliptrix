@@ -26,6 +26,31 @@ _ARTIFACT_ERRORS = {"video_download_failed", "invalid_video_artifact", "video_ca
 # context and its artifact stay, and a new key lets the same task id resume.
 _KEEP_TASK_CODES = frozenset({"router_key_invalid"})
 
+# Test seam: unit tests only replace this module's ``_clock`` (never the global
+# ``time.monotonic``, which also drives the context TTL / reap()).
+_clock = time.monotonic
+#: Consecutive gateway ``not_found`` reads required to accept a missing task...
+NOT_FOUND_CONFIRM_STREAK = 3
+#: ...and the minimum time since the first 404 before that verdict is accepted.
+NOT_FOUND_CONFIRM_WINDOW_SECONDS = 10.0
+
+
+def _is_gateway_not_found(error: VideoError) -> bool:
+    return error.details.get("gateway_code") == "not_found"
+
+
+def _mark_not_found(ctx: VideoTaskContext, now: float) -> bool:
+    if ctx.not_found_first_at is None:
+        ctx.not_found_first_at = now
+    ctx.not_found_streak += 1
+    return (ctx.not_found_streak >= NOT_FOUND_CONFIRM_STREAK
+            and now - ctx.not_found_first_at >= NOT_FOUND_CONFIRM_WINDOW_SECONDS)
+
+
+def _clear_not_found(ctx: VideoTaskContext) -> None:
+    ctx.not_found_streak = 0
+    ctx.not_found_first_at = None
+
 
 @dataclass(frozen=True)
 class VideoSubmission:
@@ -306,8 +331,21 @@ async def get_status(ark_task_id: str, retry_artifact: bool = False) -> ArkVideo
         try:
             data = await _read_provider(ark_task_id, config.api_key)
         except VideoError as error:
+            if _is_gateway_not_found(error):
+                now = _clock()
+                if _mark_not_found(ctx, now):
+                    video_task_contexts.finish(ctx, "failed", "video_task_not_found")
+                    details = dict(error.details)
+                    details.update(operation="status", retryable=False, gateway_code="not_found")
+                    raise VideoError("video_task_not_found", 404, **details) from None
+                # Unconfirmed: keep the task running and return a retryable
+                # status error so the existing backoff keeps polling.
+                details = dict(error.details)
+                details.update(operation="status", retryable=True, gateway_code="not_found")
+                raise VideoError("video_status_unavailable", 502, **details) from None
             if not error.details.get("retryable") and error.code not in _KEEP_TASK_CODES:
                 video_task_contexts.finish(ctx, "failed", error.code)
             raise
+        _clear_not_found(ctx)
         await _apply_provider(ctx, data)
         return _response(ctx)

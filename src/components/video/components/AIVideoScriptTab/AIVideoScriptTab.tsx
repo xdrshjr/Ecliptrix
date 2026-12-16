@@ -7,6 +7,7 @@ import { useNotification } from '@/contexts/NotificationContext';
 import { useAIVideoScriptGeneration } from '../../hooks/useAIVideoScriptGeneration';
 import ImagePickerSlot from './ImagePickerSlot';
 import { http, ApiError } from '@/lib/api/http-client';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 
 export function createAIVideoSegment(title: string, scriptText?: string, narrationText?: string): AIVideoScriptSegment {
   return {
@@ -375,7 +376,7 @@ const AIVideoScriptTab: React.FC<AIVideoScriptTabProps> = ({
             ) : segment.generationStatus === 'failed' ? (
               <div className="flex items-center justify-between">
                 <span className="text-xs text-destructive">
-                  {t.scriptPanel.aiVideoScript.generationFailed}: {segment.generationError}
+                  {t.scriptPanel.aiVideoScript.generationFailed}: {describeVideoError(segment.generationError, t.integrations.videoGeneration)}
                 </span>
                 <button
                   onClick={() => handleGenerate(segment.id)}

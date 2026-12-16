@@ -5,6 +5,7 @@ import type { StoryboardScriptSegment, StoryboardPack, StoryboardVideoCandidate,
 import { useLocale } from '@/contexts/LocaleContext';
 import { reportCredentialMissing } from '@/lib/credentialMissing';
 import { ApiError } from '@/lib/api/http-client';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 import { listPacks, getPack, describeFrames, batchGenerateVideos, composeVideo } from '@/lib/api/storyboard';
 import { arkVideoMaterialId, arkVideoPollDelay, getArkVideoStatus, isArkVideoReady } from '@/lib/api/arkVideo';
 
@@ -108,7 +109,7 @@ export function useStoryboardScriptGeneration({ segments, onUpdateSegments, onAd
       generationStatus: waiting ? (candidates.every(candidate => candidate.status === 'queued') ? 'queued' : 'generating')
         : selected ? 'succeeded' : candidates.every(candidate => candidate.status === 'timeout') ? 'timeout' : 'failed',
       generationProgress: waiting ? Math.round(candidates.reduce((sum, candidate) => sum + candidate.progress, 0) / candidates.length) : selected ? 100 : 0,
-      generationError: waiting || selected ? undefined : patch.error,
+      generationError: waiting || selected ? undefined : patch.error ? describeVideoError(patch.error, current.current.copy) : undefined,
       ...(selected ? selectedFields(selected) : {}),
     });
   }, [update]);
@@ -154,7 +155,7 @@ export function useStoryboardScriptGeneration({ segments, onUpdateSegments, onAd
           return;
         }
         if (result.status === 'timeout') return fail(current.current.copy.waitTimeout, true);
-        if (result.status === 'failed') return fail(result.error || result.error_code || current.current.copy.unsupported);
+        if (result.status === 'failed') return fail(describeVideoError(result.error || result.error_code || current.current.copy.unsupported, current.current.copy));
         const status = result.status === 'queued' ? 'queued' : 'generating';
         const progress = status === 'queued' ? 0 : result.phase === 'downloading' || result.phase === 'validating' ? 95 : 30;
         if (candidateId) updateCandidate(segmentId, candidateId, { status, progress, queuePosition: result.position_in_queue });
@@ -162,7 +163,7 @@ export function useStoryboardScriptGeneration({ segments, onUpdateSegments, onAd
       } catch (error) {
         if (!active(key, request)) return;
         const retry = arkVideoPollDelay(error, ++failures);
-        if (retry === null) return fail(error instanceof ApiError ? error.message : current.current.copy.loadFailed);
+        if (retry === null) return fail(describeVideoError(error instanceof ApiError ? error.message : current.current.copy.loadFailed, current.current.copy));
         delay = retry;
       }
       if (active(key, request)) request.timer = setTimeout(tick, delay);
@@ -219,7 +220,7 @@ export function useStoryboardScriptGeneration({ segments, onUpdateSegments, onAd
         update(segment.id, { generationStatus: 'failed', generationProgress: 0, videoCandidates: undefined,
           generationError: error instanceof ApiError && error.code === 'video_configuration_changed' ? current.current.copy.configurationChanged
             : error instanceof ApiError && error.code === 'generation_submission_unknown'
-            ? current.current.copy.submissionUnknown : error instanceof Error ? error.message : current.current.copy.submissionUnknown });
+            ? current.current.copy.submissionUnknown : describeVideoError(error instanceof Error ? error.message : current.current.copy.submissionUnknown, current.current.copy) });
         submissions.current.delete(segment.id);
       }
     }

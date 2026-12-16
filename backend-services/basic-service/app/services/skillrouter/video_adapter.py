@@ -109,7 +109,11 @@ def _status_error(error: RouterError) -> Exception:
     if error.code == "router_key_missing":
         return CredentialNotConfigured(INTEGRATION)
     if error.code == "not_found":
-        return VideoError("video_task_not_found", 404, operation="status", retryable=False)
+        # A gateway 404 while polling is a *suspicious* signal, not a verdict:
+        # the task context confirms it (streak + window) before failing the task.
+        details = dict(error.public_details())
+        details.update(operation="status", integration_id=INTEGRATION, retryable=True)
+        return VideoError("video_status_unavailable", 502, **details)
     return to_video_error(error, "status")
 
 

@@ -17,6 +17,7 @@ from typing import Optional
 
 import httpx
 
+from app.logger import get_logger
 from app.services.skillrouter import client as client_module
 from app.services.skillrouter.client import (
     TIMEOUT_ASSET, absolute_url, env_kwargs, is_same_origin, request_headers,
@@ -24,6 +25,8 @@ from app.services.skillrouter.client import (
 )
 from app.services.skillrouter.config import RouterSnapshot
 from app.services.skillrouter.errors import RouterError
+
+logger = get_logger(__name__)
 
 DEFAULT_MAX_BYTES = 256 * 1024 * 1024
 _CHUNK = 1024 * 256
@@ -89,6 +92,8 @@ async def _write_body(response: httpx.Response, part: Path, max_bytes: int) -> i
         code = {401: "authentication_error", 404: "not_found",
                 429: "upstream_rate_limited"}.get(
                     response.status_code, "upstream_unavailable")
+        logger.warning("skillrouter asset download failed status=%s gateway_code=%s",
+                       response.status_code, code)
         raise RouterError(code, response.status_code, "Asset download failed.",
                           retry_after=retry_after_seconds(response))
     expected: Optional[int] = None

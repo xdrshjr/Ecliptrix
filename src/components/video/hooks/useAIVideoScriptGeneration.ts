@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { reportCredentialMissing } from '@/lib/credentialMissing';
 import { ApiError } from '@/lib/api/http-client';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 import type { AIVideoScriptSegment, MaterialItem } from '@/types';
 import {
   arkVideoMaterialId, arkVideoPollDelay, createArkVideoTask,
@@ -94,12 +95,12 @@ export function useAIVideoScriptGeneration(
           return;
         }
         if (result.status === 'timeout') return fail(current.current.copy.waitTimeout);
-        if (result.status === 'failed') return fail(result.error || result.error_code || current.current.copy.unsupported);
+        if (result.status === 'failed') return fail(describeVideoError(result.error || result.error_code || current.current.copy.unsupported, current.current.copy));
         update(id, { generationProgress: result.phase === 'downloading' || result.phase === 'validating' ? 95 : 30 });
       } catch (error) {
         if (!active(id, request, taskId)) return;
         const retry = arkVideoPollDelay(error, ++failures);
-        if (retry === null) return fail(error instanceof ApiError ? error.message : current.current.copy.loadFailed);
+        if (retry === null) return fail(describeVideoError(error instanceof ApiError ? error.message : current.current.copy.loadFailed, current.current.copy));
         delay = retry;
       }
       if (active(id, request, taskId)) request.timer = setTimeout(tick, delay);
@@ -177,7 +178,7 @@ export function useAIVideoScriptGeneration(
         generationError: changed ? current.current.copy.configurationChanged
           : submitted && (!(error instanceof ApiError) || error.status === 0 || error.code === 'generation_submission_unknown')
           ? current.current.copy.submissionUnknown
-          : error instanceof Error ? error.message : current.current.copy.loadFailed });
+          : describeVideoError(error instanceof Error ? error.message : current.current.copy.loadFailed, current.current.copy) });
       stop(id);
     }
   }, [active, poll, stop, update]);

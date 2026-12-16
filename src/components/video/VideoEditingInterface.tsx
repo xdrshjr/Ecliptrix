@@ -67,6 +67,7 @@ import { useVideoUnderstandingScript } from './hooks/useVideoUnderstandingScript
 import VideoUnderstandingScriptModal from './components/VideoUnderstandingScriptModal';
 import { mockVideoPreview } from './data';
 import { useLocale } from '@/contexts/LocaleContext';
+import { describeVideoError } from '@/lib/api/videoErrorCopy';
 import type { CoverAspectRatio } from '@/types/videoCover';
 import { CoverStudio } from './cover/CoverStudio';
 import { CoverRenderHost, type CoverRenderHostRef } from './cover/CoverRenderHost';
@@ -1253,12 +1254,13 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
         const patched = findAndPatch(s => ({ ...s, aiVideoStatus: 'failed' }));
         if (patched) {
           showError(
-            (locale === 'zh' ? 'AI 视频生成失败：' : 'AI video generation failed: ') + reason,
+            (locale === 'zh' ? 'AI 视频生成失败：' : 'AI video generation failed: ')
+            + describeVideoError(reason, t.integrations.videoGeneration),
           );
         }
       },
     });
-  }, [content?.scriptSegments, scriptGeneration, materialManagement, showSuccess, showError, locale]);
+  }, [content?.scriptSegments, scriptGeneration, materialManagement, showSuccess, showError, locale, t]);
 
   // 处理添加素材到时间轴
   const handleAddMaterialToTimeline = useCallback((material: MaterialItem) => {

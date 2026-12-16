@@ -246,3 +246,40 @@ async def test_repeat_each_repeat_index_takes_own_slot(fresh_queue, monkeypatch)
         lambda: all(fresh_queue.jobs_snapshot()[j].status == "success" for j in job_ids),
         timeout=3.0,
     )
+
+
+async def test_transient_404_does_not_fail_storyboard_job_immediately(fresh_queue, monkeypatch):
+    """A retryable gateway 404 keeps polling; only a terminal failure ends the job."""
+    _patch_settings(monkeypatch, max_concurrent=1, timeout_seconds=60, poll_interval=0.01)
+
+    calls = {"n": 0}
+
+    async def fake_create_task(request, context_handle=None):
+        return VideoSubmission("sr_job1", "model", "revision")
+
+    async def fake_get_status(ark_task_id):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise _transient_not_found()
+        return ArkVideoStatusResponse(success=True, status="running", video_url=None,
+                                      thumbnail_url=None, duration=None, error=None, message="")
+
+    monkeypatch.setattr(svq_module.ark_video_service, "create_task", fake_create_task, raising=True)
+    monkeypatch.setattr(svq_module.ark_video_service, "get_status", fake_get_status, raising=True)
+
+    await fresh_queue.initialize()
+    jid = await fresh_queue.enqueue(
+        pack_id="p", frame_index=0, repeat_index=0, description="x",
+        duration=5, frame_data_uri="https://example.com/frame.png",
+    )
+    await _wait_until(lambda: calls["n"] >= 2)
+    snap = fresh_queue.jobs_snapshot()[jid]
+    assert snap.status == "generating" and snap.error != "video_task_not_found"
+
+
+def _transient_not_found():
+    from app.services.credential_errors import VideoError
+
+    return VideoError("video_status_unavailable", 502, operation="status", retryable=True,
+                      gateway_code="not_found", gateway_message="not_found",
+                      retry_after_seconds=0.01)
