@@ -157,6 +157,23 @@ it('budgets the planning request while preserving the system and newest user inp
     .toThrow('context_budget_exceeded');
 });
 
+it('思考预算随模型与窗口放大：推理模型 128k → 4096，普通模型 128k → 2048', () => {
+  const input = [{ role: 'system', content: 'rules' }, { role: 'user', content: 'current' }];
+  expect(budgetThinkingMessages(input, 128000, { model: 'deepseek-reasoner' }))
+    .toMatchObject({ maxTokens: 4096, reasoning: true, constrainedBy: 'none' });
+  expect(budgetThinkingMessages(input, 128000)).toMatchObject({ maxTokens: 2048, reasoning: false });
+  expect(budgetThinkingMessages(input, 16384, { model: 'deepseek-reasoner' }))
+    .toMatchObject({ maxTokens: 2048, constrainedBy: 'window' });
+});
+
+it('override 合法时生效，非法时静默回退', () => {
+  const input = [{ role: 'user', content: 'current' }];
+  expect(budgetThinkingMessages(input, 128000, { override: 1024 }))
+    .toMatchObject({ maxTokens: 1024, constrainedBy: 'override' });
+  expect(budgetThinkingMessages(input, 128000, { override: 99999 }))
+    .toMatchObject({ maxTokens: 2048, constrainedBy: 'none' });
+});
+
 it('excludes SDK display details and inline images from the provider view only', () => {
   const result: Message = { role: 'toolResult', toolCallId: 'read', toolName: 'web_fetch',
     content: [{ type: 'text', text: '{"artifact_id":"saved-id","text":"excerpt"}' },

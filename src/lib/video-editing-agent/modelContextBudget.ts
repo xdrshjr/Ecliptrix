@@ -3,6 +3,11 @@ import type { AssistantMessage, AssistantMessageEventStream, Context, Message }
   from '@mariozechner/pi-ai';
 import { collectResearchArtifactIds, groupToolBatches } from './historyBudget';
 import type { ResearchCoverage } from '@/types/webResearch';
+import {
+  resolveThinkingOutputBudget,
+  THINKING_INPUT_RESERVE_TOKENS,
+  type ThinkingOutputBudget,
+} from './thinkingBudget';
 
 const EVIDENCE_KINDS = ['page_text', 'search_snippet', 'unavailable'];
 const MODEL_STATUSES = ['disabled', 'skipped', 'succeeded', 'failed'];
@@ -101,11 +106,25 @@ export function compactResearchReference(value: Record<string, unknown>, summary
   return reference;
 }
 
+/** 思考阶段的规划请求预算；`options` 可带模型名与 env 覆盖（见 thinkingBudget.ts）。 */
+export interface ThinkingBudgetResult extends ThinkingOutputBudget {
+  messages: { role: string; content: string }[];
+}
+
 /** The preliminary planning call uses the same conservative input accounting. */
-export function budgetThinkingMessages(input: { role: string; content: string }[], windowTokens: number) {
+export function budgetThinkingMessages(
+  input: { role: string; content: string }[],
+  windowTokens: number,
+  options: { model?: string; override?: number } = {},
+): ThinkingBudgetResult {
   const messages = [...input];
-  const maxTokens = 800;
-  const limit = windowTokens - maxTokens - 2048;
+  const budget = resolveThinkingOutputBudget({
+    windowTokens,
+    model: options.model,
+    override: options.override,
+  });
+  const maxTokens = budget.maxTokens;
+  const limit = budget.windowTokens - maxTokens - THINKING_INPUT_RESERVE_TOKENS;
   const latestUser = [...messages].reverse().find(message => message.role === 'user');
   const estimate = () =>
     bytesToTokens(byteLength({ messages }) + 16 * messages.length + 1024);
@@ -114,7 +133,7 @@ export function budgetThinkingMessages(input: { role: string; content: string }[
     if (index < 0) throw new Error('context_budget_exceeded');
     messages.splice(index, 1);
   }
-  return { messages, maxTokens };
+  return { messages, ...budget };
 }
 
 export function compactResult(message: Message, summaryBytes = 512): Message {

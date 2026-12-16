@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ResearchRunClient, researchSnapshot } from '@/lib/server/researchRunClient';
-import { budgetThinkingMessages } from '@/lib/video-editing-agent/modelContextBudget';
 import { backendConfig } from '@/lib/config/backend';
-import { normalizeApiType, streamLlmChat, type LlmApiType } from '@/lib/llm/streamLlmChat';
+import { normalizeApiType, type LlmApiType } from '@/lib/llm/streamLlmChat';
 import { createVideoEditingAgent, formatErrorDetail, subscribeAgentEvents } from '@/lib/video-editing-agent/agent';
 import { createDefaultAgentTimelineState } from '@/lib/video-editing-agent/defaultTimeline';
 import { runTurnCleanups } from '@/lib/video-editing-agent/abortSignals';
@@ -17,17 +16,16 @@ import { resolveTurnPrompt } from './turnPrompt';
 import { AGENT_IDLE_TIMEOUT_MS } from '@/lib/video-editing-agent/timeouts';
 import { readVoiceId } from '@/lib/video-editing-agent/voiceDefaults';
 import {
-  appendEditorContext,
   readEditorContext,
   readScriptSegments,
-  type EditorContextPayload,
 } from '@/lib/video-editing-agent/editorContextPrompt';
 import type {
   AgentAutonomy,
   AgentChatRequest,
   SSEEvent,
 } from '@/lib/video-editing-agent/types';
-import type { ChatMessage, TimelineState, MaterialItem } from '@/types';
+import type { TimelineState } from '@/types';
+import { performThinkingPhase } from './thinkingPhase';
 
 // SWEEP-EXCEPTION: third-party LLM Agent SDK with custom SSE/heartbeat lifecycle
 // ─────────────────────────────────────────────────────────────────────────
@@ -42,134 +40,8 @@ import type { ChatMessage, TimelineState, MaterialItem } from '@/types';
 // long tool chains need headroom. Shared with the client's idle timeout.
 const AGENT_TIMEOUT = AGENT_IDLE_TIMEOUT_MS;
 
-const THINKING_TIMEOUT = 30_000;
-const THINKING_HEARTBEAT_INTERVAL = 15_000;
 /** Comment frame interval for the whole stream lifetime (see keepAliveId). */
 const STREAM_KEEPALIVE_INTERVAL_MS = 15_000;
-
-function buildThinkingPrompt(
-  userMessage: string,
-  timelineState: TimelineState | null,
-  materials: MaterialItem[],
-  editorContext: EditorContextPayload | null = null,
-): string {
-  const trackSummary = timelineState?.tracks?.map(t => {
-    const itemCount = t.items?.length ?? 0;
-    return `${t.name} (${t.type}): ${itemCount} clips`;
-  }).join('\n') ?? 'No tracks';
-
-  const materialSummary = materials.length > 0
-    ? materials.slice(0, 20).map(m => `- ${m.name} (${m.type}, ${m.format}${m.duration ? `, ${m.duration.toFixed(1)}s` : ''})`).join('\n')
-    : 'No materials';
-
-  const totalDuration = timelineState?.totalDuration ?? 0;
-
-  const prompt = `You are a professional video editing assistant. Before executing the user's editing task, analyze the request and plan the execution approach.
-
-## Current Project State
-- Timeline tracks:
-${trackSummary}
-- Materials library:
-${materialSummary}
-- Total duration: ${totalDuration.toFixed(1)}s
-
-## User Request
-${userMessage}
-
-## Please Consider
-1. What is the user's goal?
-2. How many steps are needed? Which tools for each step?
-3. Are there any constraints to be aware of?
-
-Output your analysis concisely in bullet points, no more than 300 characters.`;
-  // R2 §3.12: the selected segment follows the timeline state; absent → unchanged.
-  return appendEditorContext(prompt, editorContext, `- Total duration: ${totalDuration.toFixed(1)}s`);
-}
-
-async function performThinkingPhase(
-  send: (data: SSEEvent | string) => void,
-  encoder: TextEncoder,
-  controller: ReadableStreamDefaultController,
-  userMessage: string,
-  conversationHistory: ChatMessage[],
-  timelineState: TimelineState | null,
-  materials: MaterialItem[],
-  config: { apiUrl: string; apiKey: string; model: string; providerType?: string; apiType: LlmApiType },
-  signal: AbortSignal,
-  editorContext: EditorContextPayload | null = null,
-  // v2 R-V2-04：兜底默认与 agent.ts 被替代的硬编码 128000 持平；
-  // 实际值优先来自后端 web_research.context_window_tokens 设置。
-  contextWindowTokens = 128000,
-): Promise<void> {
-  let thinkingHeartbeatId: ReturnType<typeof setInterval> | null = null;
-
-  try {
-    send({ type: 'thinking_start' });
-
-    thinkingHeartbeatId = setInterval(() => {
-      try {
-        controller.enqueue(encoder.encode(': heartbeat\n\n'));
-      } catch {
-        if (thinkingHeartbeatId !== null) {
-          clearInterval(thinkingHeartbeatId);
-          thinkingHeartbeatId = null;
-        }
-      }
-    }, THINKING_HEARTBEAT_INTERVAL);
-
-    const recentHistory = conversationHistory.slice(-6, -1);
-    const thinkingPrompt = buildThinkingPrompt(userMessage, timelineState, materials, editorContext);
-    const budget = budgetThinkingMessages([
-      { role: 'system', content: thinkingPrompt },
-      ...recentHistory.map(m => ({ role: m.role, content: m.content })),
-      { role: 'user', content: userMessage },
-    ], contextWindowTokens);
-
-    const thinkingController = new AbortController();
-    const timeoutId = setTimeout(() => thinkingController.abort(), THINKING_TIMEOUT);
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const combinedSignal = typeof AbortSignal !== 'undefined' && 'any' in AbortSignal
-      ? (AbortSignal as any).any([thinkingController.signal, signal])
-      : thinkingController.signal;
-
-    try {
-      for await (const event of streamLlmChat({
-        config: {
-          apiUrl: config.apiUrl,
-          apiKey: config.apiKey,
-          model: config.model,
-          apiType: config.apiType,
-        },
-        messages: budget.messages,
-        maxTokens: budget.maxTokens,
-        signal: combinedSignal,
-      })) {
-        if (event.kind === 'error') {
-          console.warn('[ThinkingPhase] LLM call failed:', event.status, event.message);
-          break;
-        }
-        if (event.kind === 'content') {
-          send({ type: 'thinking_delta', content: event.text });
-        }
-        // Reasoning/thinking deltas are swallowed here — the "thinking phase"
-        // surfaces final content to the user while the internal chain-of-
-        // thought stays internal.
-      }
-    } finally {
-      clearTimeout(timeoutId);
-    }
-
-    send({ type: 'thinking_end' });
-  } catch (error) {
-    console.warn('[ThinkingPhase] Error (continuing to execution):', error);
-    try { send({ type: 'thinking_end' }); } catch { /* already closed */ }
-  } finally {
-    if (thinkingHeartbeatId !== null) {
-      clearInterval(thinkingHeartbeatId);
-    }
-  }
-}
 
 export const maxDuration = 1800; // 30 minutes (for Vercel/serverless platforms)
 
