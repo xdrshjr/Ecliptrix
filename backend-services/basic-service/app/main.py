@@ -159,24 +159,25 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Schedule a background derived-file orphan-reclaim DIAGNOSTIC pass
     # (local-video-editing-refactor spec 06 §2.4). This is rate-limited and
-    # non-blocking, and runs in DRY-RUN mode at startup: the backend alone
-    # cannot enumerate the *complete* referenced set (local project references
-    # live client-side), so a destructive sweep here would risk deleting
-    # still-referenced thumbnails/waveforms. The authoritative destructive
-    # reclaim is driven by the frontend via POST /api/storage/reclaim-orphans,
-    # which supplies the full referenced set (material library ∪ project refs).
+    # non-blocking, and runs in DRY-RUN mode at startup. The referenced set is
+    # collected from the backend's own sources (project_data ∪ cached_materials
+    # ∪ on-disk material library) — never a hard-coded empty set — while the
+    # pass stays dry-run so it cannot delete still-referenced files. The
+    # authoritative destructive reclaim is driven by the frontend via
+    # POST /api/storage/reclaim-orphans, which supplies the complete set.
     # The startup pass only LOGS what looks orphaned so operators have a signal
-    # without any risk of mass deletion (safety threshold).
+    # without any risk of mass deletion.
     try:
         from app.services.derived_gc_service import derived_gc_service
 
         async def _reclaim_diagnostic() -> None:
             try:
-                # An empty referenced set makes reclaim SKIP (never mass-delete);
-                # combined with dry_run this pass is doubly safe — it cannot
-                # remove a file even if the threshold were misread.
+                # Collect the real referenced set (project_data ∪ cached
+                # materials ∪ on-disk library); dry_run keeps this diagnostic
+                # harmless even if the set were incomplete.
+                referenced = await derived_gc_service.collect_referenced_keys()
                 await derived_gc_service.run_startup_reclaim(
-                    referenced_provider=set, dry_run=True
+                    referenced_provider=lambda: referenced, dry_run=True
                 )
             except Exception as inner:  # never let the background task crash
                 logger.warning(

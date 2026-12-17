@@ -62,7 +62,9 @@ class QueueManager:
                 }
                 logger.info(f"Created queue '{queue_name}' with max_concurrent={max_concurrent}")
             else:
-                logger.warning(f"Queue '{queue_name}' already exists")
+                # Normal path: every task submission calls create_queue first.
+                # Keep this at DEBUG so WARNING stays reserved for anomalies.
+                logger.debug(f"Queue '{queue_name}' already exists")
     
     async def enqueue_task(
         self, 

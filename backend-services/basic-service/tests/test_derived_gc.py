@@ -340,3 +340,70 @@ async def test_startup_reclaim_skips_when_provider_empty(gc_svc, storage_root):
 
     # Safety threshold: empty provider → nothing deleted.
     assert _thumb_dir(storage_root, "a").is_dir()
+
+
+# ---------------------------------------------------------------------------
+# WARNING-noise cleanup: normal paths must not log at WARNING
+# ---------------------------------------------------------------------------
+
+
+def test_reclaim_empty_set_logs_info_not_warning(gc_svc, storage_root, caplog):
+    """The safety skip is normal for the diagnostic — INFO, never WARNING."""
+    _plant_thumbnail(storage_root, "a")
+
+    with caplog.at_level("INFO"):
+        report = gc_svc.reclaim(set())
+
+    assert report["skipped"] is True
+    assert _thumb_dir(storage_root, "a").is_dir()
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.asyncio
+async def test_create_queue_existing_logs_debug_not_warning(caplog):
+    """Re-creating an existing queue is the normal path — no WARNING."""
+    from app.services.queue_manager import QueueManager
+
+    qm = QueueManager()
+    await qm.create_queue("waveform_generation", 2)
+
+    with caplog.at_level("INFO"):
+        await qm.create_queue("waveform_generation", 2)
+
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_collect_project_keys_harvests_ids_and_stems(gc_svc):
+    """Project docs yield material ids, storageKey stems and storage URLs."""
+    keys = set()
+    gc_svc._collect_project_keys(
+        {
+            "materials": [
+                {"id": "pexels-123", "storageKey": "video/2026/abc_stem.mp4"},
+            ],
+            "uiState": {"currentTimelineState": {"tracks": [{"items": [
+                {
+                    "materialId": "mat-9",
+                    "url": "/api/storage/files/video/foo.mp4",
+                },
+            ]}]}},
+        },
+        keys,
+    )
+
+    assert "pexels-123" in keys
+    assert "mat-9" in keys
+    assert "abc_stem" in keys
+    assert "foo" in keys
+
+
+def test_storage_library_keys_skips_derived_dirs(gc_svc, storage_root):
+    """Only real upload folders contribute stems; static/derived dirs do not."""
+    (storage_root / "video" / "2026").mkdir(parents=True)
+    (storage_root / "video" / "2026" / "upload_stem.mp4").write_bytes(b"x")
+    _plant_thumbnail(storage_root, "derived_key")
+
+    keys = gc_svc._storage_library_keys()
+
+    assert "upload_stem" in keys
+    assert "derived_key" not in keys

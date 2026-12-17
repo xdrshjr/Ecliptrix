@@ -35,6 +35,7 @@ executor so it never blocks application startup.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
@@ -57,6 +58,17 @@ _DEFAULT_RECLAIM_COOLDOWN_SECONDS = 6 * 60 * 60  # 6 hours
 # waveform services so enumeration stays consistent.
 _THUMBNAILS_REL = "static/video/thumbnails"
 _WAVEFORMS_REL = "static/audio/waveforms"
+
+# Top-level STORAGE_ROOT dirs that do NOT hold user material-library files:
+# ``static`` holds derived artifacts, ``cached_materials`` remote caches,
+# ``effects`` project-owned assets, ``projects`` project-side files and
+# ``temp`` scratch files.
+_NON_LIBRARY_DIRS = frozenset({
+    "static", "cached_materials", "effects", "projects", "temp",
+})
+
+# Prefix of same-origin storage URLs found inside persisted project documents.
+_STORAGE_URL_PREFIX = "/api/storage/files/"
 
 
 class DerivedGcService:
@@ -203,7 +215,9 @@ class DerivedGcService:
             "skipped": True, "dry_run": dry_run,
         }
         if not isinstance(referenced, set) or len(referenced) == 0:
-            logger.warning(
+            # Safety threshold still skips (never mass-delete), but this is
+            # not an anomaly: log at INFO so WARNING is left for real faults.
+            logger.info(
                 "Orphan reclaim SKIPPED — referenced set is empty/abnormal; "
                 "keeping all derived files (safety threshold).",
                 {"referenced_type": type(referenced).__name__},
@@ -327,6 +341,113 @@ class DerivedGcService:
     ) -> Dict[str, Any]:
         """Thread-executor target: run reclaim and return its report."""
         return self.reclaim(referenced, dry_run=dry_run)
+
+    # ------------------------------------------------------------------
+    # Referenced-key collection (startup diagnostic)
+    # ------------------------------------------------------------------
+
+    async def collect_referenced_keys(self) -> Set[str]:
+        """Collect every material key the backend knows is still referenced.
+
+        Used by the startup dry-run diagnostic so it inspects a real referenced
+        set instead of an always-empty one. Sources:
+
+          * ``video_projects.project_data`` — material ids, timeline
+            ``materialId`` / ``storageKey`` values and same-origin storage URLs;
+          * ``cached_materials`` rows — ``{source}-{source_id}``, ``source_id``
+            and the cached file stem (filmstrip dirs use the prefixed id);
+          * the on-disk material library — file stems, because poster dirs are
+            keyed by the stored-file stem.
+
+        Never raises: a failing source is skipped (logged) so the caller still
+        gets a set; reclaim's own empty-set threshold guards the rest.
+        """
+        keys: Set[str] = set()
+        try:
+            from sqlalchemy import select
+
+            from app.database import async_session_factory
+            from app.models.db_models import CachedMaterial, VideoProject
+
+            async with async_session_factory() as session:
+                cached_rows = (await session.execute(
+                    select(
+                        CachedMaterial.source,
+                        CachedMaterial.source_id,
+                        CachedMaterial.local_path,
+                    )
+                )).all()
+                for source, source_id, local_path in cached_rows:
+                    if source and source_id:
+                        keys.add(f"{source}-{source_id}")
+                        keys.add(str(source_id))
+                    if local_path:
+                        keys.add(Path(local_path).stem)
+
+                project_docs = (await session.execute(
+                    select(VideoProject.project_data)
+                )).scalars().all()
+                for project_data in project_docs:
+                    self._collect_project_keys(project_data, keys)
+        except Exception as exc:  # noqa: BLE001 — never crash boot
+            logger.warning(
+                "Referenced-key collection degraded",
+                {"error": str(exc)},
+            )
+
+        # Filesystem walk can be large; keep it off the event loop.
+        keys |= await asyncio.to_thread(self._storage_library_keys)
+        return keys
+
+    @classmethod
+    def _collect_project_keys(cls, value: Any, keys: Set[str]) -> None:
+        """Recursively harvest material keys from one persisted project doc."""
+        if isinstance(value, dict):
+            for field in ("materialId", "material_id"):
+                candidate = value.get(field)
+                if isinstance(candidate, str) and candidate.strip():
+                    keys.add(candidate.strip())
+            storage_key = value.get("storageKey")
+            if isinstance(storage_key, str) and storage_key.strip():
+                keys.add(Path(storage_key.strip()).stem)
+            for list_field in ("materials", "pendingMaterials"):
+                entries = value.get(list_field)
+                if isinstance(entries, list):
+                    for entry in entries:
+                        if not isinstance(entry, dict):
+                            continue
+                        entry_id = entry.get("id")
+                        if isinstance(entry_id, str) and entry_id.strip():
+                            keys.add(entry_id.strip())
+                        entry_key = entry.get("storageKey")
+                        if isinstance(entry_key, str) and entry_key.strip():
+                            keys.add(Path(entry_key.strip()).stem)
+            for nested in value.values():
+                cls._collect_project_keys(nested, keys)
+        elif isinstance(value, list):
+            for nested in value:
+                cls._collect_project_keys(nested, keys)
+        elif isinstance(value, str) and value.startswith(_STORAGE_URL_PREFIX):
+            keys.add(Path(value).stem)
+
+    def _storage_library_keys(self) -> Set[str]:
+        """File stems of the user material library under STORAGE_ROOT.
+
+        Poster thumbnail dirs are keyed by the stored-file stem, so every
+        upload/cached-library file contributes its stem as a live key.
+        """
+        keys: Set[str] = set()
+        try:
+            entries = list(self._root.iterdir())
+        except OSError:
+            return keys
+        for entry in entries:
+            if not entry.is_dir() or entry.name in _NON_LIBRARY_DIRS:
+                continue
+            for _dirpath, _dirnames, filenames in os.walk(entry):
+                for filename in filenames:
+                    keys.add(Path(filename).stem)
+        return keys
 
     # ------------------------------------------------------------------
     # Filesystem helpers
