@@ -147,7 +147,7 @@ export interface ReviewVisionFramesRequest {
   mode?: VisionMode;
 }
 
-/** `view_image` 的后端入口：看 1..6 张图，返回文字观察（不是图片）。 */
+/** `view_image` 的后端入口：看 1..`limits.max_images_per_call` 张图，返回文字观察（不是图片）。 */
 export async function describeVisionImages(
   body: DescribeVisionImagesRequest,
 ): Promise<VisionObservation> {

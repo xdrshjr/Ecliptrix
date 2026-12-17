@@ -179,6 +179,8 @@ contextWindow: config.contextWindowTokens ?? 128000,
     // 与 webCapabilities 同源注入（spec §7.2）：可用性自证与每回合出口预算都
     // 读这一份快照；缺席时工具按缺省限值工作，旧构造点不需要改动。
     hostCapabilities: config.hostCapabilities ?? undefined,
+    // 同上：`null`（探测失败）与 undefined 同义，工具层按出厂值 4 处理。
+    visionLimits: config.visionLimits ?? undefined,
     sourcingIntent,
     webCapabilities: config.webCapabilities ?? undefined,
   };

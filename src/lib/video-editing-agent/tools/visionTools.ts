@@ -1,6 +1,10 @@
 import { Type, type Static } from '@mariozechner/pi-ai';
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { ToolContext } from '../types';
+import {
+  VISION_DEFAULT_MAX_IMAGES,
+  VISION_MAX_IMAGES_CEILING,
+} from '@/types/agentVision';
 import type { VisionImageRef } from '@/types/agentVision';
 import { findMaterial } from './index';
 import { normalizeStorageKey, storageKeyForMaterial } from './storageKey';
@@ -23,7 +27,9 @@ import {
  *      服务端按白名单根做包含性校验（§4.4 的 R1–R6）。
  */
 
-const MAX_IMAGES = 6;
+/** `review_frames` 的 `count` 上限：后端 `FramesRequest.count` 是 `le=6`，
+ * 不受 `max_images_per_call` 约束（spec §2.3-6），因此不跟随视觉限额。 */
+const MAX_FRAME_COUNT = 6;
 
 const sourceKind = Type.Union([
   Type.Literal('material'), Type.Literal('cover'), Type.Literal('workspace'),
@@ -66,20 +72,26 @@ const imageRefParameters = Type.Object({
     description: 'Second to cut for source="frame" (default 0).' })),
 });
 
-const viewImageParameters = Type.Object({
-  images: Type.Array(imageRefParameters, {
-    minItems: 1, maxItems: MAX_IMAGES,
-    description: 'Images to review (1-6). Each needs a source and its id.',
-  }),
-  question: Type.String({ maxLength: 300, description:
-    'What to check, e.g. "is this the right subject, and is any text cut off?"' }),
-  mode: modeSchema,
-  checklist: Type.Optional(Type.Array(Type.Union([
-    Type.Literal('watermark'), Type.Literal('text_legible'),
-    Type.Literal('subject_match'), Type.Literal('safe_area'),
-    Type.Literal('quality'),
-  ]), { maxItems: 5, description: 'Optional checklist to report on explicitly.' })),
-});
+/**
+ * `view_image` 的参数 schema 工厂：`maxItems` 与描述跟随后端当前生效的
+ * `max_images_per_call`（docs/plans/vision-image-limit-sync/spec.md §2.3）。
+ */
+function buildViewImageParameters(maxImages: number) {
+  return Type.Object({
+    images: Type.Array(imageRefParameters, {
+      minItems: 1, maxItems: maxImages,
+      description: `Images to review (1-${maxImages}). Each needs a source and its id.`,
+    }),
+    question: Type.String({ maxLength: 300, description:
+      'What to check, e.g. "is this the right subject, and is any text cut off?"' }),
+    mode: modeSchema,
+    checklist: Type.Optional(Type.Array(Type.Union([
+      Type.Literal('watermark'), Type.Literal('text_legible'),
+      Type.Literal('subject_match'), Type.Literal('safe_area'),
+      Type.Literal('quality'),
+    ]), { maxItems: 5, description: 'Optional checklist to report on explicitly.' })),
+  });
+}
 
 const reviewFramesParameters = Type.Object({
   source: Type.Object({
@@ -100,14 +112,14 @@ const reviewFramesParameters = Type.Object({
     description: 'Start of the sampled window (default: 0).' })),
   end_seconds: Type.Optional(Type.Number({ minimum: 0, maximum: 86_400,
     description: 'End of the sampled window (default: full duration).' })),
-  count: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_IMAGES,
+  count: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_FRAME_COUNT,
     description: 'Frames to sample into the contact sheet (default 4).' })),
   question: Type.Optional(Type.String({ maxLength: 300, description:
     'What to check across the frames, e.g. "is any subtitle cut off?"' })),
   mode: modeSchema,
 });
 
-type ViewImageParams = Static<typeof viewImageParameters>;
+type ViewImageParams = Static<ReturnType<typeof buildViewImageParameters>>;
 type ReviewFramesParams = Static<typeof reviewFramesParameters>;
 type ImageRefParams = ViewImageParams['images'][number];
 type FrameSourceParams = ReviewFramesParams['source'];
@@ -168,31 +180,63 @@ function frameSource(
   };
 }
 
+/**
+ * 本回合 `view_image` 的单次图片上限。
+ *
+ * 来源只有一条：`ToolContext.visionLimits`（`/api/agent-vision/capabilities` 的
+ * 快照）。缺省 / `null` / 非有限数字 = 能力未知 → 后端出厂值 4（不是 6，否则
+ * 在默认设置 4 下会重现“合法构造却被 400 拒绝”的缺陷）；再夹到 `[1, 6]`。
+ */
+export function resolveMaxImages(
+  context: Pick<ToolContext, 'visionLimits'>,
+): number {
+  const raw = context.visionLimits?.maxImagesPerCall;
+  const value = typeof raw === 'number' && Number.isFinite(raw)
+    ? Math.trunc(raw) : VISION_DEFAULT_MAX_IMAGES;
+  return Math.min(Math.max(value, 1), VISION_MAX_IMAGES_CEILING);
+}
+
 export function createViewImageTool(
   context: ToolContext,
-): AgentTool<typeof viewImageParameters> {
+): AgentTool<ReturnType<typeof buildViewImageParameters>> {
+  const maxImages = resolveMaxImages(context);
+  const parameters = buildViewImageParameters(maxImages);
   return {
     name: 'view_image',
     label: 'View Image',
     description:
-      'Look at 1-6 images and return a TEXT observation (never the image). '
+      `Look at 1-${maxImages} images and return a TEXT observation (never the image). `
       + 'Copy storage_key verbatim from list_materials/get_timeline; never '
       + 'invent one.',
-    parameters: viewImageParameters,
-    execute: async (toolCallId: string, params: ViewImageParams) => {
+    parameters,
+    execute: async (
+      toolCallId: string,
+      params: Static<ReturnType<typeof buildViewImageParameters>>,
+    ) => {
       if (!params.images?.length) {
         return visionFailure(
           'invalid_argument',
-          { message: 'images must contain 1..6 entries' },
+          { message: `images must contain 1..${maxImages} entries` },
           'Pass one image per source, with the id a tool returned.',
+        );
+      }
+      // 超限本地拒绝、不发 HTTP：省掉一次必 400 的往返，且不再静默截断
+      // （截断会让模型以为每张都看过，实际漏看——那是“假观察”）。
+      if (params.images.length > maxImages) {
+        return visionFailure(
+          'invalid_argument',
+          {
+            message: `at most ${maxImages} images are allowed per call`,
+            limit: maxImages,
+          },
+          `Pass at most ${maxImages} images per call; split larger sets into separate view_image calls.`,
         );
       }
       return executeVisionTool(context, toolCallId, {
         path: '/describe',
         body: {
           project_id: context.projectId ?? null,
-          images: params.images.slice(0, MAX_IMAGES)
-            .map(ref => toImageRef(context, ref)),
+          images: params.images.map(ref => toImageRef(context, ref)),
           question: params.question,
           mode: params.mode ?? 'look',
           ...(params.checklist?.length ? { checklist: params.checklist } : {}),

@@ -24,6 +24,18 @@ export const VISION_CHECKLIST_ITEMS: readonly VisionChecklistItem[] = [
   'watermark', 'text_legible', 'subject_match', 'safe_area', 'quality',
 ];
 
+// ── 单次图片上限（唯一一份；server 快照与工具层共同 import） ──────────────
+
+/** `view_image` 单次可带图数的硬天花板 = 后端 `AGENT_VISION_INT_RANGES` 的上界。 */
+export const VISION_MAX_IMAGES_CEILING = 6;
+/** 后端出厂值 `max_images_per_call`；能力未知时的保守回落上限。 */
+export const VISION_DEFAULT_MAX_IMAGES = 4;
+
+/** `view_image` 等工具的运行时限额快照（来自 `/api/agent-vision/capabilities`）。 */
+export interface VisionLimitSnapshot {
+  maxImagesPerCall: number;
+}
+
 /**
  * 一张待审阅的图像。字段全部可选：不同 `source` 用不同标识，
  * 服务端按 `source` 决定读哪些字段（§4.4 的来源表）。

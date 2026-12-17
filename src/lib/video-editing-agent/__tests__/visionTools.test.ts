@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { MaterialItem, TimelineState } from '@/types';
 import type { ToolContext } from '../types';
@@ -327,5 +328,132 @@ describe('inspect_export', () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body)) as
       Record<string, unknown>;
     expect(body.composition_id).toBe('comp_2');
+  });
+});
+
+describe('image limit follows capabilities', () => {
+  function itemsOf(tool: { parameters?: unknown }): Record<string, unknown> {
+    const properties = (tool.parameters as { properties?: Record<string, unknown> })
+      ?.properties;
+    return (properties?.images ?? {}) as Record<string, unknown>;
+  }
+
+  it('defaults to 4 images when the context carries no visionLimits', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    const tool = createViewImageTool(makeContext());
+    expect(itemsOf(tool).maxItems).toBe(4);
+    expect(String(itemsOf(tool).description)).toContain('1-4');
+    expect(tool.description).toContain('Look at 1-4 images');
+  });
+
+  it('treats visionLimits: null the same as an absent snapshot', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    const tool = createViewImageTool(makeContext({ visionLimits: null }));
+    expect(itemsOf(tool).maxItems).toBe(4);
+    expect(tool.description).toContain('Look at 1-4 images');
+  });
+
+  it('follows the snapshot when the user raises the limit to 6 or lowers it to 1', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    const six = createViewImageTool(makeContext({
+      visionLimits: { maxImagesPerCall: 6 },
+    }));
+    expect(itemsOf(six).maxItems).toBe(6);
+    expect(String(itemsOf(six).description)).toContain('1-6');
+    expect(six.description).toContain('Look at 1-6 images');
+    const one = createViewImageTool(makeContext({
+      visionLimits: { maxImagesPerCall: 1 },
+    }));
+    expect(itemsOf(one).maxItems).toBe(1);
+    expect(one.description).toContain('Look at 1-1 images');
+  });
+
+  it('refuses 5 images locally when the limit is 4, without calling the backend', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    const result = await createViewImageTool(makeContext()).execute('over-1', {
+      images: Array.from({ length: 5 }, () => ({ source: 'cover' as const })),
+      question: 'all five?',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.details).toMatchObject({
+      success: false, error_code: 'invalid_argument', limit: 4,
+    });
+    expect(String(result.details.next_step)).toContain('4');
+  });
+
+  it('allows 6 images when the snapshot raises the limit to 6 (no truncation)', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    fetchMock.mockResolvedValue(jsonResponse({
+      success: true, data: { ok: true, verdict: 'pass', summary: 'ok' },
+    }));
+    await createViewImageTool(makeContext({
+      visionLimits: { maxImagesPerCall: 6 },
+    })).execute('edge-6', {
+      images: Array.from({ length: 6 }, () => ({ source: 'cover' as const })),
+      question: 'all six?',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body)) as {
+      images: unknown[];
+    };
+    expect(body.images).toHaveLength(6);
+  });
+
+  it('refuses 2 images locally when the snapshot lowers the limit to 1', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    const result = await createViewImageTool(makeContext({
+      visionLimits: { maxImagesPerCall: 1 },
+    })).execute('edge-1', {
+      images: [{ source: 'cover' }, { source: 'cover' }],
+      question: 'both?',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.details).toMatchObject({
+      success: false, error_code: 'invalid_argument', limit: 1,
+    });
+  });
+
+  it('sends all 4 images without slicing when the limit is 4', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    fetchMock.mockResolvedValue(jsonResponse({
+      success: true, data: { ok: true, verdict: 'pass', summary: 'ok' },
+    }));
+    await createViewImageTool(makeContext()).execute('exact-4', {
+      images: Array.from({ length: 4 }, () => ({ source: 'cover' as const })),
+      question: 'all four?',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body)) as {
+      images: unknown[];
+    };
+    expect(body.images).toHaveLength(4);
+  });
+
+  it('keeps the tool description under the 180-byte budget for every limit 1..6', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    for (let limit = 1; limit <= 6; limit += 1) {
+      const tool = createViewImageTool(makeContext({
+        visionLimits: { maxImagesPerCall: limit },
+      }));
+      expect(bytesOf(tool.description)).toBeLessThanOrEqual(180);
+    }
+  });
+
+  it('clamps resolveMaxImages across unknown and out-of-range inputs', async () => {
+    const { resolveMaxImages } = await import('../tools/visionTools');
+    expect(resolveMaxImages({})).toBe(4);
+    expect(resolveMaxImages({ visionLimits: null })).toBe(4);
+    expect(resolveMaxImages({
+      visionLimits: { maxImagesPerCall: Number.NaN },
+    })).toBe(4);
+    expect(resolveMaxImages({
+      visionLimits: { maxImagesPerCall: 7 },
+    })).toBe(6);
+    expect(resolveMaxImages({
+      visionLimits: { maxImagesPerCall: 0 },
+    })).toBe(1);
+    expect(resolveMaxImages({
+      visionLimits: { maxImagesPerCall: 3.9 },
+    })).toBe(3);
   });
 });

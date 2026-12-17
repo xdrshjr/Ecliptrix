@@ -5,6 +5,7 @@ import type { TtsFailure } from '@/lib/ttsErrors';
 import type { ResearchRunClient } from '@/lib/server/researchRunClient';
 import type { ToolkitTurnState } from '@/types/agentToolkit';
 import type { HostCapabilitySnapshot } from '@/types/agentHost';
+import type { VisionLimitSnapshot } from '@/types/agentVision';
 import type { SkillIndexEntry } from '@/types/agentSkills';
 import type { ScriptSegmentSnapshot } from './editorContextPrompt';
 import type { SourcingIntent } from './sourcingIntent';
@@ -205,6 +206,15 @@ export interface ToolContext {
    * （单元测试、旧调用方）不需要任何改动。
    */
   hostCapabilities?: HostCapabilitySnapshot;
+  /**
+   * 视觉审阅的单次图片上限快照（`/api/agent-vision/capabilities` 的
+   * `limits.max_images_per_call`，docs/plans/vision-image-limit-sync/spec.md）。
+   *
+   * 可选且缺省 undefined / null 同义 = 能力未知 → `view_image` 按后端出厂值
+   * `VISION_DEFAULT_MAX_IMAGES`（4）处理；`null` 也接受，使“探测失败”的单测
+   * 可以直接传 `null` 而不必 cast。
+   */
+  visionLimits?: VisionLimitSnapshot | null;
   /**
    * 工程「全片默认音色」快照（界面左侧「全片默认音色」底栏的值，持久化在
    * `content.defaultVoiceId`，由前端请求体透传）。TTS 工具的缺省音色取它：
@@ -609,6 +619,12 @@ export interface VideoEditingAgentConfig {
    * 缺省 undefined = 不声明任何本机能力（旧调用方行为不变）。
    */
   hostCapabilities?: HostCapabilitySnapshot | null;
+  /**
+   * 视觉能力快照（`GET /api/agent-vision/capabilities` 的归一化结果）。
+   * 原样注入 `ToolContext.visionLimits`；`null`（探测失败）经 agent 构造变为
+   * undefined，`view_image` 按出厂值 4 处理（spec §2.4）。
+   */
+  visionLimits?: VisionLimitSnapshot | null;
   llmApiUrl: string;
   llmApiKey: string;
   llmModel: string;
