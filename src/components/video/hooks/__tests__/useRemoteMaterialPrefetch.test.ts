@@ -391,6 +391,42 @@ describe('useRemoteMaterialPrefetch', () => {
       .map((c) => c[1])
       .find((p) => p.cacheStatus === 'failed');
     expect(failedPatch?.cacheError).toBe('ffmpeg blew up');
+    // 轮询期间发现缓存失效：必须清掉旧 cacheUrl / storageKey。
+    expect(failedPatch?.cacheUrl).toBeUndefined();
+    expect(failedPatch?.storageKey).toBeUndefined();
+  });
+
+  it('clears stale cacheUrl when terminal result is missing', async () => {
+    const adapter = makeAdapter({
+      source: 'freesound',
+      source_id: '2468',
+      material_id: 'mid-1',
+      status: 'missing',
+      error_message: 'cached_file_missing',
+    });
+    const onPatch = vi.fn();
+    renderHook(() =>
+      useRemoteMaterialPrefetch(
+        [makeMaterial({
+          cacheUrl: '/api/storage/files/cached_materials/freesound/2468.mp3',
+          storageKey: 'cached_materials/freesound/2468.mp3',
+          metadata: { source: 'freesound', sourceId: '2468' },
+        })],
+        onPatch,
+        { adapter },
+      ),
+    );
+    await waitFor(() => {
+      expect(onPatch).toHaveBeenCalledWith(
+        'm1',
+        expect.objectContaining({ cacheStatus: 'failed' }),
+      );
+    });
+    const failedPatch = onPatch.mock.calls
+      .map((c) => c[1])
+      .find((p) => p.cacheStatus === 'failed');
+    expect(failedPatch?.cacheUrl).toBeUndefined();
+    expect(failedPatch?.storageKey).toBeUndefined();
   });
 
   it('aborts in-flight pollers on unmount', async () => {

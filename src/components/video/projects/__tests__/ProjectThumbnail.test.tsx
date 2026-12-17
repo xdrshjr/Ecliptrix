@@ -5,8 +5,13 @@ import ProjectThumbnail from '../ProjectThumbnail';
 import ProjectCard from '../ProjectCard';
 import { LocaleProvider } from '@/contexts/LocaleContext';
 import { getTranslations } from '@/lib/i18n';
+import { clearThumbnailFailureMemory } from '../thumbnailFailureMemory';
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => {
+  cleanup();
+  clearThumbnailFailureMemory();
+  vi.useRealTimers();
+});
 
 describe('项目卡片缩略图', () => {
   it('已有封面优先，失败后才尝试项目首片', () => {
@@ -16,59 +21,46 @@ describe('项目卡片缩略图', () => {
     fireEvent.error(cover);
     const automatic = container.querySelector('img')!;
     expect(automatic.getAttribute('src')).toBe('/api/video-projects/%E9%A1%B9%E7%9B%AE%2Fid/thumbnail?v=%E6%97%B6%E9%97%B4');
-    fireEvent.error(cover);
-    expect(container.querySelector('img')).toBe(automatic);
-    fireEvent.load(automatic);
-    expect(automatic.getAttribute('loading')).toBe('lazy');
-    expect(automatic.getAttribute('decoding')).toBe('async');
-    expect(automatic.getAttribute('alt')).toBe('');
-    expect(automatic.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.error(automatic);
+    expect(container.querySelector('img')).toBeNull();
   });
 
-  it('自动图失败先显示占位，三秒后只重试一次', () => {
+  it('自动图 error → 立即占位且不再出现 <img>，推进 30s 仍无重试', () => {
     vi.useFakeTimers();
     const { container } = render(<ProjectThumbnail projectId="p" updatedAt="v" />);
     const first = container.querySelector('img')!;
     fireEvent.error(first);
     expect(container.querySelector('img')).toBeNull();
-    act(() => vi.advanceTimersByTime(2999));
-    expect(container.querySelector('img')).toBeNull();
-    act(() => vi.advanceTimersByTime(1));
-    const retry = container.querySelector('img')!;
-    expect(retry.getAttribute('src')).toContain('&retry=1');
-    fireEvent.error(first);
-    expect(container.querySelector('img')).toBe(retry);
-    fireEvent.error(retry);
     act(() => vi.advanceTimersByTime(30000));
     expect(container.querySelector('img')).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('加载成功后不再重试，卸载时清除定时器', () => {
-    vi.useFakeTimers();
+  it('同 (projectId, updatedAt) 重挂载不发 <img>；updatedAt 改变后重新请求一次', () => {
     const first = render(<ProjectThumbnail projectId="p" updatedAt="v" />);
     const image = first.container.querySelector('img')!;
-    fireEvent.load(image);
     fireEvent.error(image);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(first.container.querySelector('img')).toBeNull();
     first.unmount();
-    const second = render(<ProjectThumbnail projectId="q" updatedAt="v" />);
-    fireEvent.error(second.container.querySelector('img')!);
-    expect(vi.getTimerCount()).toBe(1);
+
+    const second = render(<ProjectThumbnail projectId="p" updatedAt="v" />);
+    expect(second.container.querySelector('img')).toBeNull();
     second.unmount();
-    expect(vi.getTimerCount()).toBe(0);
+
+    const fresh = render(<ProjectThumbnail projectId="p" updatedAt="v2" />);
+    const freshImage = fresh.container.querySelector('img')!;
+    expect(freshImage.getAttribute('src')).toBe('/api/video-projects/p/thumbnail?v=v2');
   });
 
-  it('项目或版本切换后重置来源，旧事件与定时器不会串图', () => {
-    vi.useFakeTimers();
-    const { container, rerender } = render(<ProjectThumbnail key="p:v" projectId="p" updatedAt="v" />);
-    const old = container.querySelector('img')!;
-    fireEvent.error(old);
-    rerender(<ProjectThumbnail key="q:v2" projectId="q" updatedAt="v2" />);
-    fireEvent.error(old);
-    act(() => vi.advanceTimersByTime(3000));
-    expect(container.querySelector('img')!.getAttribute('src')).toBe('/api/video-projects/q/thumbnail?v=v2');
-    expect(vi.getTimerCount()).toBe(0);
+  it('coverUrl 失败仍可尝试自动图一次（未被抑制时）', () => {
+    const { container } = render(<ProjectThumbnail projectId="p" updatedAt="v" coverUrl="/cover.png" />);
+    fireEvent.error(container.querySelector('img')!);
+    const automatic = container.querySelector('img')!;
+    expect(automatic.getAttribute('src')).toBe('/api/video-projects/p/thumbnail?v=v');
+    expect(automatic.getAttribute('loading')).toBe('lazy');
+    expect(automatic.getAttribute('decoding')).toBe('async');
+    expect(automatic.getAttribute('alt')).toBe('');
+    expect(automatic.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('卡片图片仍能打开项目，菜单重命名与删除不误触打开', () => {

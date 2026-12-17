@@ -10,6 +10,7 @@ import {
   useRemoteMaterialPrefetch,
   type RemoteMaterialPatch,
 } from './useRemoteMaterialPrefetch';
+import { useMaterialCacheRevalidation } from './useMaterialCacheRevalidation';
 import { useLocalMaterialDownload } from './useLocalMaterialDownload';
 import { deleteMaterialDerived } from '../lib/api/materialCacheClient';
 import { filmstripCache } from '../lib/filmstrip/filmstripCache';
@@ -626,6 +627,8 @@ export const useMaterialManagement = (taskId: string, initialMaterials: Material
     // mirror fields land in the React useState path consistently.
     onPatchPreviewProxy: patchMaterialCache,
   });
+  // 打开项目时批量复核持久化的 ready 缓存引用（死 cacheUrl 清理 + 远程源回填）。
+  useMaterialCacheRevalidation(materials, patchMaterialCache);
 
   // Round-2 client-side preview download (spec §3.3.3): derive the set of
   // timeline-referenced *video + audio* materialIds (C2: image excluded — it

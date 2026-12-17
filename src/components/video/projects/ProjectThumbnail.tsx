@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { isThumbnailSuppressed, markThumbnailFailed } from './thumbnailFailureMemory';
 
 interface ProjectThumbnailProps {
   projectId: string;
@@ -10,7 +11,6 @@ interface ProjectThumbnailProps {
 
 interface ThumbnailState {
   phase: 'explicit' | 'automatic' | 'placeholder';
-  attempt: number;
   loaded: boolean;
 }
 
@@ -23,9 +23,23 @@ function gradientFromId(id: string): string {
   return `linear-gradient(135deg, hsl(${hue} 60% 55%) 0%, hsl(${(hue + 60) % 360} 60% 45%) 100%)`;
 }
 
-function useThumbnailState(coverUrl: ProjectThumbnailProps['coverUrl']) {
+function initialPhase(
+  projectId: string,
+  coverUrl: ProjectThumbnailProps['coverUrl'],
+  updatedAt: string,
+): ThumbnailState['phase'] {
+  if (coverUrl?.trim()) return 'explicit';
+  if (isThumbnailSuppressed(projectId, updatedAt)) return 'placeholder';
+  return 'automatic';
+}
+
+function useThumbnailState(
+  projectId: string,
+  coverUrl: ProjectThumbnailProps['coverUrl'],
+  updatedAt: string,
+) {
   const [state, setState] = useState<ThumbnailState>(() => ({
-    phase: coverUrl?.trim() ? 'explicit' : 'automatic', attempt: 0, loaded: false,
+    phase: initialPhase(projectId, coverUrl, updatedAt), loaded: false,
   }));
   const current = useRef(state);
   const mounted = useRef(true);
@@ -39,24 +53,21 @@ function useThumbnailState(coverUrl: ProjectThumbnailProps['coverUrl']) {
     return () => { mounted.current = false; };
   }, []);
 
-  useEffect(() => {
-    if (state.phase !== 'placeholder' || state.attempt !== 0) return;
-    const timer = setTimeout(() => {
-      if (mounted.current && current.current === state) {
-        const next: ThumbnailState = { phase: 'automatic', attempt: 1, loaded: false };
-        current.current = next;
-        setState(next);
-      }
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [state]);
-
   const isCurrent = () => mounted.current && current.current.phase === state.phase
-    && current.current.attempt === state.attempt && !current.current.loaded;
+    && !current.current.loaded;
   const onError = () => {
     if (!isCurrent()) return;
-    changeState({ phase: state.phase === 'explicit' ? 'automatic' : 'placeholder',
-      attempt: state.attempt, loaded: false });
+    if (state.phase === 'explicit') {
+      // 封面失败先尝试项目首片；已被失败记忆抑制时直接占位，不发请求。
+      const nextPhase = isThumbnailSuppressed(projectId, updatedAt)
+        ? 'placeholder' : 'automatic';
+      changeState({ phase: nextPhase, loaded: false });
+      return;
+    }
+    if (state.phase === 'automatic') {
+      markThumbnailFailed(projectId, updatedAt);
+    }
+    changeState({ phase: 'placeholder', loaded: false });
   };
   const onLoad = () => {
     if (isCurrent()) changeState({ ...state, loaded: true });
@@ -65,9 +76,9 @@ function useThumbnailState(coverUrl: ProjectThumbnailProps['coverUrl']) {
 }
 
 export default function ProjectThumbnail({ projectId, coverUrl, updatedAt }: ProjectThumbnailProps) {
-  const { state, onError, onLoad } = useThumbnailState(coverUrl);
+  const { state, onError, onLoad } = useThumbnailState(projectId, coverUrl, updatedAt);
   const automaticUrl = `/api/video-projects/${encodeURIComponent(projectId)}/thumbnail?v=${encodeURIComponent(updatedAt)}`;
-  const src = state.phase === 'explicit' ? coverUrl! : `${automaticUrl}${state.attempt ? '&retry=1' : ''}`;
+  const src = state.phase === 'explicit' ? coverUrl! : automaticUrl;
 
   return (
     <div className="absolute inset-0" style={{ backgroundImage: gradientFromId(projectId) }} aria-hidden="true">
@@ -78,8 +89,9 @@ export default function ProjectThumbnail({ projectId, coverUrl, updatedAt }: Pro
       </div>
       {state.phase !== 'placeholder' && (
         // 原生 img 保留同源接口的 no-store 和有界错误回退语义。
+        // 自动图的失败态由失败记忆抑制，不再做 3 秒盲重试（spec §3.5）。
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={`${state.phase}:${state.attempt}`} src={src} alt="" aria-hidden="true"
+        <img key={state.phase} src={src} alt="" aria-hidden="true"
           width={640} height={360} loading="lazy" decoding="async"
           className={`absolute inset-0 w-full h-full object-cover ${state.loaded ? 'opacity-100' : 'opacity-0'}`}
           onLoad={onLoad}

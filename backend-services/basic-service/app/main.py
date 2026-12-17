@@ -129,6 +129,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # 回收站超期清理的唯一触发点（审计 #13 / 评审 R-07）；实现见 trash_purge。
     from app.services.trash_purge import purge_expired_trash_on_startup
     await purge_expired_trash_on_startup()
+    from app.services.material_download_service import recover_cached_materials_on_startup
+    await recover_cached_materials_on_startup()
 
     # Initialize system settings service (load from the database into cache)
     try:

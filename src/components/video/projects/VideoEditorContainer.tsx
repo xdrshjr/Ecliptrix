@@ -25,6 +25,7 @@ import {
 } from './hydrateTimeline';
 import { repairDerivedMaterialIdentity, repairInheritedSegmentMembership } from '../lib/derivedMaterial';
 import { recoverSentenceVideoGeneration } from './recoverSentenceVideoGeneration';
+import { collectStaleCacheRefs, repairTimelineItemMediaRefs } from '../lib/cacheRevalidation';
 
 /** Convert a value that was persisted as JSON back into a `Date`. Returns
  *  `undefined` for unparseable input so callers can fall back. */
@@ -198,6 +199,27 @@ const VideoEditorContainer: React.FC<VideoEditorContainerProps> = ({
           ),
           ...(conversations !== undefined ? { conversations } : {}),
         } as VideoEditingTaskContent;
+        // 打开项目时同步清理时间线快照中的死缓存引用（spec §3.4 RV-04）：
+        // 在 setContent 之前完成，避免首帧就把死 cacheUrl 交给 filmstrip/波形。
+        const clearedCacheRefs = collectStaleCacheRefs(
+          Array.isArray(data.materials) ? (data.materials as MaterialItem[]) : [],
+        );
+        if (clearedCacheRefs.size > 0) {
+          const timelineStore = useTimelineStore.getState();
+          const storedTimeline = timelineStore.exportToData();
+          const repairedTimeline = repairTimelineItemMediaRefs(storedTimeline, clearedCacheRefs);
+          if (repairedTimeline !== storedTimeline) {
+            timelineStore.importFromData(repairedTimeline);
+          }
+          const uiState = hydrated.uiState;
+          if (uiState?.currentTimelineState) {
+            const repairedState = repairTimelineItemMediaRefs(
+              uiState.currentTimelineState, clearedCacheRefs);
+            if (repairedState !== uiState.currentTimelineState) {
+              hydrated.uiState = { ...uiState, currentTimelineState: repairedState };
+            }
+          }
+        }
         setContent(hydrated);
         setLoading(false);
         announceHydration(hydration);

@@ -13,7 +13,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.logger import get_logger
 from app.services.material_download_service import get_material_download_service
@@ -93,6 +93,64 @@ class MaterialIngestResultEntry(BaseModel):
 class MaterialIngestResponse(BaseModel):
     success: bool
     items: List[MaterialIngestResultEntry]
+
+
+class MaterialRevalidateItem(BaseModel):
+    """单条待复核的持久化缓存引用；至少给出三类定位键之一。"""
+    model_config = {'extra': 'forbid'}
+    source: Optional[str] = Field(default=None, max_length=64)
+    source_id: Optional[str] = Field(default=None, max_length=256)
+    url: Optional[str] = Field(default=None, max_length=4096)
+    cache_url: Optional[str] = Field(default=None, max_length=4096)
+
+    @model_validator(mode="after")
+    def _require_locating_key(self) -> "MaterialRevalidateItem":
+        has_pair = bool((self.source or "").strip()) and bool((self.source_id or "").strip())
+        has_url = bool((self.url or "").strip())
+        has_cache = bool((self.cache_url or "").strip())
+        if not (has_pair or has_url or has_cache):
+            raise ValueError(
+                "each item needs (source, source_id), url, or cache_url")
+        return self
+
+
+class MaterialRevalidateRequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    items: List[MaterialRevalidateItem] = Field(..., max_length=200)
+
+
+class MaterialRevalidateEntry(BaseModel):
+    index: int
+    source: str
+    source_id: str
+    status: str
+    local_url: Optional[str] = None
+    remote_url: Optional[str] = None
+    error_message: Optional[str] = None
+
+
+class MaterialRevalidateResponse(BaseModel):
+    success: bool
+    items: List[MaterialRevalidateEntry]
+
+
+@router.post("/revalidate", response_model=MaterialRevalidateResponse)
+async def revalidate_materials(
+    request: MaterialRevalidateRequest,
+) -> MaterialRevalidateResponse:
+    """批量复核持久化的 cacheStatus='ready' 缓存引用（不触发下载）。"""
+    if not request.items:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="items must be a non-empty list",
+        )
+    svc = get_material_download_service()
+    payload = [item.model_dump() for item in request.items]
+    results = await svc.revalidate_async(payload)
+    return MaterialRevalidateResponse(
+        success=True,
+        items=[MaterialRevalidateEntry(**entry) for entry in results],
+    )
 
 
 @router.post("/ingest", response_model=MaterialIngestResponse)

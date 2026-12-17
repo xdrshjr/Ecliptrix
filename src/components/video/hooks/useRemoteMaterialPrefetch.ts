@@ -418,6 +418,10 @@ export function useRemoteMaterialPrefetch(
         }
         if (nextStatus === 'failed') {
           patch.cacheError = r.error_message ?? 'cache failed';
+          // 轮询期间才发现缓存失效：清掉旧 cacheUrl / storageKey，避免继续被
+          // selectPlaybackUrl 首选用死链（spec §3.6）。
+          patch.cacheUrl = undefined;
+          patch.storageKey = undefined;
         }
         patchRef.current(targetId, patch);
         // C4 hydrate — if the ingest/lookup row already carries a

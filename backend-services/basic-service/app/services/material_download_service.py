@@ -290,6 +290,33 @@ class MaterialDownloadService:
             self._lookup_impl(url=url, source=source, source_id=source_id)
         )
 
+    async def _find_row(
+        self,
+        session: AsyncSession,
+        *,
+        url: Optional[str] = None,
+        source: Optional[str] = None,
+        source_id: Optional[str] = None,
+    ) -> Optional[CachedMaterial]:
+        """按 (source, source_id) 优先、source_url 兜底查一行（不校验文件）。"""
+        row = None
+        if source and source_id:
+            stmt = select(CachedMaterial).where(
+                CachedMaterial.source == source,
+                CachedMaterial.source_id == str(source_id),
+            )
+            result = await session.execute(stmt)
+            row = result.scalar_one_or_none()
+        if row is None and url:
+            stmt = (
+                select(CachedMaterial)
+                .where(CachedMaterial.source_url == url)
+                .order_by(CachedMaterial.created_at.desc())
+            )
+            result = await session.execute(stmt)
+            row = result.scalars().first()
+        return row
+
     async def _lookup_impl(
         self,
         url: Optional[str] = None,
@@ -300,22 +327,14 @@ class MaterialDownloadService:
             return None
         assert self._session_factory is not None
         async with self._session_factory() as session:
-            row = None
-            if source and source_id:
-                stmt = select(CachedMaterial).where(
-                    CachedMaterial.source == source,
-                    CachedMaterial.source_id == str(source_id),
+            row = await self._find_row(
+                session, url=url, source=source, source_id=source_id)
+            if row is not None and self._heal_stale_ready_row(row):
+                await session.commit()
+                logger.warning(
+                    f"cached_materials 自愈：source={row.source} id={row.source_id} "
+                    "文件缺失，已置 failed(cached_file_missing)"
                 )
-                result = await session.execute(stmt)
-                row = result.scalar_one_or_none()
-            if row is None and url:
-                stmt = (
-                    select(CachedMaterial)
-                    .where(CachedMaterial.source_url == url)
-                    .order_by(CachedMaterial.created_at.desc())
-                )
-                result = await session.execute(stmt)
-                row = result.scalars().first()
             return row
 
     def local_url_for(self, row: Optional[CachedMaterial]) -> Optional[str]:
@@ -530,10 +549,161 @@ class MaterialDownloadService:
                 if path.is_file() and generated and resolved not in ready:
                     path.unlink(missing_ok=True)
             for row in rows:
-                if row.status == "ready" and not Path(row.local_path or "").is_file():
-                    row.status = "failed"
-                    row.error_message = "cached_file_missing"
+                self._heal_stale_ready_row(row)
             await session.commit()
+
+    def _missing_local_file(self, row) -> bool:
+        """local_path 为空/空白、不存在、是目录或断链。"""
+        local_path = (row.local_path or "").strip()
+        if not local_path:
+            return True
+        try:
+            return not Path(local_path).is_file()
+        except OSError:
+            return True
+
+    def _heal_stale_ready_row(self, row) -> bool:
+        """ready 且 local_path 缺失 → failed + cached_file_missing。"""
+        if (row.status or "") != "ready":
+            return False
+        if not self._missing_local_file(row):
+            return False
+        row.status = "failed"
+        row.error_message = "cached_file_missing"
+        return True
+
+    async def recover_cached_materials_async(self) -> Dict[str, int]:
+        """启动恢复：对所有 source 的 ready 行做文件存在性复核。"""
+        return await self._dispatch(self._recover_cached_materials())
+
+    async def _recover_cached_materials(self) -> Dict[str, int]:
+        assert self._session_factory is not None
+        async with self._session_factory() as session:
+            rows = (await session.execute(select(CachedMaterial).where(
+                CachedMaterial.status == "ready"))).scalars().all()
+            repaired: Dict[str, int] = {}
+            for row in rows:
+                if self._heal_stale_ready_row(row):
+                    key = row.source or ""
+                    repaired[key] = repaired.get(key, 0) + 1
+            if repaired:
+                await session.commit()
+        total = sum(repaired.values())
+        detail = f"（{repaired}）" if repaired else ""
+        logger.info(
+            f"cached_materials 启动复核：检查 {len(rows)} 行，修复 {total} 行{detail}")
+        return repaired
+
+    async def revalidate_async(self, items: list) -> list:
+        """批量复核持久化的缓存引用；不触发下载、不创建行、不删除文件。"""
+        return await self._dispatch(self._revalidate_impl(items))
+
+    async def _revalidate_impl(self, items: list) -> list:
+        assert self._session_factory is not None
+        results = []
+        async with self._session_factory() as session:
+            healed = False
+            for index, item in enumerate(items):
+                row = await self._find_revalidate_row(session, item)
+                if row is None:
+                    results.append(self._revalidate_missing(index, item))
+                    continue
+                if self._heal_stale_ready_row(row):
+                    healed = True
+                results.append(self._revalidate_entry(index, row))
+            if healed:
+                await session.commit()
+        return results
+
+    @staticmethod
+    def _revalidate_missing(index: int, item: dict) -> dict:
+        return {
+            "index": index,
+            "source": item.get("source") or "",
+            "source_id": item.get("source_id") or "",
+            "status": "missing",
+            "local_url": None,
+            "remote_url": None,
+            "error_message": None,
+        }
+
+    def _revalidate_entry(self, index: int, row) -> dict:
+        remote = row.source_url or ""
+        return {
+            "index": index,
+            "source": row.source or "",
+            "source_id": row.source_id or "",
+            "status": row.status or "",
+            "local_url": self.local_url_for(row),
+            "remote_url":
+                remote if remote.startswith(("http://", "https://")) else None,
+            "error_message":
+                row.error_message if (row.status or "") == "failed" else None,
+        }
+
+    async def _find_revalidate_row(self, session, item: dict):
+        """三级定位：复合键 → url → cache_url 磁盘/字符串匹配。"""
+        source = (item.get("source") or "").strip()
+        source_id = (item.get("source_id") or "").strip()
+        url = (item.get("url") or "").strip()
+        cache_url = (item.get("cache_url") or "").strip()
+        row = None
+        if source and source_id:
+            row = await self._find_row(session, source=source, source_id=source_id)
+        if row is None and url:
+            row = await self._find_row(session, url=url)
+        if row is None and cache_url:
+            row = await self._find_row_by_cache_url(session, cache_url)
+        return row
+
+    @staticmethod
+    def _cache_url_parts(cache_url: str):
+        """解析 /api/storage/files/cached_materials/<source>/<file> 段。"""
+        try:
+            parsed_path = urlparse(cache_url).path or cache_url
+        except Exception:
+            return None
+        marker = "/api/storage/files/cached_materials/"
+        idx = parsed_path.find(marker)
+        if idx == -1:
+            return None
+        rel = unquote(parsed_path[idx + len(marker):]).strip().lstrip("/")
+        parts = [p for p in rel.replace("\\", "/").split("/") if p]
+        if len(parts) < 2 or ".." in parts:
+            return None
+        return parts[0], parts[-1]
+
+    async def _find_row_by_cache_url(self, session, cache_url: str):
+        """同 source、同父目录（磁盘解析成功时）按 local_path 文件名匹配 ready 行。"""
+        parts = self._cache_url_parts(cache_url)
+        if parts is None:
+            return None
+        source_segment, file_name = parts
+        rows = (await session.execute(
+            select(CachedMaterial).where(
+                CachedMaterial.source == source_segment,
+                CachedMaterial.status == "ready",
+            ).order_by(CachedMaterial.created_at.desc())
+        )).scalars().all()
+        disk_path = self._resolve_cache_url_to_disk(cache_url)
+        disk_resolved = Path(disk_path).resolve() if disk_path else None
+        expected = f"/api/storage/files/cached_materials/{source_segment}/{file_name}"
+        for row in rows:
+            local = (row.local_path or "").strip()
+            if not local or Path(local).name != file_name:
+                continue
+            if disk_resolved is not None:
+                try:
+                    if Path(local).resolve() == disk_resolved:
+                        return row
+                except OSError:
+                    continue
+                continue
+            derived = ("/api/storage/files/cached_materials/"
+                       f"{(row.source or 'url').strip() or 'url'}/{Path(local).name}")
+            if derived == expected:
+                return row
+        return None
 
     async def _store_research(self, path, digest, extension, url):
         import hashlib
@@ -894,3 +1064,11 @@ def get_material_download_service() -> MaterialDownloadService:
     if _service_singleton is None:
         _service_singleton = MaterialDownloadService()
     return _service_singleton
+
+
+async def recover_cached_materials_on_startup() -> None:
+    """启动时复核 cached_materials：失败只记日志，永不抛出（不阻塞启动）。"""
+    try:
+        await get_material_download_service().recover_cached_materials_async()
+    except Exception as exc:  # noqa: BLE001 — 启动复核失败不得阻塞启动
+        logger.error(f"cached_materials 启动复核失败（不阻塞启动）: {exc}", exc_info=True)
