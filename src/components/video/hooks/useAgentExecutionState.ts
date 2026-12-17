@@ -65,7 +65,11 @@ export interface AgentExecutionState {
   currentTool: ToolCallRecord | null;
   /** Accumulated text content from text_delta events. */
   pendingMessage: string;
-  /** The error that ended execution, if status is 'error'. */
+  /**
+   * The error that ended execution, if status is 'error'.
+   * 服务端报告的失败（SSE `error`，如 `tool_failures`）同样以 `status: 'error'` 结束，
+   * 但此字段为 `null`：助手消息正文已带本地化原因，`TimelineChatPanel` 不应再显示第二张泛化错误卡。
+   */
   error: StreamError | null;
   /** Whether the agent is in the thinking phase. */
   isThinking: boolean;
@@ -198,6 +202,9 @@ export function useAgentExecutionState() {
   const isMountedRef = useRef(false);
   // Clears the watchdog timer of each pending `finishing` wait.
   const pendingWatchdogsRef = useRef(new Set<() => void>());
+  // 本次执行是否收到过服务端 SSE `error` 事件（协议终态失败）。
+  // SSEStreamManager 在流正常收尾时仍然调 onComplete，不能用「流结束」当成功。
+  const sawServerErrorRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -270,8 +277,14 @@ export function useAgentExecutionState() {
           break;
 
         case 'thinking_end':
-        case 'error':
         case 'agent_end':
+          updateState({ isThinking: false });
+          break;
+
+        case 'error':
+          // 协议约定：SSE `error` 是本回合的终态失败（见 types.ts AgentStreamErrorCode 注释）。
+          // 流随后可能仍以 agent_end/[DONE] 正常收尾——记住它，让 onComplete 报 error。
+          sawServerErrorRef.current = true;
           updateState({ isThinking: false });
           break;
 
@@ -359,6 +372,7 @@ export function useAgentExecutionState() {
 
       // Reset accumulated text
       accumulatedTextRef.current = '';
+      sawServerErrorRef.current = false;
       paramsRef.current = params;
       executionIdRef.current += 1;
 
@@ -381,7 +395,10 @@ export function useAgentExecutionState() {
         onEvent: (event) => handleEvent(event, params.onEvent),
 
         onComplete: () => {
-          void finishExecution(params.onComplete, { status: 'completed' }, params.onFinishingTimeout);
+          const terminal: Partial<AgentExecutionState> = sawServerErrorRef.current
+            ? { status: 'error', error: null }
+            : { status: 'completed' };
+          void finishExecution(params.onComplete, terminal, params.onFinishingTimeout);
         },
 
         onError: (error) => {
@@ -401,6 +418,8 @@ export function useAgentExecutionState() {
 
         onRestart: () => {
           // The reconnect re-runs the turn: drop the abandoned attempt's text.
+          // 重连会把整个回合从头重跑：被放弃那次的 error 事件不属于新尝试。
+          sawServerErrorRef.current = false;
           accumulatedTextRef.current = '';
           updateState({ pendingMessage: '' });
           params.onRestart?.();
@@ -463,6 +482,7 @@ export function useAgentExecutionState() {
     }
     managerRef.current = null;
     accumulatedTextRef.current = '';
+    sawServerErrorRef.current = false;
     executionIdRef.current += 1;
     setState(INITIAL_STATE);
   }, [setState]);

@@ -427,6 +427,11 @@ export type AgentOperation =
  * Why an agent run failed, carried on SSE `error` events so the client can
  * show a localised, actionable message. Older clients ignore it and show
  * `message`.
+ *
+ * 契约：`error` 是本回合的**终态失败**信号——发送它意味着本回合以失败结束。
+ * 发送方随后仍可以发 `agent_end` / `[DONE]` 正常收尾 SSE 流，但客户端不得把它
+ * 理解为成功完成（必须归类为 `executionStatus: 'error'`，且不得再触发自动续跑 / 自动压缩）。
+ * 未来若需要「可恢复、非终态」的提示事件，必须新增独立事件类型（例如 `warning`），不得复用 `error`。
  */
 export type AgentStreamErrorCode =
   | 'provider_auth'
@@ -474,6 +479,10 @@ export type SSEEvent =
       operation: AgentOperation | null;
     }
   | { type: 'script_delta'; content: string }
+  /**
+   * 终态失败事件（见 AgentStreamErrorCode 契约注释）：收到任意一条 `error`
+   * 即表示本回合失败，即使流随后以 `agent_end` / `[DONE]` 正常收尾。
+   */
   | {
       type: 'error'; message: string; code?: AgentStreamErrorCode;
       cause?: TtsFailure;

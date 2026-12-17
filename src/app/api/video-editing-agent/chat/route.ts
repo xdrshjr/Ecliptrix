@@ -287,12 +287,21 @@ export async function POST(request: NextRequest) {
     const stream = new ReadableStream({
       async start(controller) {
         let eventIdCounter = 0;
+        /**
+         * 本回合是否已向客户端发出过 SSE `error` 事件（协议上的终态失败事实）。
+         * 熔断(tool_failures)、供应商错误、空响应、server_timeout 与兜底 agent_error 都会经过这里；
+         * 只要出现过一次，收尾就不能再记 “completed successfully”。
+         */
+        let runFailed = false;
 
         const send = (data: SSEEvent | string) => {
           try {
             const currentId = eventIdCounter++;
             const payload = typeof data === 'string' ? data : JSON.stringify(data);
             controller.enqueue(encoder.encode(`id: ${currentId}\ndata: ${payload}\n\n`));
+            // 只在 enqueue 成功（客户端确实收到）之后置位：controller 已关闭时 enqueue 抛错被吞，
+            // 客户端从未收到该 error 事件，不得据此把收尾日志写成失败。
+            if (typeof data !== 'string' && data.type === 'error') runFailed = true;
           } catch {
             // Controller may be closed
           }
@@ -602,7 +611,11 @@ export async function POST(request: NextRequest) {
             try { trackUnsub(); } catch { /* already unsubscribed */ }
           }
 
-          console.log('[VideoEditingAgent] Agent completed successfully');
+          if (runFailed) {
+            console.warn('[VideoEditingAgent] Agent ended with an error event — not a successful completion');
+          } else {
+            console.log('[VideoEditingAgent] Agent completed successfully');
+          }
         } catch (error: unknown) {
           const message = error instanceof Error ? error.message : String(error);
 
