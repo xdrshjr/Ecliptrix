@@ -29,8 +29,9 @@ import { resolveModelFormat } from './modelFormat';
 import { withIsolatedSignal } from './abortSignals';
 
 export { resolveModelFormat };
-import { buildSystemPrompt, L0_PROMPT_CHAR_CEILING } from './systemPrompt';
-import { readScriptSegments, formatScriptSegments } from './editorContextPrompt';
+import { L0_PROMPT_CHAR_CEILING } from './systemPrompt';
+import { assembleL0SystemPrompt, formatTailLogFields } from './systemPromptTail';
+import { readScriptSegments } from './editorContextPrompt';
 import { skillAvailability } from './skillContext';
 import { convertToAgentMessages } from './messageConverter';
 import { HISTORY_CHAR_BUDGET, compactHistoryForModel } from './historyBudget';
@@ -239,14 +240,14 @@ contextWindow: config.contextWindowTokens ?? 128000,
   //    - exploredCategories: replays any advanced categories the user already
   //      drilled into via explore_tools so the LLM never re-loses that
   //      guidance on later turns (spec v2 §2.3 Layer B).
-  //    - registry: lets buildSystemPrompt pull live tool descriptions and
+  //    - registry: lets the L0 assembler pull live tool descriptions and
   //      parameter schemas for the Core Workflow Toolkit (Layer A).
   const exploredCategories = scanExploredCategories(config.conversationHistory);
-  const systemPrompt = buildSystemPrompt({
+  const l0 = assembleL0SystemPrompt({
     timelineState: localTimelineState,
     materials: config.materials,
     registry,
-    exploredCategories: [],
+    exploredCategories,
     capabilities: config.webCapabilities,
     hostCapabilities: config.hostCapabilities,
     plan: toolContext.turnState.plan ?? null,
@@ -255,13 +256,11 @@ contextWindow: config.contextWindowTokens ?? 128000,
     crewEnabled: config.crewSettings?.enabled,
     autonomy: config.autonomy,
     sourcingIntent,
-  }) + formatScriptSegments(toolContext.scriptSegments ?? []) + (exploredCategories.length
-    ? '\n## 已加载的高级工具（历史提示）\n' +
-      exploredCategories.slice(-2).join(', ') +
-      '：仅供回顾。历史不恢复工具授权；非核心工具须先 explore_tools 再在下一响应调用。'
-    : '') + (goal ? `\n## 本任务验收目标\n用户消息 ${goal.sourceMessageId}：` +
-      `${goal.targetDurationSeconds} 秒；${goal.fps}fps，容差一帧。` +
-      `承诺：${goal.commitments.join(', ')}。仅用户新要求可修改，未兑现项保留 blocked。` : '');
+    now: new Date(),
+    scriptSegments: toolContext.scriptSegments ?? [],
+    goal,
+  });
+  const systemPrompt = l0.systemPrompt;
 
   // Observability: log the prompt size and explored categories on every
   // agent creation so we can verify the persistence fix is active and spot
@@ -270,13 +269,14 @@ contextWindow: config.contextWindowTokens ?? 128000,
   // spec §2.8 / R8.
   const tokenEstimate = Math.round(systemPrompt.length / 2);
   console.log(
-    `[VideoEditingAgent] systemPrompt tokens≈${tokenEstimate} chars=${systemPrompt.length} exploredCategories=[${exploredCategories.join(',')}]`
+    `[VideoEditingAgent] systemPrompt tokens≈${tokenEstimate} chars=${systemPrompt.length} exploredCategories=[${exploredCategories.join(',')}]${formatTailLogFields(l0)}`
   );
   if (PROMPT_DEBUG) {
     console.log('[VideoEditingAgent] PROMPT_DEBUG dump:\n' + systemPrompt);
   }
-  // 上限是**总**提示词（含 web 研究引导与历史类别回顾行），所以在这里量而不是
-  // 在 `buildSystemPrompt` 里量。超出只是告警：prompt 不可裁剪，静默超限才是 bug。
+  // 上限是**总**提示词（含尾段），所以在这里量而不是在 base 里量；
+  // 越界才告警是最后的不变式报警（预算装配见 `systemPromptTail.ts`）。
+  if (l0.truncated) console.warn('[VideoEditingAgent] systemPrompt tail truncated to fit L0 ceiling ' + L0_PROMPT_CHAR_CEILING + formatTailLogFields(l0));
   if (systemPrompt.length > L0_PROMPT_CHAR_CEILING) {
     console.warn(
       `[VideoEditingAgent] systemPrompt ${systemPrompt.length} chars exceeds L0 ceiling ${L0_PROMPT_CHAR_CEILING}`

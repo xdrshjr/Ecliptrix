@@ -14,9 +14,11 @@
 import { buildSystemPrompt, L0_NO_INDEX_CHAR_MAX } from '../../systemPrompt';
 import { formatSkillIndex, SKILL_INDEX_TOTAL_MAX_CHARS } from '../../skillContext';
 import { createToolRegistry } from '../../tools/index';
-import type { AgentPlan } from '@/types/agentToolkit';
+import type { AgentPlan, EditingGoal } from '@/types/agentToolkit';
 import type { TimelineState } from '@/types';
 import type { SkillIndexEntry } from '@/types/agentSkills';
+import type { CategoryId } from '../../registry';
+import type { ScriptSegmentSnapshot } from '../../editorContextPrompt';
 import type { ToolContext } from '../../types';
 
 /** 12 个分段键名固定（棘轮基线 JSON 的键名即这 12 个，不得增删）。 */
@@ -74,7 +76,7 @@ const SEGMENT_ANCHORS: ReadonlyArray<{
   { name: 'memory', start: '## 长期记忆', end: null },
 ];
 
-const TIMELINE_STATE: TimelineState = {
+export const TIMELINE_STATE: TimelineState = {
   currentTime: 0, totalDuration: 0, zoomLevel: 1, selectedItems: [],
   tracks: [], playbackRate: 1, isPlaying: false, snapToGrid: false,
   gridSize: 0.1, scrollLeft: 0,
@@ -115,7 +117,7 @@ export const MAX_INDEX: SkillIndexEntry[] = Array.from(
   }),
 );
 
-function makeContext(): ToolContext {
+export function makeContext(): ToolContext {
   return {
     timelineState: TIMELINE_STATE, materials: [], apiBaseUrl: 'http://127.0.0.1:3000',
     operations: new Map(), updateTimeline: () => ({ applied: true as const }),
@@ -183,6 +185,70 @@ export function measurePrompt(): PromptMeasurement {
  * 不是手填」的机器证据（spec §2.1.2 / AC-R3-1）。
  */
 export const DERIVED_PROMPT_CEILING = L0_NO_INDEX_CHAR_MAX + SKILL_INDEX_TOTAL_MAX_CHARS;
+
+/**
+ * 尾段预算夹具（spec `l0-system-prompt-tail-budget` §7.3）。
+ *
+ * 12 段中等脚本：id 短、标题 4 字、旁白 60 字级 —— 与生产复现场景同形。
+ */
+export const MAX_TAIL_SCRIPT_SEGMENTS: ScriptSegmentSnapshot[] = Array.from(
+  { length: 12 },
+  (_, index): ScriptSegmentSnapshot => {
+    const id = `seg-${String(index + 1).padStart(2, '0')}`;
+    return {
+      id,
+      title: `第${index + 1}段清晨`,
+      narrationText: '清晨的阳光照亮山谷，鸟儿的歌声在林间回荡，'
+        + '溪水缓缓流过石滩，远处传来牧童的短笛声。',
+      sentences: [
+        { id: `${id}-s1`, text: '清晨的阳光照亮山谷。' },
+        { id: `${id}-s2`, text: '鸟儿的歌声在林间回荡。' },
+      ],
+    };
+  },
+);
+
+/** 复现场景的三个已探索类别（与生产 frontend.log `[script_tools,tts_tools,review_tools]` 同形）。 */
+export const MAX_TAIL_EXPLORED_CATEGORIES: CategoryId[] =
+  ['script_tools', 'tts_tools', 'review_tools'] as CategoryId[];
+
+/** 复现场景的验收目标（36 字符 uuid + 4 项承诺 → full 档 132 字符）。 */
+export const MAX_TAIL_GOAL: EditingGoal = {
+  taskId: 'task-1',
+  sourceMessageId: 'c0ffee00-1111-2222-3333-444455556666',
+  targetDurationSeconds: 180,
+  fps: 30,
+  commitments: ['editing', 'bgm', 'export', 'inspection'],
+};
+
+/**
+ * 合法上限的计划夹具（P0-1）：12 步 × 90 字标题 + 200 字 note，
+ * 经 `formatPlanDigest` 产出 `PLAN_DIGEST_CHAR_CEILING = 600` 字符。
+ */
+export const MAX_BASE_PLAN: AgentPlan = {
+  planId: 'plan-max-1',
+  steps: Array.from({ length: 12 }, (_, index) => ({
+    index,
+    title: `第${index + 1}步：` + '做'.repeat(86),
+    status: index === 0 ? 'in_progress' as const : 'pending' as const,
+    deliverable: 'editing' as const,
+  })),
+  activeStep: 0,
+  doneCount: 0,
+  total: 12,
+  note: '备'.repeat(200),
+};
+
+/** 合法上限的记忆夹具（P0-1）：经 `formatMemoryDigest` 产出 `MEMORY_DIGEST_CHAR_CEILING = 800` 字符。 */
+export const MAX_BASE_MEMORY = { text: '记'.repeat(2000), count: 5 };
+
+/**
+ * 旧拼法原文（脚本 → 历史提示 → goal），供字节等价对照。
+ * 只负责按旧顺序拼接；`explored` / `goal` 参数由测试用旧模板字面量构造。
+ */
+export function legacyTail(parts: { script: string; explored: string; goal: string }): string {
+  return parts.script + parts.explored + parts.goal;
+}
 
 /** 基线 JSON 的形状（`__tests__/fixtures/prompt-budget-baseline.json`）。 */
 export interface PromptBudgetBaseline {

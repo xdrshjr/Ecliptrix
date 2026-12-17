@@ -23,9 +23,18 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { L0_NO_INDEX_CHAR_MAX, L0_PROMPT_CHAR_CEILING } from '../systemPrompt';
 import { SKILL_INDEX_TOTAL_MAX_CHARS } from '../skillContext';
+import { assembleL0SystemPrompt, assembleSystemPromptTail } from '../systemPromptTail';
+import { createToolRegistry } from '../tools/index';
 import {
   DERIVED_PROMPT_CEILING,
+  MAX_BASE_MEMORY,
+  MAX_BASE_PLAN,
   MAX_INDEX,
+  MAX_TAIL_EXPLORED_CATEGORIES,
+  MAX_TAIL_GOAL,
+  MAX_TAIL_SCRIPT_SEGMENTS,
+  TIMELINE_STATE,
+  makeContext,
   measurePrompt,
   renderWorstCasePrompt,
   type PromptBudgetBaseline,
@@ -167,5 +176,39 @@ describe('L0 逐段棘轮（任一段增长即红并可定位）', () => {
     // 基线不能比产品上限更宽，否则「棘轮绿 + 产品红」会同时成立，看起来像通过。
     expect(baseline.noIndexTotal).toBeLessThanOrEqual(L0_NO_INDEX_CHAR_MAX);
     expect(baseline.fullIndexTotal).toBeLessThanOrEqual(L0_PROMPT_CHAR_CEILING);
+  });
+});
+
+/**
+ * 尾段预算（docs/plans/l0-system-prompt-tail-budget/spec.md v2 §7.3）。
+ * 只追加：既有 10 条（12 段、推导等式、12 条规则锚点）一字不动。
+ */
+describe('L0 尾段预算（buildSystemPrompt 之后的追加段也计入 19800）', () => {
+  it('keeps the production tail inside the ceiling (worst case base)', () => {
+    const base = renderWorstCasePrompt(MAX_INDEX);
+    const out = assembleSystemPromptTail({
+      base,
+      scriptSegments: MAX_TAIL_SCRIPT_SEGMENTS,
+      exploredCategories: MAX_TAIL_EXPLORED_CATEGORIES,
+      goal: MAX_TAIL_GOAL,
+    });
+    expect(out.totalChars).toBeLessThanOrEqual(L0_PROMPT_CHAR_CEILING);
+    expect(out.goalTier).toBe('full');
+  });
+
+  it('keeps the legal-maxima base inside the ceiling via the base ladder', () => {
+    const context = makeContext();
+    const out = assembleL0SystemPrompt({
+      timelineState: TIMELINE_STATE,
+      materials: [],
+      registry: createToolRegistry(context),
+      exploredCategories: [],
+      skillIndex: MAX_INDEX,
+      plan: MAX_BASE_PLAN,
+      memoryDigest: MAX_BASE_MEMORY,
+    });
+    expect(out.systemPrompt.length).toBeLessThanOrEqual(L0_PROMPT_CHAR_CEILING);
+    expect(out.baseTier).toBe('no-plan-memory');
+    expect(out.truncated).toBe(true);
   });
 });
