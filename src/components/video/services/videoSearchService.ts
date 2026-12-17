@@ -489,7 +489,11 @@ export class VideoSearchServiceImpl implements VideoSearchService {
       duration: number; width: number; height: number; download_mode?: string;
     }>('/api/material/materialize-video', { material_id: material.id,
       ...(typeof material.metadata?.candidateRef === 'string' ? { candidate_ref: material.metadata.candidateRef } : {}),
-    }, { signal, timeoutMs: 180_000, retries: 0 });
+    }, {
+      signal,
+      // Budget = backend ingest (180s) + asset download (120s) + slack (same as the BFF route).
+      timeoutMs: 300_000, retries: 0,
+    });
     signal.throwIfAborted();
     const storageKey = normalizeStorageKey(receipt.storage_key)
       ?? (receipt.local_url?.startsWith('/api/storage/files/')

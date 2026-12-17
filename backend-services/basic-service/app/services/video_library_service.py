@@ -26,7 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models.db_models import CachedMaterial
 from app.services.integration_credentials_service import integration_credentials
 from app.services.skillrouter.assets import asset_url, download_asset
-from app.services.skillrouter.client import AsyncRouterClient
+from app.services.skillrouter.client import AsyncRouterClient, TIMEOUT_MEDIA
 from app.services.skillrouter.config import RouterSnapshot, get_snapshot, is_routed
 from app.services.skillrouter.errors import RouterError
 from app.services.system_settings_service import research_settings
@@ -37,6 +37,13 @@ from app.services.video_library_transfer import (
 MAX_BYTES = 256 * 1024 * 1024
 CANDIDATE_TTL = 1800
 MAX_CANDIDATES = 2048
+# Gateway ingest downloads the CDN file and writes object storage: measured 23-57s
+# in production logs, occasionally crossing the old 60s ceiling. Use the same
+# media budget as the other gateway calls (TIMEOUT_MEDIA = 180s).
+INGEST_TIMEOUT_SECONDS = TIMEOUT_MEDIA
+#: Gateway code for a clean refusal: nothing was started, so the receipt may be
+#: marked rejected and a later call may submit again (mirrors video_adapter).
+_DEFINITIVE_REFUSALS = frozenset({'capability_not_configured', 'capability_unavailable'})
 
 
 def _require_downloads():
@@ -327,7 +334,7 @@ class VideoLibraryService:
                     'sourceUrl': candidate.url,
                     'attribution': {'text': f'Video by {candidate.author or "Pexels creator"}',
                                     'url': f'https://www.pexels.com/video/{candidate.source_id}/'},
-                }, timeout=60)
+                }, timeout=INGEST_TIMEOUT_SECONDS)
                 asset = result.get('asset') if isinstance(result, dict) else None
                 if not isinstance(asset, dict) or not asset.get('id') or not asset.get('url'):
                     raise VideoLibraryError('video_ingest_outcome_unknown', 502,
@@ -339,7 +346,10 @@ class VideoLibraryService:
                 # Persist before GET: failure afterwards resumes this exact asset.
                 self._write_receipt(candidate.source_id, receipt)
             except RouterError as error:
-                sent = error.details.get('request_sent', error.http_status >= 500)
+                # A definitive gateway refusal (e.g. capability_unavailable 503)
+                # started nothing: never lock the candidate as 'unknown'.
+                refused = error.code in _DEFINITIVE_REFUSALS
+                sent = (not refused) and error.details.get('request_sent', error.http_status >= 500)
                 receipt['state'] = 'unknown' if sent else 'rejected'
                 self._write_receipt(candidate.source_id, receipt)
                 if error.http_status in {404, 405, 501}:

@@ -41,6 +41,10 @@ REFERENCE_JPEG_QUALITY = 85
 DEFAULT_MAX_COUNT = 4
 IMAGE_PATH = "media/images/generations"
 MAX_IMAGE_BYTES = 64 * 1024 * 1024
+#: The legacy app-side default that upstream providers refuse; requests carrying
+#: it are re-targeted to the gateway's own ``defaultSize`` (never retried).
+LEGACY_DEFAULT_SIZE = "1024x1024"
+FALLBACK_DEFAULT_SIZE = "2048x2048"
 
 
 @dataclass(frozen=True)
@@ -195,14 +199,19 @@ async def generate_via_router(
     if not limits:
         raise RouterError("capability_unavailable", 503,
                           "SkillRouter did not list the ai_image capability.")
-    used_size = nearest_size(size, [str(s) for s in limits.get("sizes", [])])
+    # The legacy app default (1024x1024) is refused upstream: send the gateway's
+    # own defaultSize instead of that literal (one POST, no retry on failure).
+    requested_size = size
+    if size == LEGACY_DEFAULT_SIZE:
+        requested_size = str(limits.get("defaultSize") or FALLBACK_DEFAULT_SIZE)
+    used_size = nearest_size(requested_size, [str(s) for s in limits.get("sizes", [])])
     max_count = limits.get("maxCount")
     max_count = max_count if isinstance(max_count, int) and max_count >= 1 else DEFAULT_MAX_COUNT
     body = _request_body(prompt, used_size, count, shrink_reference(reference or ""), watermark)
     result = await _run_batches(snapshot, body, _batch_sizes(max(1, count), max_count), used_size)
     if not result.images:
         raise RouterError("invalid_provider_response", 502, "Gateway returned no images.")
-    if used_size != size:
-        result.notes.insert(0, f"Generated at {used_size}; {size} is not offered by SkillRouter.")
-        logger.info("skillrouter image size mapped %s -> %s", size, used_size)
+    if used_size != requested_size:
+        result.notes.insert(0, f"Generated at {used_size}; {requested_size} is not offered by SkillRouter.")
+        logger.info("skillrouter image size mapped %s -> %s", requested_size, used_size)
     return result

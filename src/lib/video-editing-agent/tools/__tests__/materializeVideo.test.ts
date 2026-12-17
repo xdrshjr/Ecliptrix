@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createToolRegistry } from '../index';
 import { createSearchVideoTool } from '../searchVideo';
@@ -188,5 +189,34 @@ describe('video library materialization', () => {
       retryable: true, error_details: { retry_after_seconds: 90, local_status: 429 } });
     expect(fetchStub).toHaveBeenCalledTimes(1);
     expect(ctx.recordOperation).not.toHaveBeenCalled();
+  });
+
+  it('classifies an unknown 409 ingest outcome as blocked, drops verify, and dedupes the same turn', async () => {
+    const ctx = context();
+    const fetchStub = vi.fn(async () => Response.json({ success: false,
+      error_code: 'video_ingest_outcome_unknown', error_details: { retryable: false } }, { status: 409 }));
+    vi.stubGlobal('fetch', fetchStub);
+    const first = await tool(ctx).execute('download', { material_id: 'pexels-123' });
+    expect(first.details).toMatchObject({ success: false,
+      error_code: 'video_ingest_outcome_unknown',
+      error_details: { failure_class: 'blocked' } });
+    expect(String(first.details.next_step)).not.toContain('verify');
+    expect(String(first.details.next_step)).toContain('Do not retry');
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    // A second call for the same material in the same turn is zero-HTTP.
+    const second = await tool(ctx).execute('download', { material_id: 'pexels-123' });
+    expect(second.details).toMatchObject({ success: false,
+      error_code: 'video_ingest_outcome_unknown',
+      error_details: { failure_class: 'blocked' } });
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a client-side ambiguous download failure as transient (does not count as blocked)', async () => {
+    const ctx = context();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network'); }));
+    const outcome = await tool(ctx).execute('download', { material_id: 'pexels-123' });
+    expect(outcome.details).toMatchObject({ success: false,
+      error_code: 'video_download_outcome_unknown',
+      error_details: { failure_class: 'transient' } });
   });
 });

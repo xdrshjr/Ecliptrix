@@ -25,6 +25,7 @@ describe('thinkingBudget（思考阶段输出预算纯函数）', () => {
   it.each([
     'deepseek-reasoner',
     'deepseek-r1-0528',
+    'deepseek-flash',
     'o3-mini',
     'kimi-k2-thinking',
     'qwq-32b',

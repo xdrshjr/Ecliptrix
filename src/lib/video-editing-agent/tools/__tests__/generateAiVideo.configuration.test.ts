@@ -63,4 +63,32 @@ describe('视频模型配置与生成预算', () => {
     expect(fetch.mock.calls.filter(call => call[1].method === 'POST')).toHaveLength(1);
     expect(acquireGeneration(ctx, GENERATION_CAPABILITIES.video, 'video-r1')).toBeNull();
   });
+
+  it('429 transient 不再锁 10 分钟：有 retry_after 时只保留供应商等待窗口，过期即可再次提交', () => {
+    const ctx = context();
+    const rateLimited = generationFailure('provider_rate_limited', 'transient', { retry_after_seconds: 30 });
+    expect(rateLimited.next_step).toContain('retry_after_seconds');
+    const finished = finishGeneration(ctx, GENERATION_CAPABILITIES.video, rateLimited, 'video-r1');
+    expect(finished).toMatchObject({ error_code: 'provider_rate_limited',
+      error_details: { failure_class: 'transient', retry_after_seconds: 30 } });
+    // 等待窗口内本地拒绝（不会重复发付费 POST）
+    expect(acquireGeneration(ctx, GENERATION_CAPABILITIES.video, 'video-r1'))
+      .toMatchObject({ error_code: 'provider_rate_limited' });
+    // 窗口过后可重新提交（旧实现会锁足 10 分钟）
+    const realNow = Date.now;
+    vi.spyOn(Date, 'now').mockReturnValue(realNow() + 31_000);
+    try {
+      expect(acquireGeneration(ctx, GENERATION_CAPABILITIES.video, 'video-r1')).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('无 retry_after 的 transient 失败不写粘性记录', () => {
+    const ctx = context();
+    const finished = finishGeneration(ctx, GENERATION_CAPABILITIES.video,
+      generationFailure('provider_rate_limited', 'transient'), 'video-r1');
+    expect('capability_failure' in finished).toBe(false);
+    expect(acquireGeneration(ctx, GENERATION_CAPABILITIES.video, 'video-r1')).toBeNull();
+  });
 });

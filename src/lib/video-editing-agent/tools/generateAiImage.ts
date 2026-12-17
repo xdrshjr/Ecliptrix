@@ -27,8 +27,8 @@ const SIZE_MAP: Record<string, string> = {
 
 const parameters = Type.Object({
   prompt: Type.String({ description: 'Image description (supports Chinese and English)' }),
-  width: Type.Optional(Type.Number({ description: 'Image width in pixels (default: 1024)' })),
-  height: Type.Optional(Type.Number({ description: 'Image height in pixels (default: 1024)' })),
+  width: Type.Optional(Type.Number({ description: 'Image width in pixels; omit to let the provider pick its default size' })),
+  height: Type.Optional(Type.Number({ description: 'Image height in pixels; omit to let the provider pick its default size' })),
   count: Type.Optional(Type.Number({ description: 'Number of images to generate (1-4, default: 1)' })),
   style: Type.Optional(Type.String({ description: 'Style hint to append to the prompt' })),
   autoAddToTimeline: Type.Optional(
@@ -63,10 +63,14 @@ export function createGenerateAiImageTool(context: ToolContext): AgentTool<typeo
       const effectivePrompt = params.style ? `${prompt}, ${params.style}` : prompt;
 
       // --- Resolve size ---
-      const width = params.width ?? 1024;
-      const height = params.height ?? 1024;
-      const sizeKey = `${width}x${height}`;
-      const size = SIZE_MAP[sizeKey] ?? '1024x1024';
+      // Omit `size` when the caller gave no dimensions: the server picks its own
+      // default (a forced 1024x1024 was rejected upstream 100% of the time).
+      const explicitSize = params.width !== undefined || params.height !== undefined;
+      // An explicit pair outside SIZE_MAP also omits `size` (never re-introduces
+      // the rejected 1024x1024 literal): the server picks its gateway default.
+      const size = explicitSize
+        ? SIZE_MAP[`${params.width ?? 1024}x${params.height ?? 1024}`]
+        : undefined;
 
       const count = Math.max(1, Math.min(4, params.count ?? 1));
 
@@ -81,7 +85,7 @@ export function createGenerateAiImageTool(context: ToolContext): AgentTool<typeo
           retry: false,
           signal,
           timeout: 120_000,
-          body: JSON.stringify({ prompt: effectivePrompt, size, count }),
+          body: JSON.stringify({ prompt: effectivePrompt, ...(size ? { size } : {}), count }),
         });
 
         const data = await parseToolResponse<{

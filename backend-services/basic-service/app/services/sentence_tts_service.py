@@ -238,7 +238,7 @@ class SentenceTTSService:
                 # 拼接音频
                 combined_audio += audio_segment
                 
-                logger.debug(f"已拼接句子音频 {result.sentence_id}", {
+                logger.debug(f"已拼接句子音频 {result.sentence_id}", extra={
                     "start_time": result.start_time,
                     "end_time": result.end_time,
                     "duration": result.end_time - result.start_time

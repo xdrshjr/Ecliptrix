@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendConfig } from '@/lib/config/backend';
+import { normalizeApiType } from '@/lib/llm/streamLlmChat';
 
-// 获取环境变量配置 - 优先使用快速LLM配置
-const getConfig = () => {
+const stripTrailingSlash = (url: string): string => url.replace(/\/+$/, '');
+
+// 获取环境变量配置 - 优先使用快速LLM配置（解析端点不可用时的兜底）
+const getEnvConfig = () => {
   // 优先使用快速LLM配置，用于搜索查询翻译等快速响应场景
-  const apiUrl = process.env.FAST_LLM_API_URL || process.env.LLM_API_URL || process.env.OPENAI_API_URL || 'https://api.openai.com/v1';
+  const apiUrl = stripTrailingSlash(process.env.FAST_LLM_API_URL || process.env.LLM_API_URL || process.env.OPENAI_API_URL || 'https://api.openai.com/v1');
   const apiKey = process.env.FAST_LLM_API_KEY || process.env.LLM_API_KEY || process.env.OPENAI_API_KEY;
   const model = process.env.FAST_LLM_MODEL || process.env.LLM_MODEL || 'gpt-3.5-turbo';
+  const apiType = normalizeApiType(process.env.FAST_LLM_API_TYPE || process.env.LLM_API_TYPE);
 
   if (!apiKey) {
     throw new Error('API key not configured. Please set FAST_LLM_API_KEY, LLM_API_KEY or OPENAI_API_KEY in environment variables.');
@@ -15,7 +20,35 @@ const getConfig = () => {
   const configType = process.env.FAST_LLM_API_KEY ? 'FAST_LLM' : 
                      process.env.LLM_API_KEY ? 'LLM' : 'OPENAI';
 
-  return { apiUrl, apiKey, model, configType };
+  return { apiUrl, apiKey, model, configType, apiType };
+};
+
+// 与 /api/chat 同源：先读后端模型设置解析结果（fast 槽，未配置时回落 chat 槽），
+// 这样 SkillRouter router 模式下会用网关 Key，而不是 .env 里已失效的直连 Key；
+// api_type 决定走 OpenAI 还是 Anthropic 协议（声明式路径与鉴权头都不同）。
+const getConfig = async () => {
+  try {
+    const res = await fetch(backendConfig.joinPath('/api/model-settings/resolve/fast'), {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.success && data.api_key && data.api_url && data.model_name) {
+        const apiType = normalizeApiType(data.api_type);
+        return {
+          apiUrl: stripTrailingSlash(String(data.api_url)),
+          apiKey: String(data.api_key),
+          model: String(data.model_name),
+          apiType,
+          configType: `MODEL_SETTINGS_FAST:${apiType}`,
+        };
+      }
+    }
+  } catch (error) {
+    console.warn('[Translate Search Query API] Failed to fetch model settings from backend, falling back to env vars');
+  }
+  return getEnvConfig();
 };
 
 // 检测是否为英语查询
@@ -124,7 +157,7 @@ export async function POST(request: NextRequest) {
 
     const trimmedQuery = query.trim();
     const isEnglish = isEnglishQuery(trimmedQuery);
-    const config = getConfig();
+    const config = await getConfig();
     
     logRequest(trimmedQuery, isEnglish, taskId, config);
 
@@ -154,17 +187,26 @@ export async function POST(request: NextRequest) {
       max_tokens: 200,
     };
 
-    console.log(`[Translate Search Query API] Calling ${config.configType} API: ${config.apiUrl}/chat/completions for task: ${taskId}`);
     console.log(`[Translate Search Query API] Request model: ${config.model}, temperature: 0.3, max_tokens: 200`);
 
-    // 调用LLM API
-    const response = await fetch(`${config.apiUrl}/chat/completions`, {
+    // 调用LLM API：按 api_type 选择端点与鉴权（Anthropic 协议是 /v1/messages）
+    const isAnthropic = config.apiType === 'anthropic';
+    const endpoint = isAnthropic ? `${config.apiUrl}/v1/messages` : `${config.apiUrl}/chat/completions`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(isAnthropic
+        ? { 'x-api-key': config.apiKey, 'Authorization': `Bearer ${config.apiKey}`, 'anthropic-version': '2023-06-01' }
+        : { 'Authorization': `Bearer ${config.apiKey}` }),
+    };
+    const requestBody = isAnthropic
+      ? { model: config.model, messages: formatMessages(prompt), max_tokens: 200, temperature: 0.3 }
+      : requestData;
+    console.log(`[Translate Search Query API] Calling ${config.configType} API: ${endpoint} for task: ${taskId}`);
+
+    const response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify(requestData),
+      headers,
+      body: JSON.stringify(requestBody),
     });
 
     if (!response.ok) {
@@ -179,7 +221,10 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await response.json();
-    const translatedQuery = data.choices?.[0]?.message?.content?.trim() || trimmedQuery;
+    const anthropicText = Array.isArray(data.content)
+      ? data.content.map((block: { text?: string }) => block?.text ?? '').join('')
+      : '';
+    const translatedQuery = (isAnthropic ? anthropicText : data.choices?.[0]?.message?.content)?.trim() || trimmedQuery;
 
     console.log(`[Translate Search Query API] ${config.configType} translation completed for task: ${taskId}`);
     console.log(`[Translate Search Query API] Original: "${trimmedQuery}" -> Translated: "${translatedQuery}"`);

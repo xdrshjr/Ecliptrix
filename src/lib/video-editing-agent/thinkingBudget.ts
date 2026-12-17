@@ -19,6 +19,7 @@ export const THINKING_INPUT_RESERVE_TOKENS = 2048;
 const REASONING_MODEL_PATTERNS: readonly RegExp[] = [
   /deepseek[-_ ]?r\d/i,                 // deepseek-r1, deepseek-r1-distill-qwen
   /deepseek[-_ ]?reasoner/i,
+  /deepseek[-_ ]?flash/i,               // deepseek-flash: outputs reasoning, shares output cap
   /reasoner/i,
   /qwq/i,
   /thinking/i,                          // kimi-k2-thinking, qwen3-*-thinking, claude-*-thinking

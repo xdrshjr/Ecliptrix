@@ -582,6 +582,42 @@ async def test_disabling_downloads_while_queued_prevents_paid_submission(
 
 
 @pytest.mark.asyncio
+async def test_ingest_timeout_is_the_media_budget_not_60s(setup_library, monkeypatch):
+    svc, manual = setup_library
+    config = routed_config(manual)
+    post, _ = install_router(monkeypatch, config)
+    ref = candidate(svc, config)
+
+    await svc.materialize('pexels-123', ref)
+
+    assert library.INGEST_TIMEOUT_SECONDS == 180.0
+    assert post.await_args.kwargs['timeout'] == library.INGEST_TIMEOUT_SECONDS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('code', ['capability_unavailable', 'capability_not_configured'])
+async def test_definitive_gateway_refusal_marks_receipt_rejected_and_allows_retry(
+        setup_library, monkeypatch, code):
+    """A clean 5xx refusal (nothing started) must not permanently lock the receipt."""
+    svc, manual = setup_library
+    config = routed_config(manual)
+    post, asset_get = install_router(monkeypatch, config,
+        post_error=RouterError(code, 503, 'capability unavailable'))
+    ref = candidate(svc, config)
+    with pytest.raises(RouterError):
+        await svc.materialize('pexels-123', ref)
+    assert post.await_count == 1
+    assert svc._read_receipt('123')['state'] == 'rejected'
+    asset_get.assert_not_awaited()
+
+    # The next call is allowed to POST again (the refusal started nothing).
+    post.side_effect = None
+    result = await svc.materialize('pexels-123', ref)
+    assert result['success'] is True
+    assert post.await_count == 2
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('status', [404, 405, 501])
 async def test_explicit_unsupported_ingest_response_is_reported(
         setup_library, monkeypatch, status):

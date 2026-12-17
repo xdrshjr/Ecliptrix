@@ -229,7 +229,7 @@ class TTSClient:
             
             self._write_audio(output_file, mock_mp3_data)
             
-            logger.info(f"模拟语音合成成功", {
+            logger.info(f"模拟语音合成成功", extra={
                 "request_id": req_id,
                 "file_size": len(mock_mp3_data),
                 "text_length": len(text),
@@ -239,7 +239,7 @@ class TTSClient:
             return True
             
         except Exception as e:
-            logger.error(f"模拟语音文件创建失败", {
+            logger.error(f"模拟语音文件创建失败", extra={
                 "request_id": req_id,
                 "error_code": "TTS_LOCAL_IO_ERROR"
             })

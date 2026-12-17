@@ -24,7 +24,7 @@ describe('video search candidate provenance', () => {
     const result = await service.materializeVideo(material, signal);
     expect(http.post).toHaveBeenCalledWith('/api/material/materialize-video', {
       material_id: 'pexels-123', candidate_ref: 'trusted-reference' },
-    { signal, timeoutMs: 180_000, retries: 0 });
+    { signal, timeoutMs: 300_000, retries: 0 });
     expect(result).toMatchObject({ id: 'pexels-123', size: 4096,
       cacheUrl: '/api/storage/files/cached_materials/pexels/123.mp4',
       storageKey: 'cached_materials/pexels/123.mp4', metadata: { materialized: true,

@@ -159,6 +159,12 @@ export interface ToolkitTurnState {
    */
   stillRejections?: Record<string, number>;
   /**
+   * material_id 已在「入库结果未知（409 video_ingest_outcome_unknown）」后锁定：
+   * 同一轮内再次请求不再重复 HTTP，直接返回同一个 blocked 失败
+   * （tools/materializeVideo.ts）。
+   */
+  materializeIngestUnknown?: Record<string, boolean>;
+  /**
    * tier-2 出口调用次数（agent-general-assistant spec AC-G22a）：前端记账，
    * 第 `egress_max_per_turn + 1` 次直接失败，纯剪辑工具不受影响。
    * 与本接口其它字段一样，每个请求新建，跨轮与 SSE 重试都不残留。

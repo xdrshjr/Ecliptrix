@@ -615,6 +615,11 @@ export function subscribeAgentEvents(
           details?.error_code !== 'subtitle_apply_refused' &&
           ['configuration', 'blocked', 'cancelled', 'policy', 'validation', 'user_input']
             .includes(details?.error_details?.failure_class);
+        // A 429 rate limit (provider_rate_limited / transient) clears on its own:
+        // it neither counts toward the breaker nor resets it (like a guard rejection).
+        const expectedRateLimit = softFailure && event.isError !== true &&
+          details?.error_code === 'provider_rate_limited' &&
+          details?.error_details?.failure_class === 'transient';
         // 已分类的读取失败受出口分支/全轮预算约束，不能连带取消已有素材的编辑。
         const isolatedReadFailure = softFailure && event.isError !== true
           && ['download_url', 'http_request', 'diagnose_url'].includes(event.toolName)
@@ -628,13 +633,15 @@ export function subscribeAgentEvents(
         const expectedGuardRejection = softFailure
           && (isStillGuardRejection(details) || isSubtitleGuardRejection(details));
         const failed = (event.isError === true || softFailure)
-          && !expectedClassifiedFailure && !expectedGuardRejection && !isolatedReadFailure;
+          && !expectedClassifiedFailure && !expectedGuardRejection && !isolatedReadFailure
+          && !expectedRateLimit;
 
         if (failed) {
           consecutiveFailures++;
           latestTtsFailure = ['generate_tts', 'batch_generate_tts']
             .includes(event.toolName) ? getTtsFailure(details) : undefined;
-        } else if (!expectedClassifiedFailure && !expectedGuardRejection && !isolatedReadFailure) {
+        } else if (!expectedClassifiedFailure && !expectedGuardRejection
+          && !isolatedReadFailure && !expectedRateLimit) {
           consecutiveFailures = 0;
           latestTtsFailure = undefined;
         }

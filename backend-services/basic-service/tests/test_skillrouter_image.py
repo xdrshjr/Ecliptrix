@@ -84,6 +84,24 @@ async def test_size_not_offered_is_mapped_to_nearest_ratio_and_noted(
     assert image.notes and "1024x576" in image.notes[0]
 
 
+@pytest.mark.asyncio
+async def test_legacy_default_1024_is_sent_as_gateway_default_size_once(fake_gateway):
+    """The app's old 1024x1024 default is refused upstream: send defaultSize, one POST, no retry."""
+    (image,) = await ark_image_service.generate_images(_request(size="1024x1024"))
+    assert _bodies(fake_gateway) == [
+        {"prompt": "a red apple", "size": "2048x2048", "count": 1, "watermark": False}
+    ]
+    assert fake_gateway.count("POST", IMAGES) == 1
+    assert (image.width, image.height) == (2048, 2048)
+
+
+@pytest.mark.asyncio
+async def test_explicit_non_default_size_is_kept(fake_gateway):
+    (await ark_image_service.generate_images(_request(size="1280x720")))
+    assert _bodies(fake_gateway)[0]["size"] == "1280x720"
+    assert fake_gateway.count("POST", IMAGES) == 1
+
+
 def test_nearest_size_prefers_ratio_then_area():
     sizes = ["1024x1024", "2048x2048", "1280x720", "720x1280", "1024x576"]
     assert nearest_size("1280x720", sizes) == "1280x720"

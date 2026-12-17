@@ -230,10 +230,11 @@ export function generationFailure(
     success: false, error_code: code, error: code, failureClass,
     next_step: code === 'cancelled' ? '本轮已取消；停止执行。'
       : code === 'capability_probe_pending' ? '等待当前能力探测完成后再提交下一镜头。'
-        : failureClass === 'validation' ? '修正请求参数后再调用。'
-          : '停止此生成分支；使用现有素材或独立能力。确认配置或受理状态后由用户明确重试。',
+        : code === 'provider_rate_limited' ? '等待 retry_after_seconds 后显式重试一次；每个能力本回合最多重试一次。'
+          : failureClass === 'validation' ? '修正请求参数后再调用。'
+            : '停止此生成分支；使用现有素材或独立能力。确认配置或受理状态后由用户明确重试。',
     error_details: { failure_class: failureClass, retryable: false,
-      sticky: failureClass !== 'validation', ...details },
+      sticky: !['validation', 'transient'].includes(failureClass), ...details },
   };
 }
 
@@ -261,15 +262,22 @@ export function finishGeneration(
     return { capability_recovery: { capability: key, scope: context.recoveryScope ?? '',
       revision } };
   }
+  // Transient failures (429 rate limits, network jitter) must not stick for the
+  // 10-minute TTL: one 429 used to lock the capability for 10 minutes and keep
+  // re-counting as a hard failure on every local probe. They DO honor an
+  // explicit provider retry_after window (never shorter); without one, no record.
   if (['validation', 'user_input', 'cancelled'].includes(failure.failureClass)) return failure;
   const retryAfter = Number(failure.error_details.retry_after_seconds ?? 0);
   const retryDelayMs = Number.isFinite(retryAfter)
     ? Math.max(0, retryAfter) * 1000 : 0;
+  if (failure.failureClass === 'transient' && retryDelayMs <= 0) return failure;
   const record: CapabilityFailureRecord = {
     capability: key, scope: context.recoveryScope ?? '',
     revision,
-    // A cache expiry must not shorten the provider's requested wait.
-    expiresAt: Date.now() + Math.max(FAILURE_TTL_MS, retryDelayMs), failure,
+    // A cache expiry must not shorten the provider's requested wait; transient
+    // failures keep only the provider's own window instead of the 10-min TTL.
+    expiresAt: Date.now() + (failure.failureClass === 'transient'
+      ? retryDelayMs : Math.max(FAILURE_TTL_MS, retryDelayMs)), failure,
   };
   const records = failures.get(context) ?? new Map();
   records.set(key, record);
@@ -293,11 +301,27 @@ export function parseGenerationFailure(status: number, value: unknown): Generati
   const failureClass = FAILURE_CLASSES.has(String(raw.failure_class))
     ? String(raw.failure_class) : inferred;
   const details: Record<string, unknown> = { local_status: status };
+  // Preserve the backend's own retryable flag, and mark a 429 as retryable
+  // (the next_step asks for one explicit retry after the window).
+  if (typeof raw.retryable === 'boolean') details.retryable = raw.retryable;
+  else if (code === 'provider_rate_limited') details.retryable = true;
   for (const name of ['upstream_status', 'proxy_status', 'retry_after_seconds']) {
     if (typeof raw[name] === 'number' && Number.isFinite(raw[name])) details[name] = raw[name];
   }
   for (const name of ['request_id', 'provider_request_id']) {
     if (typeof raw[name] === 'string' && /^[\w.-]{1,128}$/.test(raw[name])) details[name] = raw[name];
+  }
+  // The gateway's own reason (e.g. "unsupported media type in size 1024x1024")
+  // must reach the model instead of being stripped by the whitelist above.
+  if (typeof raw.gateway_code === 'string' && /^[\w.-]{1,80}$/.test(raw.gateway_code)) {
+    details.gateway_code = raw.gateway_code;
+  }
+  if (typeof raw.gateway_message === 'string') {
+    const message = raw.gateway_message
+      .replace(/<[^>]*>/g, '').replace(/\bar-[A-Za-z0-9_-]{6,}/g, 'ar-***')
+      .replace(/Bearer\s+\S+/gi, 'Bearer ***').replace(/[\x00-\x1f\x7f]/g, ' ')
+      .trim().slice(0, 300);
+    if (message) details.gateway_message = message;
   }
   return generationFailure(code, failureClass, details);
 }

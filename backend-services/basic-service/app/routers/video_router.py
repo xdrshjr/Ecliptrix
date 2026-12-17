@@ -982,7 +982,7 @@ async def _process_image_to_video(request: ImageToVideoRequest) -> Union[ImageTo
     
     This function handles the actual image-to-video conversion and is managed by the queue system.
     """
-    logger.info(f"Processing image-to-video conversion", {
+    logger.info(f"Processing image-to-video conversion", extra={
         "image_url": request.image_url,
         "storage_key": request.storage_key,
         "effect": request.effect,
@@ -1004,14 +1004,14 @@ async def _process_image_to_video(request: ImageToVideoRequest) -> Union[ImageTo
         result = await image_to_video_service.convert_image_to_video(request)
         
         if result.success:
-            logger.info(f"Image-to-video conversion completed successfully", {
+            logger.info(f"Image-to-video conversion completed successfully", extra={
                 "task_id": request.task_id,
                 "effect": request.effect,
                 "processing_time": result.processing_time,
                 "video_url": result.video_url
             })
         else:
-            logger.error(f"Image-to-video conversion failed", {
+            logger.error(f"Image-to-video conversion failed", extra={
                 "task_id": request.task_id,
                 "error": result.message
             })
@@ -1054,7 +1054,7 @@ async def convert_image_to_video(request: ImageToVideoRequest) -> Union[ImageToV
     Raises:
         HTTPException: 400 for invalid request parameters, 500 for conversion errors
     """
-    logger.info(f"Image-to-video conversion request received", {
+    logger.info(f"Image-to-video conversion request received", extra={
         "image_url": request.image_url,
         "effect": request.effect,
         "duration": request.duration,
@@ -1228,7 +1228,7 @@ async def get_image_to_video_queue_status(include_tasks: bool = False) -> Union[
                 error_code="QUEUE_NOT_FOUND"
             )
         
-        logger.info(f"Retrieved queue status for image_to_video queue", {
+        logger.info(f"Retrieved queue status for image_to_video queue", extra={
             "current_processing": queue_status.queue_info.current_processing,
             "queued_count": queue_status.queue_info.queued_count,
             "total_processed": queue_status.queue_info.total_processed
@@ -1275,7 +1275,7 @@ async def get_task_status(task_id: str) -> Union[TaskStatusResponse, QueueErrorR
                 error_code="TASK_NOT_FOUND"
             )
         
-        logger.info(f"Retrieved task status for task {task_id}", {
+        logger.info(f"Retrieved task status for task {task_id}", extra={
             "status": task.status,
             "queue_name": task.queue_name,
             "position_in_queue": task.position_in_queue,

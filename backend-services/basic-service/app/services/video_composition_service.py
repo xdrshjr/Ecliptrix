@@ -1925,7 +1925,7 @@ class VideoCompositionService:
                 for base in candidate_dirs:
                     local_path = str(base / filename)
                     if os.path.exists(local_path):
-                        logger.info(f"Converted server URL to local path", {
+                        logger.info(f"Converted server URL to local path", extra={
                             'original_url': url,
                             'local_path': local_path,
                             'exists': True,
@@ -1949,7 +1949,7 @@ class VideoCompositionService:
             else:
                 local_path = os.path.join(storage_root, filename)
 
-            logger.info(f"Converted storage URL to local path", {
+            logger.info(f"Converted storage URL to local path", extra={
                 'original_url': url,
                 'local_path': local_path,
                 'exists': os.path.exists(local_path)
@@ -2199,7 +2199,7 @@ class VideoCompositionService:
             return AudioMixResult(path=None)
 
         if has_audio_items:
-            logger.info(f"Processing {len(request.audio_items)} audio tracks", {
+            logger.info(f"Processing {len(request.audio_items)} audio tracks", extra={
                 'audio_items': [
                     {
                         'id': item.id,
@@ -2424,7 +2424,7 @@ class VideoCompositionService:
         # 安全获取音频裁剪参数
         audio_clip_start = getattr(audio_item, 'clip_start', None) or 0.0
         audio_clip_end = getattr(audio_item, 'clip_end', None) or audio_item.duration
-        logger.info(f"Pre-processing audio {label}: {audio_item.name}", {
+        logger.info(f"Pre-processing audio {label}: {audio_item.name}", extra={
             'volume': audio_item.volume,
             'start_time': audio_item.start_time,
             'clip_start': audio_clip_start,
@@ -2446,7 +2446,7 @@ class VideoCompositionService:
         logger.info(f"Audio pre-process command: {' '.join(process_cmd)}")
         result = subprocess.run(process_cmd, capture_output=True, text=True)
         if result.returncode != 0:
-            logger.error(f"Audio pre-processing failed for {audio_item.name}", {
+            logger.error(f"Audio pre-processing failed for {audio_item.name}", extra={
                 'command': ' '.join(process_cmd),
                 'stderr': result.stderr,
             })

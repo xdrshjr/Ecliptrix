@@ -36,10 +36,11 @@ interface FailureReceipt {
 const result = (details: Record<string, unknown>) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(details) }], details,
 });
-const failure = (code: string, retryable = false, details: Record<string, unknown> = {}) => result({
+const failure = (code: string, retryable = false,
+  details: Record<string, unknown> & { failure_class?: string } = {}) => result({
   success: false, error_code: code, retryable, error_details: { retryable, ...details },
   next_step: code === 'cancelled' ? 'Stop this turn.'
-    : code === 'video_ingest_outcome_unknown' ? 'The gateway may have accepted ingest; verify its result before retrying materialize_video.'
+    : code === 'video_ingest_outcome_unknown' ? 'Do not retry this material_id. Its ingest outcome is unknown; pick another candidate or tell the user this material needs manual handling.'
       : code === 'video_download_outcome_unknown' ? 'The download result is unknown. Retry the same materialize_video identity to recover its existing receipt; do not use download_url.'
         : retryable ? 'Wait for retry_after_seconds, then explicitly retry materialize_video with the same identity.'
       : 'Check the video-library configuration or search again. Do not fall back to download_url.',
@@ -62,10 +63,17 @@ export function createMaterializeVideoTool(context: ToolContext): AgentTool<type
       // Persisted refs can belong to an older search/configuration. An ID-only
       // request lets the server resolve its current trusted search record.
       const candidateRef = params.candidate_ref;
+      // Same-turn dedupe: an unknown ingest outcome locks the material for the
+      // rest of this turn; repeating it only burns call budget (zero HTTP).
+      if (context.turnState?.materializeIngestUnknown?.[params.material_id]) {
+        return failure('video_ingest_outcome_unknown', false, { failure_class: 'blocked' });
+      }
       try {
         context.abortSignal?.throwIfAborted(); signal?.throwIfAborted();
         const response = await toolFetch(context, '/api/material/materialize-video', {
-          method: 'POST', timeout: 180_000, retry: false, signal,
+          // Must cover backend ingest (180s) + asset download (120s) + slack; keep in sync
+          // with src/app/api/material/materialize-video/route.ts and videoSearchService.ts.
+          method: 'POST', timeout: 300_000, retry: false, signal,
           body: JSON.stringify({ material_id: params.material_id,
             ...(typeof candidateRef === 'string' ? { candidate_ref: candidateRef } : {}) }),
         });
@@ -84,6 +92,12 @@ export function createMaterializeVideoTool(context: ToolContext): AgentTool<type
           if (Number.isFinite(seconds) && seconds >= 0) details.retry_after_seconds = seconds;
           const retryable = 'retryable' in data && typeof data.retryable === 'boolean'
             ? data.retryable : raw?.retryable === true;
+          // A 409 unknown ingest outcome is blocked, not a hard failure: it must
+          // not count toward the agent's consecutive-failure circuit breaker.
+          if (code === 'video_ingest_outcome_unknown') {
+            (context.turnState.materializeIngestUnknown ??= {})[params.material_id] = true;
+            details.failure_class = 'blocked';
+          }
           return failure(code, retryable, details);
         }
         const key = normalizeStorageKey(data.storage_key)
@@ -119,7 +133,10 @@ export function createMaterializeVideoTool(context: ToolContext): AgentTool<type
           duration: data.duration, width: data.width, height: data.height,
           next_step: 'Review the local video and use add_to_track with the same material id.' });
       } catch {
-        return failure(context.abortSignal?.aborted || signal?.aborted ? 'cancelled' : 'video_download_outcome_unknown');
+        if (context.abortSignal?.aborted || signal?.aborted) return failure('cancelled');
+        // Client-side timeout/network ambiguity: retrying the same identity is the
+        // documented recovery (the saved receipt answers), so it is transient.
+        return failure('video_download_outcome_unknown', false, { failure_class: 'transient' });
       }
     },
   };
