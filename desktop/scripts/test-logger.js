@@ -155,6 +155,36 @@ async function main() {
     assert.match(read(dir, 'main.log'), /mystery line/)
   })
 
+
+  // C2 / R2 (spec §6.1): Logger.raw appends raw text to <category>.log with no
+  // level filter, no error.log mirror and no stdout echo, and rejects an unsafe
+  // category (path traversal attempt) without writing any file.
+  await test('raw writes <category>.log without level filter or error.log mirror', async (dir) => {
+    const logger = new Logger(dir, { minLevel: LogLevel.ERROR })
+    const text = '[2026-12-16T17:31:43.876Z] [WARN] [effects] health check failed\n'
+    logger.raw('effects', text)
+    await logger.close()
+    assert.match(read(dir, 'effects.log'), /health check failed/)
+    assert.ok(!/health check failed/.test(read(dir, 'error.log')), 'raw must not mirror to error.log')
+    assert.ok(!/health check failed/.test(read(dir, 'main.log')), 'raw must not fall back to main.log')
+  })
+
+  await test('raw rejects an illegal category and writes no file', async (dir) => {
+    const logger = new Logger(dir, { minLevel: LogLevel.DEBUG })
+    logger.raw('../escape', 'bad text\n')
+    logger.raw('effects/../x', 'bad text\n')
+    logger.raw('UPPER', 'bad text\n')
+    await logger.close()
+    assert.deepStrictEqual(fs.readdirSync(dir), [])
+  })
+
+  await test('raw with an unknown valid category still writes <cat>.log', async (dir) => {
+    const logger = new Logger(dir, { minLevel: LogLevel.DEBUG })
+    logger.raw('custom-cat_1', 'raw-line\n')
+    await logger.close()
+    assert.match(read(dir, 'custom-cat_1.log'), /raw-line/)
+  })
+
   console.log(`\n[test-logger] PASS (${passed} checks)`)
 }
 

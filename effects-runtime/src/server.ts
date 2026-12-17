@@ -197,14 +197,17 @@ async function verifyManifestFile(canonicalRoot: string,
 
 /** Fixed workers cover every entry before readiness, including pending reads. */
 async function verifyManifestFiles(root: string,
-  files: RuntimeManifest['files']): Promise<void> {
-  let next = 0, hasFailed = false;
+  files: RuntimeManifest['files'],
+  onProgress?: (checked: number, total: number) => void): Promise<void> {
+  let next = 0, hasFailed = false, checked = 0;
   let failure: unknown;
   const run = async () => {
     while (!hasFailed && next < files.length) {
       const file = files[next++];
-      try { await verifyManifestFile(root, file); }
-      catch (error) { if (!hasFailed) failure = error; hasFailed = true; }
+      try {
+        await verifyManifestFile(root, file);
+        if (!hasFailed) onProgress?.(++checked, files.length);
+      } catch (error) { if (!hasFailed) failure = error; hasFailed = true; }
     }
   };
   await Promise.all(Array.from({ length: Math.min(MANIFEST_READERS, files.length) },
@@ -213,13 +216,21 @@ async function verifyManifestFiles(root: string,
 }
 
 /** Verify all installation bytes before allowing any renderer to launch. */
-export async function verifyManifest(root: string): Promise<RuntimeManifest> {
+export async function verifyManifest(root: string,
+  onProgress?: (checked: number, total: number) => void): Promise<RuntimeManifest> {
   const canonicalRoot = await realpath(root);
   const manifest: RuntimeManifest = JSON.parse(await readFile(
     join(root, 'manifest.json'), 'utf8'));
   if (manifest.protocolVersion !== 1 || manifest.engineVersion !== '4.0.544') {
     throw new RuntimeVerificationError('engine', manifest.engineVersion);
   }
+  // Milestone on stderr so a slow cold-start hash pass is distinguishable from
+  // a stuck one (the desktop shell tees this into effects.log). Total bytes are
+  // summed defensively: invalid declared sizes are rejected later by the gate.
+  const declaredBytes = manifest.files.reduce((n, file) =>
+    n + (Number.isSafeInteger(file.bytes) && file.bytes > 0 ? file.bytes : 0), 0);
+  console.error('[effects-runtime] payload verification started', JSON.stringify(
+    { files: manifest.files.length, bytes: declaredBytes, resourceRoot: root }));
   const layoutEntries = manifest.files.filter(file => file.path === 'runtime/text-layout.json');
   if (!/^[a-f0-9]{64}$/.test(manifest.textLayoutHash ?? '')
       || layoutEntries.length !== 1 || layoutEntries[0].sha256 !== manifest.textLayoutHash) {
@@ -228,7 +239,7 @@ export async function verifyManifest(root: string): Promise<RuntimeManifest> {
   const { runtimeFingerprint, ...identity } = manifest;
   if (createHash('sha256').update(JSON.stringify(identity)).digest('hex')
       !== runtimeFingerprint) throw new RuntimeVerificationError('fingerprint');
-  await verifyManifestFiles(canonicalRoot, manifest.files);
+  await verifyManifestFiles(canonicalRoot, manifest.files, onProgress);
   try {
     const rules = JSON.parse(await readFile(join(root, 'runtime/text-layout.json'), 'utf8'));
     const catalog = JSON.parse(await readFile(join(root, 'catalog.json'), 'utf8'));
@@ -288,6 +299,8 @@ export class EffectsRuntimeController {
       this.server!.once('error', reject);
       this.server!.listen(this.options.port, '127.0.0.1', done);
     });
+    console.error('[effects-runtime] listening', JSON.stringify(
+      { port: this.options.port, instanceId: this.instanceId }));
     process.send({ type: 'listening', instanceId: this.instanceId }, () => {});
   }
 
@@ -299,8 +312,23 @@ export class EffectsRuntimeController {
    * of requiring an app restart.
    */
   private async loadResources(trigger: string): Promise<boolean> {
+    const holder = { checked: 0, total: 0 };
+    const startedAt = Date.now();
+    const configured = Number(process.env.EFFECTS_VERIFY_PROGRESS_MS);
+    const progressMs = Number.isFinite(configured) && configured >= 50
+      ? configured : 5000;
+    const progressTimer = setInterval(() => {
+      console.error('[effects-runtime] payload verification progress', JSON.stringify(
+        { trigger, checked: holder.checked, total: holder.total,
+          elapsedMs: Date.now() - startedAt }));
+    }, progressMs);
+    progressTimer.unref();
     try {
-      this.manifest = await verifyManifest(this.options.resourceRoot);
+      this.manifest = await verifyManifest(this.options.resourceRoot,
+        (checked, total) => { holder.checked = checked; holder.total = total; });
+      console.error('[effects-runtime] payload verified', JSON.stringify(
+        { trigger, files: this.manifest.files.length,
+          elapsedMs: Date.now() - startedAt }));
       this.verification = undefined;
       this.errorCode = undefined;
       return true;
@@ -310,6 +338,8 @@ export class EffectsRuntimeController {
       reportVerificationFailure(this.options.resourceRoot, trigger,
         this.verification);
       return false;
+    } finally {
+      clearInterval(progressTimer);
     }
   }
 

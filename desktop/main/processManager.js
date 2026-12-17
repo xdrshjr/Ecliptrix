@@ -24,18 +24,70 @@ function killTree(pid) {
   }
 }
 
-function httpOk(url, timeoutMs = 3000, headers = {}) {
+const PROBE_BODY_LIMIT_BYTES = 16 * 1024
+
+/**
+ * HTTP health probe that keeps the status code and a bounded JSON body instead
+ * of a bare boolean: when a service answers 200 with `ready:false`, that body
+ * carries the reason (errorCode / errorDetail.stage / path). Never rejects.
+ */
+function probeHttp(url, timeoutMs = 3000, headers = {}) {
   return new Promise((resolve) => {
+    let settled = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      resolve(result)
+    }
     const request = http.get(url, { timeout: timeoutMs, headers }, (response) => {
-      response.resume()
-      resolve(response.statusCode >= 200 && response.statusCode < 400)
+      const statusCode = response.statusCode ?? null
+      const ok = statusCode !== null && statusCode >= 200 && statusCode < 400
+      const chunks = []
+      let bytes = 0
+      let truncated = false
+      response.on('data', (chunk) => {
+        if (settled || truncated) return
+        bytes += chunk.length
+        if (bytes > PROBE_BODY_LIMIT_BYTES) {
+          truncated = true
+          chunks.length = 0
+          // Settle BEFORE destroy(): the aborted stream may emit 'error' and must
+          // not overwrite the truncated result (the settled guard keeps it stable).
+          finish({ ok, statusCode, body: null, truncated: true, error: null })
+          response.destroy()
+          return
+        }
+        chunks.push(chunk)
+      })
+      response.on('end', () => {
+        if (settled) return
+        let body = null
+        if (!truncated && ok) {
+          try {
+            body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+          } catch {
+            body = null
+          }
+        }
+        finish({ ok, statusCode, body, ...(truncated ? { truncated: true } : {}), error: null })
+      })
+      response.on('error', (error) => {
+        finish({ ok: false, statusCode: null, body: null, error: error?.code || 'response-error' })
+      })
     })
     request.on('timeout', () => {
       request.destroy()
-      resolve(false)
+      finish({ ok: false, statusCode: null, body: null, error: 'timeout' })
     })
-    request.on('error', () => resolve(false))
+    request.on('error', (error) => {
+      finish({ ok: false, statusCode: null, body: null, error: error?.code || 'error' })
+    })
   })
+}
+
+/** Back-compat boolean probe: identical 2xx/3xx semantics, forwards all args. */
+function httpOk(url, timeoutMs = 3000, headers = {}) {
+  return probeHttp(url, timeoutMs, headers).then((probe) => probe.ok)
 }
 
 /**
@@ -51,6 +103,9 @@ class ManagedService {
     this.stopping = false
     this.spawnError = null
     this.spawnCleanup = null
+    this.lastProbe = null
+    this.attempts = 0
+    this.stderrTail = ''
   }
 
   start() {
@@ -67,6 +122,12 @@ class ManagedService {
       windowsHide: true,
     })
     this.logger.attachChild(this.child, name)
+    // 只读环形缓冲：仅保留尾部 N 字节 stderr，供健康超时诊断块使用（不改变落盘流向）。
+    this.stderrTail = ''
+    this.child.stderr?.on('data', (chunk) => {
+      const limit = this.descriptor.stderrTailBytes || 8192
+      this.stderrTail = (this.stderrTail + chunk.toString()).slice(-limit)
+    })
     this.spawnCleanup = this.descriptor.onSpawn?.(this.child) || null
     // ENOENT / EACCES / EPERM arrive as an async 'error' event and never as
     // 'exit', so without this listener a spawn that could not even start left
@@ -121,19 +182,66 @@ class ManagedService {
   /** Poll the descriptor's healthUrl once per second until OK or timeout. */
   async waitHealthy() {
     const { name, healthUrl, healthTimeoutMs } = this.descriptor
-    const deadline = Date.now() + healthTimeoutMs
+    const waitStartedAt = Date.now()
+    const deadline = waitStartedAt + healthTimeoutMs
+    this.attempts = 0
     while (Date.now() < deadline) {
       this.assertChildRunning()
-      if (await httpOk(healthUrl, 3000, this.descriptor.healthHeaders)) {
+      const probe = await probeHttp(healthUrl, 3000, this.descriptor.healthHeaders)
+      this.attempts += 1
+      const healthy = probe.ok
+        && (this.descriptor.isHealthy ? this.descriptor.isHealthy(probe.body) : true)
+      this.lastProbe = {
+        at: new Date().toISOString(),
+        statusCode: probe.statusCode,
+        ok: healthy,
+        error: probe.error || null,
+        ...(probe.truncated ? { truncated: true } : {}),
+        ...(probe.body && typeof probe.body === 'object' ? {
+          ...(probe.body.errorCode !== undefined ? { errorCode: probe.body.errorCode } : {}),
+          ...(probe.body.errorDetail !== undefined ? { errorDetail: probe.body.errorDetail } : {}),
+          ...(probe.body.ready !== undefined ? { ready: probe.body.ready } : {}),
+          ...(probe.body.restartRequired !== undefined ? { restartRequired: probe.body.restartRequired } : {}),
+          ...(probe.body.protocolVersion !== undefined ? { protocolVersion: probe.body.protocolVersion } : {}),
+          ...(probe.body.engineVersion !== undefined ? { engineVersion: probe.body.engineVersion } : {}),
+        } : {}),
+      }
+      if (healthy) {
         this.logger.info('process', `${name} healthy at ${healthUrl}`)
         return
       }
       await sleep(1000)
     }
-    throw new Error(
-      `${name} did not become healthy within ${Math.round(healthTimeoutMs / 1000)}s (${healthUrl})`
-    )
+    throw this.healthTimeoutError(waitStartedAt)
   }
+
+  /** Build the timeout Error with a diagnostic suffix and `.diagnostics`. */
+  healthTimeoutError(waitStartedAt) {
+    const { name, healthUrl, healthTimeoutMs } = this.descriptor
+    const lastProbe = this.lastProbe
+    const detail = lastProbe && lastProbe.errorDetail && typeof lastProbe.errorDetail === 'object'
+      ? lastProbe.errorDetail : {}
+    let suffix = '; last probe: '
+    if (lastProbe && lastProbe.statusCode !== null && lastProbe.statusCode !== undefined) {
+      suffix += `status=${lastProbe.statusCode}`
+      if (lastProbe.errorCode) suffix += ` errorCode=${lastProbe.errorCode}`
+      if (detail.stage) suffix += ` stage=${detail.stage}`
+      if (detail.path) suffix += ` path=${detail.path}`
+      if (detail.fileCode) suffix += ` fileCode=${detail.fileCode}`
+    } else {
+      suffix += `status=none error=${lastProbe?.error || 'unknown'}`
+    }
+    const error = new Error(
+      `${name} did not become healthy within ${Math.round(healthTimeoutMs / 1000)}s (${healthUrl})${suffix}`
+    )
+    error.diagnostics = {
+      name, healthUrl, timeoutMs: healthTimeoutMs,
+      elapsedMs: Date.now() - waitStartedAt, attempts: this.attempts,
+      lastProbe, stderrTail: this.getStderrTail(),
+    }
+    return error
+  }
+
 
   async stop({ graceMs = 5000 } = {}) {
     const child = this.child
@@ -163,9 +271,14 @@ class ManagedService {
     this.logger.info('process', `${name} stopped`)
   }
 
+  /** 子进程 stderr 尾部（最多 stderrTailBytes 字节）；无子进程时为空串。 */
+  getStderrTail() {
+    return this.stderrTail || ''
+  }
+
   isRunning() {
     return this.child !== null
   }
 }
 
-module.exports = { ManagedService, killTree, httpOk, sleep }
+module.exports = { ManagedService, killTree, httpOk, probeHttp, sleep }

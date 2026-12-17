@@ -318,6 +318,7 @@ node scripts/auth-smoke.js # 假账号服务器上的 14 条端到端断言
 | `main.log` | 应用生命周期(启动 / 版本 / userData 路径 / 退出) |
 | `backend.log` | 后端 python 子进程的**原始** stdout/stderr(透传,不二次加工) |
 | `frontend.log` | 前端 next 子进程的**原始** stdout/stderr |
+| `effects.log` | Remotion worker 的**原始** stdout/stderr(payload 校验 started/progress/verified/listening 里程碑)+ 健康诊断块(`lastProbe` 的 `statusCode/errorCode/stage/path` 与 `stderrTail`) |
 | `ipc.log` | 渲染进程窗口控制 IPC(**仅 `ECLIPTRIX_LOG_LEVEL=debug` 时产出**,默认为空) |
 
 日志目录按运行时归属:
@@ -341,6 +342,12 @@ node scripts/auth-smoke.js # 假账号服务器上的 14 条端到端断言
 
 轮转与保留:单文件达 5MB 即多代轮转(`<file>.1/.2/.3`,默认保留 3 代),
 构造时按天清理 7 天前的轮转文件(含旧版遗留的 `*.log.old`);当前活动文件永不被清理。
+
+Effects 启动超时或不可用时,**先看 `effects.log`**:诊断块给出 `lastProbe`
+(最近一次 `/v1/health` 探测的 `statusCode` / `errorCode` / `errorDetail.stage` /
+`errorDetail.path`)与 `stderrTail`(worker 最近 8 KiB 原始 stderr,含 payload
+校验里程碑);`process.log` / `error.log` 的 `Effects unavailable:` 行带同一份
+`last probe:` 摘要后缀。
 
 已知局限:`error.log` **仅镜像子进程 stderr**——uvicorn / Next 把错误打到 stdout 时
 不会进 `error.log`(刻意避免海量 stdout 污染汇聚文件,「按内容启发式镜像」列入后续迭代)。
@@ -372,6 +379,13 @@ desktop/
 准备阶段需要网络；桌面运行时只使用 `resources/effects/` 内资源，禁止下载。
 `npm --prefix effects-runtime run build` 在已有资源上重编译并重新封存 hash。
 `node effects-runtime/scripts/generate-previews.mjs` 生成 24 对真实视频 / 海报。
+
+Effects 与后端/前端**并行启动**:`startServices()` 不再 `await` Effects 首次
+健康等待,后端立即拿到同一套 `EFFECTS_RUNTIME_*` 环境变量先行启动,启动关键路径
+不再被 30 秒健康超时阻塞。首次等待超时只把监督器 phase 降级为 `degraded` 并继续
+每 4 秒轻量轮询(不重启仍在校验 payload 的 worker),稍后就绪输出
+`effects available after Ns`;就绪后失联仍按既有逻辑重启。超时诊断写入
+`effects.log`(见「日志」表)。
 
 主进程独立监管 effects controller，使用随机端口、Bearer token 与 IPC
 心跳；配置仅注入后端，不进入 Next 客户端。输入快照、成品与工作目录位于

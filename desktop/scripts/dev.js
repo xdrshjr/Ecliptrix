@@ -196,7 +196,8 @@ async function startDevEffects() {
     effectsPort: (await pickPort(18323)).port,
     runtimeToken: randomBytes(32).toString('hex'), storageRoot, logger })
   effectsRuntimeEnv = { ...effectsService.env, STORAGE_ROOT: storageRoot }
-  await effectsService.start()
+  // 不 await：effects 健康等待与后端并行，启动关键路径不再多等 30s（spec §2.7）。
+  void effectsService.start()
 }
 
 function startBackend() {

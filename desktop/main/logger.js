@@ -110,6 +110,19 @@ class Logger {
     this.emit(LogLevel.INFO, category, message)
   }
 
+  /**
+   * Append raw text (caller supplies its own [ISO] prefix) to `<category>.log`.
+   * Used by effectsService for the effects health diagnostic block: no level
+   * filter, no error.log mirror, no stdout echo — the structured warn line
+   * already covers error.log. Category is validated to keep the sink inside
+   * logsDir (no path traversal).
+   */
+  raw(category, text) {
+    if (typeof category !== 'string' || !/^[a-z0-9_-]+$/.test(category)) return
+    if (typeof text !== 'string' || !text) return
+    this.write(`${category}.log`, text)
+  }
+
   /** Map a structured category to its target file (raw + unknown → main.log). */
   resolveCategoryFile(category) {
     if (RAW_CATEGORIES.has(category)) return CATEGORY_FILES.main

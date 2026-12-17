@@ -153,6 +153,8 @@ test('health_reports_the_gate_reason_and_reset_reverifies', {
     const rejected = await controller.client.request('/v1/health');
     assert.equal(rejected.status, 200, controller.diagnostics());
     assert.equal(rejected.body.ready, false);
+    // 启动期校验里程碑走 stderr：桌面壳把它落到 effects.log，超时时可查。
+    await waitForDiagnostics(controller, /payload verification started/);
     assert.equal(rejected.body.catalogHash, undefined);
     assert.equal(rejected.body.errorCode, 'EFFECT_RUNTIME_MISMATCH');
     assert.equal(rejected.body.errorDetail.stage, 'missing');
@@ -171,6 +173,22 @@ test('health_reports_the_gate_reason_and_reset_reverifies', {
     assert.equal(healthy.body.ready, true);
     assert.equal(healthy.body.catalogHash, fixture.manifest.catalogHash);
     assert.equal(healthy.body.errorDetail, undefined);
+  } finally {
+    await stopController(controller);
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('startup_verification_milestones_reach_stderr', {
+  timeout: 120000,
+}, async () => {
+  const fixture = await createFixture();
+  const controller = await startController(fixture.root);
+  try {
+    const diagnostics = controller.diagnostics();
+    assert.match(diagnostics, /payload verification started/);
+    await waitForDiagnostics(controller, /payload verified/);
+    await waitForDiagnostics(controller, /listening/);
   } finally {
     await stopController(controller);
     await rm(fixture.root, { recursive: true, force: true });

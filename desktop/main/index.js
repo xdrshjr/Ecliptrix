@@ -534,8 +534,9 @@ async function startServices() {
     resourcesPath, resourceRoot: path.join(resourcesPath, 'effects'),
     electronExecPath: process.execPath,
     storageRoot: path.join(state.userDataPath, 'storage'), logger: state.logger })
-  await state.effects.start()
-
+  // 不 await：effects 首次健康等待最长 30s，不得阻塞后端/前端启动（spec §2.2）。
+  state.logger.info('process', 'starting effects in parallel (non-blocking)')
+  void state.effects.start()
   windows.setSplashStatus(state.splash, '正在启动后端服务…')
   state.backend = new ManagedService(
     createBackendDescriptor({
