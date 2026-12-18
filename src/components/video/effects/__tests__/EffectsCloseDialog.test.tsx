@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/contexts/LocaleContext';
 import { EffectsCloseDialog } from '../EffectsCloseDialog';
+import { EffectsJobCard } from '../EffectsJobCard';
 afterEach(cleanup);
 it.each([
   { key: 'z', ctrlKey: true },
@@ -52,4 +53,19 @@ it('保存失败保留确认，错误摘要获得焦点；继续编辑撤销异�
   fireEvent.click(screen.getByRole('button', { name: 'Save and close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
   await act(async () => { finish(); }); expect(close).not.toHaveBeenCalled();
+});
+
+it('渲染失败码显示本地化文案，errorMessage 作为副文本展示', () => {
+  render(<LocaleProvider><EffectsJobCard
+    job={{ id: 'j', projectId: 'p', draftId: 'd', draftVersion: 1,
+      requestId: 'r', status: 'failed', phase: 'render', progress: 0,
+      retryAfterMs: 0, createdAt: '', updatedAt: '',
+      errorCode: 'EFFECT_RENDER_TIMEOUT',
+      errorMessage: 'ffmpeg exited with code 1' } as never}
+    controller={{ jobs: { jobErrors: {}, cancelling: new Set(),
+      cancel: vi.fn(), retry: vi.fn(), removeMissing: vi.fn(), jobs: [] },
+      run: vi.fn(), apply: vi.fn(), register: vi.fn() } as never}
+    mode="insert" /></LocaleProvider>);
+  expect(screen.getByRole('alert')).toHaveTextContent('The render timed out. Try again.');
+  expect(screen.getByRole('alert')).toHaveTextContent('ffmpeg exited with code 1');
 });

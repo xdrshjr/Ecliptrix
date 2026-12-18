@@ -18,7 +18,7 @@ export function EffectsCloseDialog(options: {
   const composing = useRef(false);
   const intent = useRef(0);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ text: string; detail?: string }>();
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     keepEditing.current?.focus();
@@ -39,7 +39,9 @@ export function EffectsCloseDialog(options: {
     } catch (failure) {
       if (intent.current === token) {
         const code = failure instanceof Error ? failure.message : '';
-        setError(t.effects.errors[code] ?? labels.failed);
+        const text = t.effects.errors[code] ?? labels.failed;
+        setError({ text, ...(code && !/^EFFECT_[A-Z0-9_]+$/.test(code)
+          && code !== text ? { detail: code } : {}) });
       }
     } finally { if (intent.current === token) setSaving(false); }
   };
@@ -70,7 +72,9 @@ export function EffectsCloseDialog(options: {
       <p id={descriptionId} className="text-sm text-muted-foreground">
         {labels.sentSaveNotice}</p>
       {error && <p ref={errorSummary} tabIndex={-1} role="alert"
-        className="text-sm text-destructive">{error}</p>}
+        className="text-sm text-destructive">{error.text}
+        {error.detail && <span className="block text-muted-foreground">{error.detail}</span>}
+      </p>}
       <div className="flex flex-wrap gap-3 text-sm">
         <button type="button" disabled={saving} onClick={() => void finish()}
           className="rounded bg-primary px-3 py-2 text-primary-foreground disabled:opacity-40">

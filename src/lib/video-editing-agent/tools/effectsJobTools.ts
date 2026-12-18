@@ -87,7 +87,7 @@ async function submit(context: ToolContext, toolCallId: string,
       : postSubmission(context, recovery));
   } catch (error) {
     if (!previous && error instanceof EffectRequestError
-      && error.status >= 400 && error.status < 500 && error.status !== 409) {
+      && error.status >= 400 && error.status < 500) {
       pending.delete(recovery.requestId);
       throw error;
     }

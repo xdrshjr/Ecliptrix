@@ -90,7 +90,10 @@ async function captureTarget(options: {
   projectId: string; clipId: string; materials: MaterialItem[];
 }): Promise<{ target: EffectTargetSnapshot; asset: EffectAsset }> {
   const { track, item } = findClip(options.clipId);
-  if (item.type !== 'video' || item.originalMaterialType === 'image'
+  if (item.originalMaterialType === 'image') {
+    throw new EffectError('EFFECT_TARGET_IMAGE_INSERT_ONLY');
+  }
+  if (item.type !== 'video'
     || item.metadata?.role || track.isLocked || !Number.isFinite(item.duration)
     || item.duration < 0.5 || item.duration > 60
     || !Number.isFinite(item.clipStart ?? 0) || (item.clipStart ?? 0) < 0

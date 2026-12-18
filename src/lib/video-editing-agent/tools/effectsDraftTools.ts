@@ -119,7 +119,10 @@ export async function captureEffectsTarget(context: ToolContext,
 
 function assertClipSource(item: TimelineItem, track: Track, allowImageSource: boolean): void {
   const image = item.originalMaterialType === 'image';
-  if ((!image && item.type !== 'video') || (image && !allowImageSource)
+  if (image && !allowImageSource) {
+    throw new EffectError('EFFECT_TARGET_IMAGE_INSERT_ONLY');
+  }
+  if ((!image && item.type !== 'video')
     || item.metadata?.role || track.isLocked || !Number.isFinite(item.duration)
     || item.duration < 0.5 || item.duration > 60
     || !Number.isFinite(item.clipStart ?? 0) || (item.clipStart ?? 0) < 0

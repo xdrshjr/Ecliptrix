@@ -59,6 +59,10 @@ export function EffectsStudioModal(options: {
   const error = controller.error ?? draft.error ?? controller.submission.error
     ?? controller.jobs.error;
   const code = error && 'code' in error ? String(error.code) : error?.message;
+  const errorText = error ? t.effects.errors[code ?? ''] ?? labels.failed
+    : labels.unavailable;
+  const errorDetail = error?.message && error.message !== errorText
+    && !/^EFFECT_[A-Z0-9_]+$/.test(error.message) ? error.message : undefined;
   return createPortal(<Modal isOpen onClose={close}
     labelledBy="effects-studio-title" closeOnBackdrop={false}
     contentClassName="effects-studio flex flex-col bg-background text-foreground rounded-xl border border-border shadow-2xl overflow-hidden"
@@ -148,8 +152,8 @@ export function EffectsStudioModal(options: {
       </nav>
       {(error || !controller.capability?.ready) && <div role="status"
         className="border-b border-border px-5 py-2 text-xs flex gap-3">
-        <span>{error ? t.effects.errors[code ?? ''] ?? labels.failed
-          : labels.unavailable}</span>
+        <span>{errorText}</span>
+        {errorDetail && <span className="text-muted-foreground">{errorDetail}</span>}
         {!controller.capability?.ready && <button type="button"
           className="underline" onClick={() => void controller.run(async () => {
             await controller.refresh(true);

@@ -87,6 +87,23 @@ function textResponse(result: object) {
 }
 
 /**
+ * Every clip_effects refusal carries the class at the top level AND under
+ * `error_details.failure_class` — `agent.ts` reads only the nested one, and a
+ * one-step self-correction must not count toward the circuit breaker.
+ */
+function refusalEnvelope(
+  failureClass: 'user_input' | 'validation',
+  payload: { error_code: string; error: string; next_step?: string },
+) {
+  return toolErrorResponse({
+    success: false,
+    ...payload,
+    failureClass,
+    error_details: { failure_class: failureClass, retryable: false },
+  });
+}
+
+/**
  * Check every operation against the live timeline with the SAME guards the
  * server mirror and the browser applier run, so nothing is applied when any
  * clip would be refused (all-or-nothing, like the client batch).
@@ -115,21 +132,18 @@ function commit(
   for (const operation of operations) {
     const receipt = context.updateTimeline(toolCallId, operation);
     if (receipt && !receipt.applied) {
-      return {
-        success: false,
+      return refusalEnvelope('validation', {
         error_code: 'clip_effects_apply_refused',
         error: `The timeline refused the change to ${operation.clipId} (${receipt.reason}). Call get_timeline and retry.`,
-      };
+      }).details;
     }
   }
   return null;
 }
 
 function refusalResponse(refusals: Refusal[]) {
-  return toolErrorResponse({
-    success: false,
+  return refusalEnvelope('user_input', {
     error_code: 'clip_effects_refused',
-    failureClass: 'user_input',
     error: `No clip was changed: ${refusals.map(item => `${item.clipId} (${item.reason})`).join('; ')}.`,
     next_step: 'Fix or drop the listed clips (get_timeline shows ids, track types and locks), then call again.',
   });
@@ -148,17 +162,15 @@ function createSetCameraMotionTool(context: ToolContext): AgentTool<typeof camer
     execute: async (toolCallId: string, params: CameraParams) => {
       const preset = params.presetId === 'none' ? null : findPreset(params.presetId);
       if (params.presetId !== 'none' && !preset) {
-        return toolErrorResponse({
-          success: false,
+        return refusalEnvelope('user_input', {
           error_code: 'unknown_camera_preset',
-          failureClass: 'user_input',
           error: `Unknown presetId "${params.presetId}". Valid: ${PRESET_IDS.join(', ')}.`,
         });
       }
       const clipIds = Array.from(new Set(params.clipIds));
       const cameraMotion = preset ? buildCameraMotion(params, preset.id, preset.mode) : null;
       if (preset && !cameraMotion) {
-        return toolErrorResponse({ success: false, error_code: 'invalid_camera_motion', error: 'Camera motion could not be built.' });
+        return refusalEnvelope('user_input', { error_code: 'invalid_camera_motion', error: 'Camera motion could not be built.' });
       }
       const operations = clipIds.map((clipId): UpdateClipEffectsOperation =>
         ({ type: 'update_clip_effects', clipId, cameraMotion }));
@@ -246,10 +258,8 @@ function createSetClipTransitionTool(context: ToolContext): AgentTool<typeof tra
 
     execute: async (toolCallId: string, params: TransitionParams) => {
       if (params.transitionIn === undefined && params.transitionOut === undefined) {
-        return toolErrorResponse({
-          success: false,
+        return refusalEnvelope('user_input', {
           error_code: 'clip_effects_empty',
-          failureClass: 'user_input',
           error: 'Give transitionIn and/or transitionOut ({type, duration} to set, null to clear).',
         });
       }

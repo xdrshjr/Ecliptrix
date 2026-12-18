@@ -222,7 +222,33 @@ function restoreRenderRecovery(context: ToolContext, toolCallId: string,
 }
 
 export class EffectRequestError extends EffectError {
-  constructor(code: string, readonly status: number) { super(code); }
+  constructor(code: string, readonly status: number,
+    message?: string, readonly details?: Record<string, unknown>) {
+    super(code, message ?? code);
+  }
+}
+
+/** Only bounded, public backend fields may reach the model (EffectError.details is arbitrary). */
+function whitelistEffectDetails(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const source = value as Record<string, unknown>;
+  const details: Record<string, unknown> = {};
+  if (Array.isArray(source.fields)) {
+    const fields = source.fields.slice(0, 64).flatMap(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+      const row = item as Record<string, unknown>;
+      const field: Record<string, string> = {};
+      for (const key of ['path', 'code', 'messageKey']) {
+        if (typeof row[key] === 'string') field[key] = (row[key] as string).slice(0, 200);
+      }
+      return Object.keys(field).length > 0 ? [field] : [];
+    });
+    if (fields.length > 0) details.fields = fields;
+  }
+  if (typeof source.retry_after === 'number' && Number.isFinite(source.retry_after)) {
+    details.retry_after = source.retry_after;
+  }
+  return Object.keys(details).length > 0 ? details : undefined;
 }
 
 /** All Agent writes explicitly disable transport retries. */
@@ -237,7 +263,9 @@ export async function effectRequest(context: ToolContext, path: string,
   const payload = await response.json();
   if (!response.ok || payload.success !== true) {
     throw new EffectRequestError(payload.error_code ?? 'EFFECT_BACKEND_ERROR',
-      response.status);
+      response.status,
+      typeof payload.message === 'string' ? payload.message : undefined,
+      whitelistEffectDetails(payload.error_details));
   }
   return payload.data as Record<string, unknown>;
 }
@@ -246,6 +274,27 @@ export function effectProjectPath(context: ToolContext, suffix: string): string 
   if (!context.projectId) throw new EffectError('EFFECT_NOT_FOUND');
   return `/projects/${encodeURIComponent(context.projectId)}${suffix}`;
 }
+
+/**
+ * Codes a model can self-correct in one step. Only these explicit entries are
+ * exempt from the consecutive-failure breaker (`agent.ts` reads
+ * `error_details.failure_class`); anything else keeps counting.
+ */
+const CLASSIFIED_EFFECT_CODE: Record<string, 'validation' | 'user_input'> = {
+  EFFECT_INVALID_ARGUMENT: 'validation',
+  EFFECT_NOT_FOUND: 'validation',
+  EFFECT_VERSION_CONFLICT: 'validation',
+  EFFECT_INPUT_NOT_LOCAL: 'validation',
+  EFFECT_TEMPLATE_INCOMPATIBLE: 'validation',
+  EFFECT_DRAFT_INCOMPLETE: 'validation',
+  EFFECT_TEXT_OVERFLOW: 'validation',
+  EFFECT_TARGET_IMAGE_INSERT_ONLY: 'user_input',
+};
+
+const IMAGE_INSERT_ONLY_NEXT_STEP =
+  'Image clips can only get a new-track insert or a saved asset; call ' +
+  "apply_effect({mode:'insert', assetId, startTime}) instead of replace, and " +
+  'do not call get_effect_target on an image clip.';
 
 /** Zod checks actual execute inputs; JSON Schema is only model disclosure. */
 export function makeEffectTool<S extends z.ZodType>(options: {
@@ -263,11 +312,30 @@ export function makeEffectTool<S extends z.ZodType>(options: {
         options.context.abortSignal?.throwIfAborted();
         details = await options.run(id, options.schema.parse(raw));
       } catch (error) {
-        details = error instanceof EffectRecoveryError
-          || error instanceof EffectRecoveryUnavailableError ? error.result
-          : { success: false, error_code: error instanceof EffectError
-          ? error.code : error instanceof z.ZodError
-            ? 'EFFECT_INVALID_ARGUMENT' : 'EFFECT_REQUEST_FAILED' };
+        if (error instanceof EffectRecoveryError
+          || error instanceof EffectRecoveryUnavailableError) {
+          details = error.result;
+        } else {
+          const zodError = error instanceof z.ZodError;
+          const code = error instanceof EffectError ? error.code
+            : zodError ? 'EFFECT_INVALID_ARGUMENT' : 'EFFECT_REQUEST_FAILED';
+          const failureClass = zodError ? 'validation' : CLASSIFIED_EFFECT_CODE[code];
+          const extra = error instanceof EffectRequestError ? error.details : undefined;
+          const message = error instanceof EffectError ? error.message : undefined;
+          const errorDetails = failureClass || extra ? {
+            ...(extra ?? {}),
+            ...(failureClass ? { failure_class: failureClass, retryable: false } : {}),
+          } : undefined;
+          details = {
+            success: false,
+            error_code: code,
+            error: message ?? code,
+            ...(failureClass ? { failureClass } : {}),
+            ...(errorDetails ? { error_details: errorDetails } : {}),
+            ...(code === 'EFFECT_TARGET_IMAGE_INSERT_ONLY'
+              ? { next_step: IMAGE_INSERT_ONLY_NEXT_STEP } : {}),
+          };
+        }
       }
       return { content: [{ type: 'text', text: JSON.stringify(details) }], details };
     } };

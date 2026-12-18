@@ -40,6 +40,8 @@ export function EffectsJobCard(options: { job: EffectRenderJob;
     </div>}
     {job.errorCode && <p role="alert" className="text-destructive">
       {t.effects.errors[job.errorCode] ?? t.effects.labels.failed}
+      {job.errorMessage && job.errorMessage !== job.errorCode &&
+        <span className="block text-muted-foreground">{job.errorMessage}</span>}
     </p>}
     {job.outputAsset && <div className="flex flex-wrap items-center gap-3">
       <span className="text-muted-foreground">

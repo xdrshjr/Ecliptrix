@@ -1,0 +1,93 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.5 [39m[90mM:/takoAI/Ecliptrix[39m
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 1：图片片段只支持新轨插入，get_effect_target 却报源范围错误[2m > [22m[2mget_effect_target(targetClipId=图片片段) 返回 EFFECT_SOURCE_RANGE_INVALID，无 next_step
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 1：图片片段只支持新轨插入，get_effect_target 却报源范围错误[2m > [22m[2mget_effect_target(targetClipId=图片片段) 返回 EFFECT_SOURCE_RANGE_INVALID，无 next_step
+[22m[39m[REPRO 1] get_effect_target(image clip) details = {"success":false,"error_code":"EFFECT_SOURCE_RANGE_INVALID"}
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2mclip_effects 拒绝只有顶层 failureClass，没有 error_details
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2mclip_effects 拒绝只有顶层 failureClass，没有 error_details
+[22m[39m[REPRO 2a] clip_effects refusal details = {"success":false,"error_code":"clip_effects_refused","failureClass":"user_input","error":"No clip was changed: ghost (clip not found on the timeline).","next_step":"Fix or drop the listed clips (get_timeline shows ids, track types and locks), then call again."}
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2m5 次 clip_effects 拒绝就把熔断器打掉（整轮中止）
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstderr[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2m5 次 clip_effects 拒绝就把熔断器打掉（整轮中止）
+[22m[39m[VideoEditingAgent] Circuit breaker tripped after 5 consecutive tool failures — aborting agent.
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2m5 次 clip_effects 拒绝就把熔断器打掉（整轮中止）
+[22m[39m[REPRO 2b] errors after 5 clip_effects refusals = [{"type":"error","code":"tool_failures","message":"连续 5 次工具调用失败，已停止。请查看失败步骤的具体原因。"}]
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2meffects_tools 的 makeEffectTool 错误结果连 failureClass 都没有
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2meffects_tools 的 makeEffectTool 错误结果连 failureClass 都没有
+[22m[39m[REPRO 2c] makeEffectTool ZodError details = {"success":false,"error_code":"EFFECT_INVALID_ARGUMENT"}
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2m5 次 effects_tools 参数拒绝同样触发熔断
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstderr[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2m5 次 effects_tools 参数拒绝同样触发熔断
+[22m[39m[VideoEditingAgent] Circuit breaker tripped after 5 consecutive tool failures — aborting agent.
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 2：结构化拒绝缺 error_details.failure_class，连续 5 次触发熔断[2m > [22m[2m5 次 effects_tools 参数拒绝同样触发熔断
+[22m[39m[REPRO 2d] errors after 5 effects_tools refusals = [{"type":"error","code":"tool_failures","message":"连续 5 次工具调用失败，已停止。请查看失败步骤的具体原因。"}]
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 3：EFFECT_DRAFT_INCOMPLETE 的 error_details.fields 被丢弃[2m > [22m[2meffectRequest 抛出的 EffectRequestError 没有 details / message
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 3：EFFECT_DRAFT_INCOMPLETE 的 error_details.fields 被丢弃[2m > [22m[2meffectRequest 抛出的 EffectRequestError 没有 details / message
+[22m[39m[REPRO 3a] EffectRequestError = {"code":"EFFECT_DRAFT_INCOMPLETE","status":409,"message":"EFFECT_DRAFT_INCOMPLETE"}
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 3：EFFECT_DRAFT_INCOMPLETE 的 error_details.fields 被丢弃[2m > [22m[2mcreate_effect_draft 最终只回 {success:false, error_code}
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 3：EFFECT_DRAFT_INCOMPLETE 的 error_details.fields 被丢弃[2m > [22m[2mcreate_effect_draft 最终只回 {success:false, error_code}
+[22m[39m[REPRO 3b] create_effect_draft details = {"success":false,"error_code":"EFFECT_DRAFT_INCOMPLETE"}
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 4：5 个 render job 错误码在 en/zh effects.errors 中缺失[2m > [22m[2mEFFECT_MEDIA_DECODE_FAILED 在 en 与 zh-CN 的 effects.errors 中均不存在
+[22m[39m[REPRO 4] EFFECT_MEDIA_DECODE_FAILED en= [90mundefined[39m zh= [90mundefined[39m
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 4：5 个 render job 错误码在 en/zh effects.errors 中缺失[2m > [22m[2mEFFECT_INPUT_TOO_LARGE 在 en 与 zh-CN 的 effects.errors 中均不存在
+[22m[39m[REPRO 4] EFFECT_INPUT_TOO_LARGE en= [90mundefined[39m zh= [90mundefined[39m
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 4：5 个 render job 错误码在 en/zh effects.errors 中缺失[2m > [22m[2mEFFECT_RENDER_INTERRUPTED 在 en 与 zh-CN 的 effects.errors 中均不存在
+[22m[39m[REPRO 4] EFFECT_RENDER_INTERRUPTED en= [90mundefined[39m zh= [90mundefined[39m
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 4：5 个 render job 错误码在 en/zh effects.errors 中缺失[2m > [22m[2mEFFECT_RENDER_TIMEOUT 在 en 与 zh-CN 的 effects.errors 中均不存在
+[22m[39m[REPRO 4] EFFECT_RENDER_TIMEOUT en= [90mundefined[39m zh= [90mundefined[39m
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 4：5 个 render job 错误码在 en/zh effects.errors 中缺失[2m > [22m[2mEFFECT_PROJECT_CLOSING 在 en 与 zh-CN 的 effects.errors 中均不存在
+[22m[39m[REPRO 4] EFFECT_PROJECT_CLOSING en= [90mundefined[39m zh= [90mundefined[39m
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 5：CLIP_EFFECTS usage hint 与 clipEffectsTools schema 不一致[2m > [22m[2mhint 写 in/out，schema 实际是 transitionIn/transitionOut
+[22m[39m[REPRO 5a] hint transition fragment = set_clip_transition(clipIds<=12, in?/out?: {type:fade|dissolve, duration} or null). fade and dissolv
+[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+
+[90mstdout[2m | docs/diagnoses/effects-error-feedback-chain/repro.test.ts[2m > [22m[2m复现 5：CLIP_EFFECTS usage hint 与 clipEffectsTools schema 不一致[2m > [22m[2m按 hint 传 in/out 会在 execute 之前被 AJV 判 Validation failed
+[22m[39m[VideoEditingAgent] systemPrompt tokens≈9246 chars=18491 exploredCategories=[] base=18491 room=1309 tiers=base:full,script:none,explored:none,goal:none
+[REPRO 5b] AJV error = Validation failed for tool "set_clip_transition":
+  - root: must NOT have additional properties
+
+Received arguments:
+{
+  "clipIds": [
+    "img-clip"
+  ],
+  "in": {
+    "type": "fade",
+    "duration": 0.5
+  }
+}
+
+ [32m✓[39m docs/diagnoses/effects-error-feedback-chain/repro.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 204[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m14 passed[39m[22m[90m (14)[39m
+[2m   Start at [22m 01:46:16
+[2m   Duration [22m 5.53s[2m (transform 1.78s, setup 268ms, import 4.07s, tests 204ms, environment 0ms)[22m
+

@@ -98,4 +98,19 @@ describe('按需加载', () => {
       .find(item => item.name === 'set_clip_transition')!;
     expect(tool.description).toContain('NOT a cross-dissolve');
   });
+
+  it('转场用法提示的字段名与 set_clip_transition 的实际 schema 一致', () => {
+    const hint = getCategoryUsageHints('clip_effects');
+    expect(hint).toContain('transitionIn?/transitionOut?');
+    expect(hint).not.toContain('in?/out?');
+    const tool = registryOf().getCategoryToolInfo('clip_effects')!.tools
+      .find(item => item.name === 'set_clip_transition')!;
+    const schema = tool.parametersSchema as {
+      properties?: Record<string, unknown>; additionalProperties?: unknown };
+    expect(Object.keys(schema.properties ?? {})).toEqual(
+      expect.arrayContaining(['clipIds', 'transitionIn', 'transitionOut']));
+    expect(schema.properties).not.toHaveProperty('in');
+    expect(schema.properties).not.toHaveProperty('out');
+    expect(schema.additionalProperties).toBe(false);
+  });
 });

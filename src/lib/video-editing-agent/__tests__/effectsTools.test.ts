@@ -370,8 +370,54 @@ describe('Agent特效工具契约', () => {
       templateId: 'title-rise', draftId: DRAFT_ID,
     });
     expect(result.details).toEqual({ success: false,
-      error_code: 'EFFECT_DRAFT_INCOMPLETE' });
+      error_code: 'EFFECT_DRAFT_INCOMPLETE', error: 'EFFECT_DRAFT_INCOMPLETE',
+      failureClass: 'validation',
+      error_details: { failure_class: 'validation', retryable: false } });
+    expect(JSON.stringify(result.details)).not.toContain('request_json');
+    expect(JSON.stringify(result.details)).not.toContain('secret');
+    expect(JSON.stringify(result.details)).not.toContain('recovery');
     expect(ctx.effectsPendingDrafts?.size ?? 0).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('render_effect 的 409 业务拒绝原码返回带 fields，不留 pending', async () => {
+    const ctx = context();
+    const fetch = vi.fn().mockImplementation(() => Response.json({
+      success: false, message: '草稿尚未完成', error_code: 'EFFECT_DRAFT_INCOMPLETE',
+      error_details: { fields: [{ path: 'content.title',
+        code: 'EFFECT_DRAFT_INCOMPLETE', messageKey: 'effects.required' }],
+        manifest: { private_path: '/runtime/secret' }, retry_after: 3 },
+    }, { status: 409 }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await tool(ctx, 'render_effect').execute('render', {
+      draftId: DRAFT_ID, expectedVersion: 1, requestId: REQUEST_ID,
+    });
+    const details = result.details as Record<string, unknown>;
+    expect(details).toMatchObject({ success: false,
+      error_code: 'EFFECT_DRAFT_INCOMPLETE', error: '草稿尚未完成',
+      failureClass: 'validation',
+      error_details: { failure_class: 'validation', retryable: false,
+        retry_after: 3,
+        fields: [{ path: 'content.title', code: 'EFFECT_DRAFT_INCOMPLETE',
+          messageKey: 'effects.required' }] } });
+    expect(JSON.stringify(details)).not.toContain('runtime/secret');
+    expect(JSON.stringify(details)).not.toContain('manifest');
+    expect(ctx.effectsPendingRenders?.size ?? 0).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('render_effect 的 409 EFFECT_VERSION_CONFLICT 也原码返回而非改写成 unknown', async () => {
+    const ctx = context();
+    const fetch = vi.fn().mockImplementation(() => Response.json({
+      success: false, error_code: 'EFFECT_VERSION_CONFLICT',
+    }, { status: 409 }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await tool(ctx, 'render_effect').execute('render', {
+      draftId: DRAFT_ID, expectedVersion: 1, requestId: REQUEST_ID,
+    });
+    expect(result.details).toMatchObject({ success: false,
+      error_code: 'EFFECT_VERSION_CONFLICT', failureClass: 'validation' });
+    expect(ctx.effectsPendingRenders?.size ?? 0).toBe(0);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
