@@ -35,7 +35,21 @@ function createWorkspaceApi(d) {
     if (busy()) return fail('profile_busy')
     approvals.cancelAll()
     profiles.switchTo(id)
-    tabs.mountProfile(id)
+    // 切换用户保留当前项目作用域：页签记录仍按项目隔离（diagnosis
+    // editor-footer-hint-browser-dock），不能掉回无项目桶。
+    tabs.mountScope(id, tabs.projectId())
+    d.onProfileChanged()
+    return { ok: true }
+  }
+
+  /** 切换项目作用域：页签 / Agent 活动按项目隔离（diagnosis editor-footer-hint-browser-dock）。 */
+  function setProjectScope(projectId) {
+    const next = projectId == null ? null : String(projectId)
+    if (next === tabs.projectId()) return { ok: true }
+    if (busy()) return fail('project_busy')
+    approvals.cancelAll()
+    tabs.mountScope(profiles.activeId(), next)
+    if (d.stateStore && typeof d.stateStore.clearActivity === 'function') d.stateStore.clearActivity()
     d.onProfileChanged()
     return { ok: true }
   }
@@ -89,6 +103,7 @@ function createWorkspaceApi(d) {
     profileCreate: (name) => profiles.create(name),
     profileRename: (id, name) => profiles.rename(id, name),
     profileSwitch: switchProfile,
+    setProjectScope,
     async profileClear(id) {
       if (id === profiles.activeId() && busy()) return fail('profile_busy')
       const res = await profiles.clearData(id)

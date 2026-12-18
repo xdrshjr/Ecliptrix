@@ -31,6 +31,7 @@ const VALIDATORS = {
   'browser:profiles-create': (a) => (a && typeof a.name === 'string' && a.name.length <= MAX_NAME ? [a.name] : null),
   'browser:profiles-rename': (id, name) => (isId(id) && typeof name === 'string' && name.length <= MAX_NAME ? [id, name] : null),
   'browser:profiles-switch': (id) => (isId(id) ? [id] : null),
+  'browser:set-project': (projectId) => (projectId === null || isId(projectId) ? [projectId] : null),
   'browser:profiles-clear': (id) => (isId(id) ? [id] : null),
   'browser:profiles-remove': (id) => (isId(id) ? [id] : null),
   'browser:login-sites': () => [],
@@ -52,6 +53,7 @@ const METHODS = {
   'browser:profiles-clear': 'profileClear', 'browser:profiles-remove': 'profileRemove', 'browser:login-sites': 'loginSites',
   'browser:remove-site': 'removeSite', 'browser:take-over': 'takeOver', 'browser:return-control': 'returnControl',
   'browser:resolve-approval': 'resolveApproval', 'browser:share-url': 'shareUrl', 'browser:revoke-consent': 'revokeConsent',
+  'browser:set-project': 'setProjectScope',
 }
 
 /** @param {string} url @returns {string} origin or '' */

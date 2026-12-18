@@ -214,6 +214,55 @@ async function run() {
     assert.strictEqual(tabs.infos()[0].url, '')
   })
 
+  await t.test('tabs: project buckets isolate history (A tabs never show in B), adoptRun writes to its own bucket', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-tabs-scope-'))
+    const { tabs } = makeTabs(dir)
+    tabs.mountScope('default', 'project-a')
+    // Agent 在项目 A 打开页面；run 结束后 adoptRun 转正并持久化到项目 A 桶。
+    const agentTab = tabs.open({ url: 'https://example.com/a', owner: 'agent', runId: 'run-a' })
+    assert.ok(agentTab.ok)
+    tabs.adoptRun('run-a')
+    tabs.persistNow()
+    tabs.mountScope('default', 'project-b')
+    assert.ok(!tabs.infos().some((i) => i.url === 'https://example.com/a'), 'B 不得看到 A 的页签')
+    tabs.open({ url: 'https://example.org/b' })
+    tabs.persistNow()
+    // 返回 A：仍是 A 自己的记录
+    tabs.mountScope('default', 'project-a')
+    assert.ok(tabs.infos().some((i) => i.url === 'https://example.com/a'))
+    assert.ok(!tabs.infos().some((i) => i.url === 'https://example.org/b'))
+  })
+
+  await t.test('tabs: legacy tabs-default.json only restores for the null bucket, never for a project bucket', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-tabs-legacy-'))
+    const first = makeTabs(dir)
+    first.tabs.open({ url: 'https://example.com/legacy' })
+    first.tabs.persistNow()
+    const legacy = JSON.parse(fs.readFileSync(path.join(dir, 'tabs-default.json'), 'utf8'))
+    assert.ok(legacy.tabs.some((x) => x.url === 'https://example.com/legacy'))
+    // 进入项目桶：不得回退读无项目桶
+    const scoped = createTabs({
+      viewHost: { create: () => ({ wc: fakeWc() }), setActive() {}, destroy() {} },
+      profiles: createProfiles({ dir }),
+      dir,
+      getSettings: () => ({ max_tabs: 3, agent_max_tabs: 2 }),
+      checkUrl: (u, actor) => checkUrl(u, { actor }), prepareSession() {}, onChange() {}, setTimer: () => ({}),
+    })
+    scoped.mountScope('default', 'project-x')
+    assert.ok(!scoped.infos().some((i) => i.url === 'https://example.com/legacy'))
+  })
+
+  await t.test('tabs: unsafe project ids are hashed, not used as path segments', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-tabs-safe-'))
+    const { tabs } = makeTabs(dir)
+    tabs.mountScope('default', '../evil')
+    tabs.open({ url: 'https://example.com/x' })
+    tabs.persistNow()
+    const files = fs.readdirSync(dir).filter((f) => f.startsWith('tabs-default-'))
+    assert.strictEqual(files.length, 1)
+    assert.ok(/^tabs-default-p[0-9a-f]{16}\.json$/.test(files[0]), files[0])
+  })
+
   return t.count()
 }
 

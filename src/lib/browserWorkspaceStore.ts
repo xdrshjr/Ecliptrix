@@ -25,8 +25,10 @@ export interface BrowserWorkspaceSnapshot {
   hasBridge: boolean;
   workspace: BrowserWorkspaceState | null;
   dockOpen: boolean;
-  /** "展开": the Dock covers the whole area above the timeline. */
+  /** "展开": the Dock stretches to the full viewport width. */
   expanded: boolean;
+  /** "缩小": only the title bar stays visible; the native page view is detached. */
+  collapsed: boolean;
   /** Persisted drag width in px; null = the CSS default clamp(). */
   dockWidth: number | null;
   privacyAcked: boolean;
@@ -49,15 +51,19 @@ function safeStorage(): StorageLike | null {
   }
 }
 
-function readPrefs(storage: StorageLike | null): Pick<BrowserWorkspaceSnapshot, 'expanded' | 'dockWidth'> {
-  const fallback = { expanded: false, dockWidth: null };
+function readPrefs(storage: StorageLike | null): Pick<BrowserWorkspaceSnapshot, 'expanded' | 'collapsed' | 'dockWidth'> {
+  const fallback = { expanded: false, collapsed: false, dockWidth: null };
   try {
     const raw = storage?.getItem(DOCK_PREFS_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as { width?: unknown; expanded?: unknown };
+    const parsed = JSON.parse(raw) as { width?: unknown; expanded?: unknown; collapsed?: unknown };
     const width = typeof parsed.width === 'number' && Number.isFinite(parsed.width)
       ? Math.max(DOCK_MIN_WIDTH, Math.round(parsed.width)) : null;
-    return { expanded: parsed.expanded === true, dockWidth: width };
+    return {
+      expanded: parsed.expanded === true,
+      collapsed: parsed.collapsed === true,
+      dockWidth: width,
+    };
   } catch {
     return fallback;
   }
@@ -81,6 +87,7 @@ export interface BrowserWorkspaceStore {
   closeDock(): void;
   toggleDock(): void;
   setExpanded(expanded: boolean): void;
+  setCollapsed(collapsed: boolean): void;
   setDockWidth(width: number | null): void;
   setDockViewportRect(rect: BrowserWorkspaceSnapshot['dockViewportRect']): void;
   ackPrivacy(): void;
@@ -124,7 +131,7 @@ export function createBrowserWorkspaceStore(
   const persistPrefs = () => {
     try {
       storage?.setItem(DOCK_PREFS_KEY, JSON.stringify({
-        width: snapshot.dockWidth, expanded: snapshot.expanded,
+        width: snapshot.dockWidth, expanded: snapshot.expanded, collapsed: snapshot.collapsed,
       }));
     } catch { /* blocked storage: the Dock still works, it just forgets */ }
   };
@@ -149,6 +156,10 @@ export function createBrowserWorkspaceStore(
     toggleDock: () => commit({ dockOpen: !snapshot.dockOpen }),
     setExpanded(expanded) {
       commit({ expanded });
+      persistPrefs();
+    },
+    setCollapsed(collapsed) {
+      commit({ collapsed });
       persistPrefs();
     },
     setDockWidth(width) {

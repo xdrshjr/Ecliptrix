@@ -92,10 +92,10 @@ class FakeWorkspaceDriver:
                 "control": {"holder": "agent"}, "has_profile_cookies": True}
 
     async def command(self, run_id, type, args=None, tab_id=None,
-                      timeout_s=20, command_id=None):
+                      timeout_s=20, command_id=None, project_id=None):
         self.commands.append(SimpleNamespace(
             run_id=run_id, type=type, args=args or {}, tab_id=tab_id,
-            timeout_s=timeout_s))
+            timeout_s=timeout_s, project_id=project_id))
         if type in self.errors:
             raise self.errors[type]
         if type == "open":

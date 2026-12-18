@@ -182,4 +182,6 @@ export interface BrowserWorkspaceBridge {
   resolveApproval(id: string, decision: BrowserApprovalDecision): Promise<BrowserBridgeResult>;
   shareUrl(id: string): Promise<BrowserBridgeResult<{ url: string }>>;
   revokeConsent(profileId: string): Promise<BrowserBridgeResult>;
+  /** Switch the per-project tab bucket (null = no project). Optional: older main processes lack it. */
+  setProjectScope?(projectId: string | null): Promise<BrowserBridgeResult>;
 }

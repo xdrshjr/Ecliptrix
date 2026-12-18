@@ -98,5 +98,6 @@ contextBridge.exposeInMainWorld('ecliptrixDesktop', {
     resolveApproval: (id, decision) => ipcRenderer.invoke('browser:resolve-approval', id, decision),
     shareUrl: (id) => ipcRenderer.invoke('browser:share-url', id),
     revokeConsent: (profileId) => ipcRenderer.invoke('browser:revoke-consent', profileId),
+    setProjectScope: (projectId) => ipcRenderer.invoke('browser:set-project', projectId),
   },
 })

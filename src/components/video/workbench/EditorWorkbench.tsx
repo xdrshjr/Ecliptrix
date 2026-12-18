@@ -119,9 +119,6 @@ const EditorWorkbench: React.FC<EditorWorkbenchProps> = ({
               aria-label={regions.side} {...sideAttrs(layout, 'right')}>
               {right}
             </section>
-            {/* Browser Dock: overlays the area above the timeline (spec §4.6.3);
-                renders nothing without the desktop bridge. */}
-            <BrowserDock />
           </div>
           <PanelSplitter id="timeline" orientation="horizontal" direction={-1}
             value={layout.resolved.timelineHeight} min={TIMELINE_MIN} max={timelineMax}
@@ -136,6 +133,10 @@ const EditorWorkbench: React.FC<EditorWorkbenchProps> = ({
             {isTimelineLocked && <div className="agent-timeline-lock-overlay" />}
             {timeline}
           </section>
+          {/* Browser Dock: fixed pop-up that opens UPWARDS from the footer's
+              browser button; renders nothing without the desktop bridge. Kept
+              inside .editor-workbench so --ws-* tokens apply. */}
+          <BrowserDock />
           {assistant}
           <div className="ws-too-narrow" role="status">{t.workbench.layout.tooNarrow}</div>
         </div>

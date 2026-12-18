@@ -69,6 +69,7 @@ import { useVideoUnderstandingScript } from './hooks/useVideoUnderstandingScript
 import VideoUnderstandingScriptModal from './components/VideoUnderstandingScriptModal';
 import { mockVideoPreview } from './data';
 import { useLocale } from '@/contexts/LocaleContext';
+import { useBrowserProjectScope } from '@/contexts/BrowserWorkspaceContext';
 import { describeVideoError } from '@/lib/api/videoErrorCopy';
 import type { CoverAspectRatio } from '@/types/videoCover';
 import { CoverStudio } from './cover/CoverStudio';
@@ -182,6 +183,10 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
 }) => {
   // 获取国际化上下文
   const { locale, t } = useLocale();
+
+  // 浏览器工作台按项目隔离（diagnosis editor-footer-hint-browser-dock）：
+  // 进入项目/切换项目时把 projectId 告诉主进程，切到对应的页签桶。
+  useBrowserProjectScope(projectId ?? null);
   
   // 获取通知上下文
   const { showSuccess, showError, showWarning } = useNotification();

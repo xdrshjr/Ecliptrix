@@ -102,6 +102,7 @@ export default function BrowserFooterButton() {
         type="button"
         className="ws-footer-btn bw-footer-btn"
         data-bw-state={disabledReason ? 'disabled' : state}
+        data-browser-footer-anchor=""
         aria-pressed={snapshot.dockOpen}
         aria-disabled={disabledReason ? true : undefined}
         aria-label={title}

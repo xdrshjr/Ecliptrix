@@ -133,6 +133,9 @@ async function run() {
     assert.strictEqual(VALIDATORS['browser:reorder-tabs'](new Array(40).fill('a')), null)
     assert.strictEqual(VALIDATORS['browser:profiles-create']({ name: 5 }), null)
     assert.deepStrictEqual(VALIDATORS['browser:open-tab'](undefined), [{}])
+    assert.deepStrictEqual(VALIDATORS['browser:set-project'](null), [null])
+    assert.deepStrictEqual(VALIDATORS['browser:set-project']('proj-1'), ['proj-1'])
+    assert.strictEqual(VALIDATORS['browser:set-project'](42), null)
   })
 
   return t.count()

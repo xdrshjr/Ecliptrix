@@ -32,6 +32,8 @@ export function useViewBounds(
   elementRef: RefObject<HTMLElement | null>,
   active: boolean,
   onRect?: (rect: BrowserViewRect | null) => void,
+  /** Changes when the placeholder is re-anchored without resizing: re-send bounds. */
+  refreshKey?: string | number | null,
 ): void {
   const onRectRef = useRef(onRect);
   onRectRef.current = onRect;
@@ -74,7 +76,7 @@ export function useViewBounds(
       document.removeEventListener('transitionend', schedule, true);
       document.removeEventListener('animationend', schedule, true);
     };
-  }, [elementRef, active]);
+  }, [elementRef, active, refreshKey]);
 
   // The placeholder itself going away (blank tab, Dock closed) must detach the view.
   useEffect(() => () => {

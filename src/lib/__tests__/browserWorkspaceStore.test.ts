@@ -33,15 +33,30 @@ describe('browserWorkspaceStore', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it('persists_width_and_expanded_and_clamps_to_the_minimum', () => {
+  it('persists_width_expanded_and_collapsed_and_clamps_to_the_minimum', () => {
     const storage = memoryStorage();
     const store = createBrowserWorkspaceStore(storage);
     store.setDockWidth(100);
     store.setExpanded(true);
     expect(store.getSnapshot().dockWidth).toBe(DOCK_MIN_WIDTH);
-    expect(JSON.parse(storage.data.get(DOCK_PREFS_KEY)!)).toEqual({ width: DOCK_MIN_WIDTH, expanded: true });
+    expect(store.getSnapshot().collapsed).toBe(false);
+    expect(JSON.parse(storage.data.get(DOCK_PREFS_KEY)!))
+      .toEqual({ width: DOCK_MIN_WIDTH, expanded: true, collapsed: false });
+    store.setCollapsed(true);
+    expect(JSON.parse(storage.data.get(DOCK_PREFS_KEY)!))
+      .toEqual({ width: DOCK_MIN_WIDTH, expanded: true, collapsed: true });
     const reloaded = createBrowserWorkspaceStore(storage);
-    expect(reloaded.getSnapshot()).toMatchObject({ dockWidth: DOCK_MIN_WIDTH, expanded: true });
+    expect(reloaded.getSnapshot()).toMatchObject({
+      dockWidth: DOCK_MIN_WIDTH, expanded: true, collapsed: true,
+    });
+  });
+
+  it('treats an older prefs payload without collapsed as not collapsed', () => {
+    const storage = memoryStorage({
+      [DOCK_PREFS_KEY]: JSON.stringify({ width: 700, expanded: true }),
+    });
+    const store = createBrowserWorkspaceStore(storage);
+    expect(store.getSnapshot()).toMatchObject({ dockWidth: 700, expanded: true, collapsed: false });
   });
 
   it('survives_a_missing_or_throwing_storage', () => {

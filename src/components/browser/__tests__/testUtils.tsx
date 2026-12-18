@@ -78,6 +78,7 @@ export function installBridge(state: BrowserWorkspaceState = makeState()): FakeB
     removeSite: vi.fn(OK), takeOver: vi.fn(OK), returnControl: vi.fn(OK), resolveApproval: vi.fn(OK),
     shareUrl: vi.fn(() => Promise.resolve({ ok: true, url: 'https://example.com/page' })),
     revokeConsent: vi.fn(OK),
+    setProjectScope: vi.fn(OK),
     profiles: {
       list: vi.fn(OK), create: vi.fn(OK), rename: vi.fn(OK), switch: vi.fn(OK),
       clearData: vi.fn(OK), remove: vi.fn(OK),

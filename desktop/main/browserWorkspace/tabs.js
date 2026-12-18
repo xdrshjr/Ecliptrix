@@ -38,6 +38,8 @@ function createTabs(deps) {
   let tabs = new Map()
   let activeTabId = null
   let profileId = null
+  // 当前项目作用域（diagnosis editor-footer-hint-browser-dock）：页签按 (profile, project) 分桶持久化。
+  let projectId = null
   let persistTimer = null
   /**
    * runId → 该 run 已打开页签次数。只在内存里，不持久化（run 结束即失去意义）：
@@ -47,14 +49,20 @@ function createTabs(deps) {
   const runOpens = new Map()
   const setTimer = deps.setTimer || setTimeout
 
-  const tabsFile = (id) => path.join(deps.dir, `tabs-${id}.json`)
+  const SAFE_SEGMENT = /^[A-Za-z0-9_-]{1,64}$/
+  const bucketOf = (project) => {
+    if (project == null || project === '') return ''
+    return SAFE_SEGMENT.test(project) ? project : `p${crypto.createHash('sha1').update(String(project)).digest('hex').slice(0, 16)}`
+  }
+  // 旧 `tabs-<profile>.json` 只作「无项目」桶，绝不回退给有项目桶。
+  const tabsFile = (id, project = null) => path.join(deps.dir, `tabs-${id}${bucketOf(project) ? '-' + bucketOf(project) : ''}.json`)
   const partition = () => deps.profiles.partitionFor(profileId)
   const changed = () => deps.onChange()
 
   function persistNow() {
     if (!profileId) return
     const user = [...tabs.values()].filter((t) => t.owner === 'user' && t.url).slice(0, MAX_PERSISTED)
-    writeJsonAtomic(tabsFile(profileId), {
+    writeJsonAtomic(tabsFile(profileId, projectId), {
       v: 1, activeTabId: activeTabId && tabs.get(activeTabId) && tabs.get(activeTabId).owner === 'user' ? activeTabId : null,
       tabs: user.map((t) => ({ id: t.id, url: t.url, title: t.title, owner: 'user' })),
     })
@@ -267,17 +275,20 @@ function createTabs(deps) {
   }
 
   /**
-   * Switch the mounted profile: persist, tear down views, restore dormant tabs.
+   * Switch the mounted (profile, project) scope: persist the old bucket, tear
+   * down views, restore dormant tabs from the target bucket.
    * @param {string} nextProfileId
+   * @param {string|null} [nextProjectId]
    */
-  function mountProfile(nextProfileId) {
+  function mountScope(nextProfileId, nextProjectId = null) {
     if (profileId) { try { persistNow() } catch { /* best effort */ } }
     for (const id of [...tabs.keys()]) close(id, { keepOne: false })
     runOpens.clear()
     profileId = nextProfileId
+    projectId = nextProjectId == null ? null : String(nextProjectId)
     activeTabId = null
     let saved = { tabs: [] }
-    try { saved = JSON.parse(fs.readFileSync(tabsFile(profileId), 'utf8')) } catch { /* first run */ }
+    try { saved = JSON.parse(fs.readFileSync(tabsFile(profileId, projectId), 'utf8')) } catch { /* first run */ }
     for (const entry of (saved.tabs || []).slice(0, MAX_PERSISTED)) {
       const verdict = deps.checkUrl(entry.url, 'user')
       if (!verdict.ok) continue
@@ -292,14 +303,18 @@ function createTabs(deps) {
     changed()
   }
 
+  /** Switch the mounted profile: project scope resets to null (no project). */
+  function mountProfile(nextProfileId) { mountScope(nextProfileId, null) }
+
   return {
-    open, close, reorder, adoptRun, mountProfile, navigate, whenSettled, ensureView, info, persistNow, setActive,
+    open, close, reorder, adoptRun, mountProfile, mountScope, navigate, whenSettled, ensureView, info, persistNow, setActive,
     get: (id) => tabs.get(id) || null,
     list: () => [...tabs.values()],
     infos: () => [...tabs.values()].map(info),
     activeId: () => activeTabId,
     active: () => tabs.get(activeTabId) || null,
     profileId: () => profileId,
+    projectId: () => projectId,
     count,
     runOpenCount: (runId) => runOpens.get(runId) || 0,
     agentTabFor: (runId) => [...tabs.values()].find((t) => t.owner === 'agent' && t.runId === runId) || null,

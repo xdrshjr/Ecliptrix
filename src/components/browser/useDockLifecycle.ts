@@ -19,7 +19,8 @@ export const DOCK_ENTER_MS = 200;
 export const DOCK_EXIT_MS = 160;
 const KEY_STEP = 16;
 const KEY_BIG_STEP = 64;
-const OTHER_PANEL_MIN = 160;
+const DOCK_MAX_WIDTH = 920;
+const DOCK_MARGIN = 24;
 
 export function useDockPhase(open: boolean): { mounted: boolean; settled: boolean } {
   const [mounted, setMounted] = useState(open);
@@ -38,7 +39,8 @@ export function useDockPhase(open: boolean): { mounted: boolean; settled: boolea
 }
 
 export function clampDockWidth(width: number, containerWidth: number): number {
-  const max = Math.max(DOCK_MIN_WIDTH, containerWidth - OTHER_PANEL_MIN);
+  // Fixed footer-anchored popover: bounded by the viewport (<= 920px, 24px margin).
+  const max = Math.min(DOCK_MAX_WIDTH, Math.max(DOCK_MIN_WIDTH, containerWidth - DOCK_MARGIN));
   return Math.min(max, Math.max(DOCK_MIN_WIDTH, Math.round(width)));
 }
 
@@ -49,7 +51,8 @@ export function useDockResize(
 ) {
   const drag = useRef<{ origin: number; start: number; latest: number } | null>(null);
   const [dragging, setDragging] = useState(false);
-  const containerWidth = () => dockRef.current?.parentElement?.clientWidth ?? 1200;
+  // Bounded by the viewport, not by the DOM parent (the Dock is position:fixed).
+  const containerWidth = () => (typeof window === 'undefined' ? 1200 : window.innerWidth);
   const currentWidth = () => width ?? dockRef.current?.getBoundingClientRect().width ?? DOCK_MIN_WIDTH;
 
   const onPointerDown = useCallback((event: React.PointerEvent<HTMLElement>) => {

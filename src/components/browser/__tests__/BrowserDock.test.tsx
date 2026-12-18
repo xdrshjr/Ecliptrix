@@ -204,4 +204,56 @@ describe('BrowserDock', () => {
     act(() => store.closeDock());
     await waitFor(() => expect(store.getSnapshot().dockViewportRect).toBeNull());
   });
+
+  it('anchors_the_dock_above_the_footer_button_so_it_opens_upwards', () => {
+    const anchor = document.createElement('button');
+    anchor.setAttribute('data-browser-footer-anchor', '');
+    anchor.getBoundingClientRect = () => ({
+      left: 60, top: 700, right: 130, bottom: 724, width: 70, height: 24, x: 60, y: 700, toJSON: () => ({}),
+    });
+    document.body.appendChild(anchor);
+    installBridge();
+    renderWithProviders(<BrowserDock />, makeStore(makeState(), { open: true }));
+    const dock = document.querySelector<HTMLElement>('[data-browser-dock-root]')!;
+    // bottom = innerHeight - button.top + gap -> the panel's bottom edge sits just above the footer button
+    expect(dock.style.bottom).toBe(`${window.innerHeight - 700 + 6}px`);
+    expect(dock.style.left).toBe('60px');
+    expect(Number.parseFloat(dock.style.height)).toBeGreaterThan(0);
+    anchor.remove();
+  });
+
+  it('minimizes_to_a_title_bar_and_detaches_the_native_view_when_collapsed', async () => {
+    installBridge();
+    const store = makeStore(makeState(), { open: true });
+    renderWithProviders(<BrowserDock />, store);
+    await settle();
+    const dock = () => document.querySelector<HTMLElement>('[data-browser-dock-root]');
+    expect(dock()!.getAttribute('data-collapsed')).toBeNull();
+    // Collapse via the store (the minimize button's handler).
+    act(() => store.setCollapsed(true));
+    expect(dock()!.getAttribute('data-collapsed')).toBe('true');
+    // Only the header stays; the stage/activities unmount and the native view is detached.
+    expect(document.querySelector('[data-browser-viewport]')).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    await waitFor(() => expect(store.getSnapshot().dockViewportRect).toBeNull());
+    act(() => store.setCollapsed(false));
+    expect(dock()!.getAttribute('data-collapsed')).toBeNull();
+    expect(document.querySelector('[data-browser-viewport]')).not.toBeNull();
+  });
+});
+
+describe('computeDockPlacement', () => {
+  it('opens upwards from the button rect and clamps inside the viewport', async () => {
+    const { computeDockPlacement } = await import('../BrowserDock');
+    const viewport = { width: 1280, height: 800 };
+    expect(computeDockPlacement({ left: 120, top: 700 }, viewport))
+      .toEqual({ left: 120, bottom: 106, maxHeight: 682 });
+    // Left is clamped so a dock at the right edge does not overflow (default width 920).
+    expect(computeDockPlacement({ left: 900, top: 700 }, viewport).left).toBe(348);
+    // A narrower dock allows a larger left offset.
+    expect(computeDockPlacement({ left: 900, top: 700 }, viewport, { dockWidth: 600 }).left).toBe(668);
+    // Missing anchor falls back to a viewport-anchored box.
+    expect(computeDockPlacement(null, viewport))
+      .toEqual({ left: 12, bottom: 12, maxHeight: 776 });
+  });
 });

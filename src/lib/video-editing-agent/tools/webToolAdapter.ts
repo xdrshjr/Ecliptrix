@@ -178,11 +178,15 @@ export function localMaterial(input: ResearchMaterial): MaterialItem {
       storageKind: 'cached_remote', provenance: input.provenance } };
 }
 
-/** Browser routing hints (spec §4.4.1) for `/browser/*` calls only. */
+/** Browser routing hints (spec §4.4.1) for `/browser/*` calls only.
+ *  `x-project-id` mirrors the run's project so any intermediary can route the
+ *  call to the project tab bucket; the registered run's project_id is the
+ *  authoritative source (diagnosis editor-footer-hint-browser-dock). */
 function browserHeaders(context: ToolContext, call: WebCall): Record<string, string> {
   const extra = call.headers ?? {};
   if (!call.path.startsWith('/browser')) return extra;
   return { ...(context.browserMode ? { 'x-browser-mode': context.browserMode } : {}),
+    ...(context.projectId ? { 'x-project-id': context.projectId } : {}),
     'x-agent-autonomy': context.autonomy ?? 'interactive', ...extra };
 }
 

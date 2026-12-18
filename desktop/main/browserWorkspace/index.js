@@ -255,6 +255,12 @@ function createBrowserWorkspace({ electron, state, isDev = false }) {
     // live settings, and the two must not disagree about the same URL (actions.js open()).
     refreshSettings: () => settings.refresh(),
     isConsentGranted: consentGranted, hasProfileCookies, logger,
+    switchProjectScope: (projectId) => {
+      approvals.cancelAll()
+      tabs.mountScope(profiles.activeId(), projectId)
+      stateStore.clearActivity()
+      touch()
+    },
   })
   cdp.onUserInput(() => control.userInput())
   cdp.onDialog((tabId, params) => actions.onDialog(tabId, params))

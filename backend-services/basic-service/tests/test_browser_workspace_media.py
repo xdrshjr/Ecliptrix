@@ -69,7 +69,7 @@ def wired(monkeypatch):
 
 def _command_with(candidates):
     async def command(run_id, type, args=None, tab_id=None, timeout_s=20,
-                      command_id=None):
+                      command_id=None, project_id=None):
         if type == "readMedia":
             return {"media": candidates, "title": "新闻",
                     "final_url": "https://x.test/news/1"}

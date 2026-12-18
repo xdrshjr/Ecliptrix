@@ -356,6 +356,16 @@ async function run() {
       await invoke('browser:set-bounds', null)
       assert.strictEqual(active.visible, false)
       assert.strictEqual((await invoke('browser:capture-frozen')).ok, true)
+      // 项目作用域：Agent 在途时拒绝切桶；切桶后页签/活动按项目隔离
+      await cmd('open', { url: 'https://news.example/' })
+      assert.deepStrictEqual(await invoke('browser:set-project', 'proj-a'), { ok: false, code: 'project_busy' })
+      await call(port, token, 'POST', '/v1/control/release', { run_id: 'run-1' })
+      assert.strictEqual((await invoke('browser:set-project', 'proj-a')).ok, true)
+      await invoke('browser:open-tab', { url: 'https://news.example/a' })
+      assert.strictEqual((await invoke('browser:set-project', 'proj-b')).ok, true)
+      const bTabs = ws.getState().tabs
+      assert.ok(!bTabs.some((t) => t.url === 'https://news.example/a'), 'B 不得恢复 A 的页签')
+      assert.strictEqual(ws.getState().activity.length, 0, '切桶清空活动轨')
     })
   } finally {
     await ws.stop()

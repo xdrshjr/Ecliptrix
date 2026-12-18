@@ -29,7 +29,7 @@ const ERROR_STATUS = {
   stale_snapshot: 409, stale_ref: 409, element_not_found: 409, element_obscured: 409, sensitive_field: 422,
   sensitive_site_blocked: 403, private_network_blocked: 403, navigation_blocked: 403, risky_action_denied: 403,
   risky_action_blocked_autonomous: 403, handoff_timeout: 408, handoff_cancelled: 409, tab_limit_reached: 409,
-  browser_open_limit: 409,
+  browser_open_limit: 409, project_scope_mismatch: 409,
   action_unsupported_in_isolated: 422, resource_not_image: 422, resource_too_large: 422, browser_session_lost: 410,
   upstream_timeout: 504, invalid_argument: 422, unsupported_command: 400, command_cancelled: 499,
   duplicate_command: 409, page_script_error: 502, upstream_error: 502, approval_not_found: 404, bad_request: 400,
@@ -97,6 +97,8 @@ function createControlServer(deps) {
     if (!ID_PATTERN.test(String(body.id || '')) || !ID_PATTERN.test(String(body.run_id || ''))) return 'invalid_argument'
     if (!COMMAND_TYPES.has(body.type)) return 'unsupported_command'
     if (body.tab_id !== undefined && !ID_PATTERN.test(String(body.tab_id))) return 'invalid_argument'
+    if (body.project_id !== undefined && body.project_id !== null &&
+        (typeof body.project_id !== 'string' || !ID_PATTERN.test(body.project_id))) return 'invalid_argument'
     if (body.args !== undefined && (typeof body.args !== 'object' || body.args === null || Array.isArray(body.args))) return 'invalid_argument'
     return null
   }

@@ -191,12 +191,13 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
   scriptHasSegments = false,
 }, ref) => {
   const { t, locale } = useLocale();
-  const { showSuccess, showError, showInfo, showWarning } = useNotification();
+  const { showSuccess, showError, showInfo, showWarning, showNotification } = useNotification();
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   /* audit #21: one-off guidance, not a preference — sessionStorage, per project,
      so switching projects still explains itself while re-opening the same one
-     does not nag. */
+     does not nag. Presented as a self-dismissing top-right toast (ToastContainer
+     is fixed top-4 right-4), never as an in-flow bar under the footer. */
   const hintKey = `ecliptrix-hint-dismissed:${projectId ?? taskId}:script-not-on-timeline`;
   const [showScriptHint, setShowScriptHint] = useState(() => {
     // `use client` still renders once on the server: reading `window` in an
@@ -208,10 +209,6 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
       return true; // restricted webview: remind rather than crash
     }
   });
-  const dismissScriptHint = useCallback(() => {
-    try { window.sessionStorage.setItem(hintKey, '1'); } catch { /* degrade */ }
-    setShowScriptHint(false);
-  }, [hintKey]);
   const materialsRef = useRef(materials);
   materialsRef.current = materials;
   useEffect(() => {
@@ -361,6 +358,24 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
   const clipCount = useTimelineStore((state) =>
     state.tracks.reduce((total, track) => total + track.items.length, 0),
   );
+
+  /* audit #21: script has an estimated length but nothing is on the timeline yet.
+     Shown once per project per session as a top-right toast that auto-dismisses;
+     the sessionStorage marker is written at show time so it never nags again. */
+  const scriptHintShownRef = useRef(false);
+  useEffect(() => {
+    if (!showScriptHint || scriptHintShownRef.current) return;
+    if (!(scriptHasSegments && clipCount === 0)) return;
+    scriptHintShownRef.current = true;
+    try { window.sessionStorage.setItem(hintKey, '1'); } catch { /* degrade */ }
+    setShowScriptHint(false);
+    showNotification(
+      { i18nKey: 'timeline.trackBar.scriptNotOnTimeline' },
+      'info',
+      6000,
+      { actionLabel: { i18nKey: 'timeline.trackBar.dismissHint' }, onAction: () => {} },
+    );
+  }, [scriptHasSegments, clipCount, showScriptHint, hintKey, showNotification]);
 
   // Fix C: item flagged by a cross-track drag commit to be scrolled into view.
   const pendingScrollItemId = useTimelineStore((state) => state.pendingScrollItemId);
@@ -1596,25 +1611,6 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
         isMaterialMissing={isMaterialMissing} projectId={taskId}
         footerLeading={footerLeading}
       />
-
-      {/* audit #21: script has an estimated length but nothing is on the
-          timeline yet. Shown once per project per session — `localStorage`
-          would make it a preference, and this is guidance, not a setting. */}
-      {scriptHasSegments && clipCount === 0 && showScriptHint && (
-        <div
-          className="flex items-center gap-2 px-3 py-1.5 text-xs bg-primary/10 text-primary border-b border-primary/20"
-          role="status"
-        >
-          <span className="flex-1">{t.timeline.trackBar.scriptNotOnTimeline}</span>
-          <button
-            type="button"
-            onClick={() => dismissScriptHint()}
-            className="px-2 py-0.5 rounded hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t.timeline.trackBar.dismissHint}
-          </button>
-        </div>
-      )}
 
       <DragTimeBadge containerRef={panelRef} />
       <SelectedSegmentReveal trackScrollRef={trackScrollRef} />

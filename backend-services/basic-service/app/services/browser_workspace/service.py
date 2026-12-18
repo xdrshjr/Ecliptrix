@@ -113,8 +113,8 @@ class BrowserWorkspaceService:
         from app.services.agent_host import audit
         began, outcome, code = time.monotonic(), "ok", None
         try:
-            return await self.driver.command(run.run_id, kind, args, tab_id,
-                                             timeout_s, str(uuid4()))
+            return await self.driver.command(run.run_id, kind, args, tab_id, timeout_s, str(uuid4()),
+                                             project_id=(run.project_id if kind == "open" else None))
         except WebResearchError as error:
             outcome, code = "error", error.error_code
             raise

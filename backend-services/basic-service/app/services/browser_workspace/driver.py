@@ -31,7 +31,8 @@ class WorkspaceDriver(Protocol):
     async def consent_granted(self, run_id: str | None = None) -> bool: ...
     async def command(self, run_id: str, type: str, args: dict | None = None,
                       tab_id: str | None = None, timeout_s: float = 20,
-                      command_id: str | None = None) -> dict: ...
+                      command_id: str | None = None,
+                      project_id: str | None = None) -> dict: ...
     async def cancel_command(self, command_id: str) -> None: ...
     async def release(self, run_id: str) -> None: ...
     async def approval_create(self, run_id: str, kind: str, reason: str,
@@ -78,12 +79,14 @@ class HttpWorkspaceDriver:
         return bool((payload.get("consent") or {}).get("granted"))
 
     async def command(self, run_id, type, args=None, tab_id=None,
-                      timeout_s=20, command_id=None):
+                      timeout_s=20, command_id=None, project_id=None):
         body = {"id": command_id or str(uuid4()), "run_id": run_id,
                 "type": type, "args": args or {},
                 "timeout_ms": int(timeout_s * 1000)}
         if tab_id:
             body["tab_id"] = tab_id
+        if project_id:
+            body["project_id"] = project_id
         payload = await self.client.request(
             "POST", "/v1/commands", json=body, timeout=timeout_s + 5)
         return payload.get("result") or {}

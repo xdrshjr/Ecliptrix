@@ -249,6 +249,14 @@ function createActions(deps) {
 
   async function open(cmd, signal) {
     if (!deps.isConsentGranted(cmd.run_id)) throw new WorkspaceError('consent_required')
+    // 项目隔离（diagnosis editor-footer-hint-browser-dock）：Agent 命令携带的
+    // project_id 与当前作用域不一致时先切桶，避免在项目 B 把页签写进项目 A 的桶。
+    // 该 run 已持有页签时拒绝（切桶会销毁正在驱动的页签）。
+    if (cmd.project_id && typeof deps.switchProjectScope === 'function' &&
+        deps.tabs.projectId() !== String(cmd.project_id)) {
+      if (tabs.runTabs(cmd.run_id).length > 0) throw new WorkspaceError('project_scope_mismatch')
+      deps.switchProjectScope(String(cmd.project_id))
+    }
     // Refresh the cached browser_workspace preferences BEFORE the guard decides.
     // The backend re-reads them on every call (policy.precheck_url), so a cache up to
     // CACHE_MS (30 s) stale here makes the two ends answer DIFFERENT questions for the

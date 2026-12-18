@@ -74,10 +74,12 @@ export interface BrowserViewportProps {
   locked: boolean;
   onReload(): void;
   onBack(): void;
+  /** Changes whenever the Dock is re-anchored: a pure move still re-sends bounds. */
+  boundsKey?: string | number | null;
 }
 
 const BrowserViewport: React.FC<BrowserViewportProps> = ({
-  tab, live, locked, onReload, onBack,
+  tab, live, locked, onReload, onBack, boundsKey = null,
 }) => {
   const { t } = useLocale();
   const copy = t.browserWorkspace.viewport;
@@ -87,7 +89,7 @@ const BrowserViewport: React.FC<BrowserViewportProps> = ({
   const store = useBrowserWorkspaceStore();
   useViewBounds(ref, showNative, (rect) => store.setDockViewportRect(rect && {
     left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height,
-  }));
+  }), boundsKey);
   const occluded = useNativeOcclusion(ref, showNative);
   const frozen = useFrozenFrame(occluded, showNative);
 

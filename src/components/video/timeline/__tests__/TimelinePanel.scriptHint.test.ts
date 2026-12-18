@@ -3,25 +3,21 @@
  *
  * 审计 #21 守卫（spec v2 §3.4 F2，AC-F3）。
  *
- * 需求第 697 行要的是「出现**一次可关闭的**引导提示」。这个功能**已经成立**：
- * `TimelinePanel.tsx` 有 `dismissScriptHint` 与可见文字关闭按钮。残留的是
- * **没有守卫**——把关闭按钮拿掉，仓库里没有任何测试会红（这份提示从未被测过）。
+ * 需求：「出现**一次可关闭的**引导提示」。多轮评审后最终形态（diagnosis
+ * `editor-footer-hint-browser-dock`）：提示不再作为时间轴布局流里的内联横幅
+ * 排在 Footer 之下，而是走应用级右上角 Toast（`ToastContainer` 固定
+ * `fixed top-4 right-4`，`role="alert"`，按 duration 自动关闭）。
  *
- * 因此本文件只钉住**已验收的语义**，不引入任何新机制。明确**不做**的事
- * （spec §3.4 末段，防止实施轮扩大范围）：
- *   - 不做脚本指纹（「首句变了就复活提示」会在每次自动保存后骚扰用户）；
- *   - 不改 `localStorage`（按项目、按会话是 `:194-196` 注释里刻意声明的选择：
- *     guidance, not a preference）；
- *   - 不改提示的触发条件与文案。
+ * 本文件钉住已验收的语义（改写自旧的内联横幅切片守卫）：
+ *   - 触发条件不变：`scriptHasSegments && clipCount === 0`；
+ *   - 文案 key 不变：`timeline.trackBar.scriptNotOnTimeline`，关闭按钮文案
+ *     `dismissHint` 作为 toast 的 actionLabel 继续落地（死键棘轮不新增死键）；
+ *   - 走 `showNotification` 通道、6000 ms 自动消失；
+ *   - 按项目、按会话一次性：sessionStorage 键名不变，展示即写标记，
+ *     `useRef` 守卫防 StrictMode 双调用；
+ *   - 不再出现内联 `role="status"` 横幅（不占布局流、不出现在 Footer 之下）。
  *
- * 可逆性：以下每条断言都做过「临时删掉实现 → 变红 → 恢复」的反向验证，
- * 结果记录在 `docs/plans/audit-261202-interaction-contract-closure/acceptance.md`。
- *
- * 切片纪律（第 6 轮评审修正）：断言「某片段里有 X」时，必须先证明**片段本身
- * 没有退化成整个文件**。源码是 CRLF，用 `split(')}\n')` 之类的字符串标记会永远
- * 失配，切片于是静默变成「文件剩余全部」，让块外任意一处 `role="status"`
- * 都能把断言点亮——那是平凡为真，不是守卫。这里改用**按行**定位块尾，
- * 并由 `切片没有溢出到块外` 那条用例自证。
+ * 可逆性：下面每条断言都做过「临时删掉实现 → 变红 → 恢复」的反向验证。
  */
 
 import { describe, it, expect } from 'vitest';
@@ -31,79 +27,70 @@ import { resolve } from 'node:path';
 const PANEL = resolve(__dirname, '..', 'TimelinePanel.tsx');
 const panelSrc = readFileSync(PANEL, 'utf-8');
 
-/** 提示状态初始化 + dismiss 定义这一段。 */
+/** 提示状态初始化 + 一次性守卫所在的这一段。 */
 const hintState = panelSrc
   .split('const hintKey =')[1]
   .split('const materialsRef =')[0];
 
-/**
- * 提示的 JSX 分支：从 `showScriptHint && (` 那一行起，到**缩进相同**的 `)}` 行为止。
- *
- * 按行配对而不是按 `)}\n` 之类的字符串切片：仓库源码是 CRLF，任何写死 `\n`
- * 的标记都会失配（评审实测 `)}\n` 在 `TimelinePanel.tsx` 中 0 命中，切片因此
- * 吞掉文件剩余的 4330 字符）。
- */
-const hintRender = (() => {
+/** 触发 toast 的 effect 段：从 `scriptHintShownRef` 定义起，到守卫 effect 结束。 */
+const hintEffect = (() => {
   const lines = panelSrc.split(/\r?\n/);
-  const start = lines.findIndex((line) => line.includes('showScriptHint && ('));
-  if (start === -1) throw new Error('TimelinePanel: script-hint branch not found');
-  const indent = lines[start].match(/^\s*/)![0].length;
-  const closeMarker = `${' '.repeat(indent)})}`;
+  const start = lines.findIndex((line) => line.includes('const scriptHintShownRef = useRef(false);'));
+  if (start === -1) throw new Error('TimelinePanel: script-hint effect not found');
+  // 以空行或 `// Fix C` 注释为界，截到该段结束。
   for (let i = start + 1; i < lines.length; i += 1) {
-    if (lines[i].trimEnd() === closeMarker) {
-      return lines.slice(start, i + 1).join('\n');
+    if (lines[i].includes('// Fix C:')) {
+      if (i <= start + 4) throw new Error('TimelinePanel: script-hint effect is unexpectedly short');
+      return lines.slice(start, i).join('\n');
     }
   }
-  throw new Error('TimelinePanel: script-hint branch is not closed');
+  throw new Error('TimelinePanel: script-hint effect is not closed');
 })();
 
-describe('#21 守卫 · 引导提示真的可关闭（AC-F3）', () => {
-  it('定义了 dismissScriptHint 并写入「已关闭」标记', () => {
-    // 拿掉这个函数 → 提示退回「常驻 span」，用户无法关闭。
-    expect(panelSrc).toMatch(/const dismissScriptHint = useCallback\(/);
-    expect(hintState).toContain('sessionStorage.setItem(hintKey,');
+describe('#21 守卫 · 引导提示为右上角自动消失 Toast（AC-F3）', () => {
+  it('调用通知通道 showNotification，文案 key 不变', () => {
+    expect(hintEffect).toContain('showNotification(');
+    expect(hintEffect).toContain("{ i18nKey: 'timeline.trackBar.scriptNotOnTimeline' }");
+    expect(hintEffect).toContain("'info'");
+    expect(hintEffect).toContain('6000');
   });
 
-  it('关闭按钮把 onClick 接在 dismissScriptHint 上', () => {
-    // 函数还在但没人调用，是这个 bug 最容易复发的一种形态。
-    expect(hintRender).toContain('onClick={() => dismissScriptHint()}');
+  it('保留「知道了」操作按钮：dismissHint 作为 actionLabel 继续落地（不做成新死键）', () => {
+    expect(hintEffect).toContain("actionLabel: { i18nKey: 'timeline.trackBar.dismissHint' }");
+    expect(hintEffect).toContain('onAction:');
   });
 
-  it('关闭按钮渲染可见文字（dismissHint），不是只有图标', () => {
-    expect(hintRender).toContain('{t.timeline.trackBar.dismissHint}');
-    expect(hintRender).toContain('<button');
-  });
-
-  it('提示容器带 role="status"（无障碍语义不得被删）', () => {
-    expect(hintRender).toContain('role="status"');
-  });
-
-  it('提示正文仍是 scriptNotOnTimeline（触发理由不得被改写）', () => {
-    expect(hintRender).toContain('{t.timeline.trackBar.scriptNotOnTimeline}');
-  });
-
-  it('「已关闭」标记按项目隔离：键里嵌 projectId，且不进 localStorage', () => {
-    // sessionStorage 而非 localStorage：per-project、per-session（:194-196）。
+  it('按项目、按会话一次性：sessionStorage 写标记，且不进 localStorage', () => {
     expect(hintState).toContain('window.sessionStorage.getItem(hintKey)');
     expect(hintState).not.toContain('localStorage');
-    // 键名必须随 project 变化，否则「关闭一次，所有项目都不再提示」。
+    expect(hintEffect).toContain('window.sessionStorage.setItem(hintKey,');
     expect(panelSrc).toMatch(
       /const hintKey = `ecliptrix-hint-dismissed:\$\{projectId \?\? taskId\}:script-not-on-timeline`/,
     );
   });
 
-  it('提示只在「脚本有时长、时间轴为空」时出现', () => {
-    expect(panelSrc).toContain('scriptHasSegments && clipCount === 0 && showScriptHint');
+  it('一次性守卫：useRef 防 StrictMode/重渲染重复触发，触发后置 showScriptHint=false', () => {
+    expect(hintEffect).toContain('const scriptHintShownRef = useRef(false);');
+    expect(hintEffect).toContain('scriptHintShownRef.current = true');
+    expect(hintEffect).toContain('if (!showScriptHint || scriptHintShownRef.current) return;');
+    expect(hintEffect).toContain('setShowScriptHint(false);');
   });
 
-  it('切片自证：hintRender 恰好是提示块，没有溢出成整个文件', () => {
-    // 这条不是凑数：它是上面几条「片段内包含」断言的前提。切片一旦退化，
-    // 前面几条会在块外任意一处同名字符上点亮（第 6 轮评审实测过的形态）。
-    expect(hintRender).toContain('showScriptHint && (');
-    expect(hintRender).toContain('role="status"');
-    expect(hintRender).not.toContain('DragTimeBadge');
-    expect(hintRender).not.toContain('createPortal');
-    // 提示块本身只有十几行；放宽到 2000 字符足以容纳排版变化，又远小于整文件。
-    expect(hintRender.length).toBeLessThan(2000);
+  it('触发条件不变：脚本有分段且时间轴为空', () => {
+    expect(hintEffect).toContain('scriptHasSegments && clipCount === 0');
+  });
+
+  it('不再渲染内联横幅：TimelinePanel 中没有任何 role="status" 提示块 / 关闭按钮', () => {
+    expect(panelSrc).not.toContain('role="status"');
+    expect(panelSrc).not.toContain('dismissScriptHint');
+    expect(panelSrc).not.toContain('onClick={() => dismissScriptHint()}');
+  });
+
+  it('切片自证：hintEffect 恰好是提示 effect 段，没有溢出成整个文件', () => {
+    expect(hintEffect).toContain('useEffect(() => {');
+    expect(hintEffect).toContain('showNotification(');
+    expect(hintEffect).not.toContain('DragTimeBadge');
+    expect(hintEffect).not.toContain('createPortal');
+    expect(hintEffect.length).toBeLessThan(2000);
   });
 });

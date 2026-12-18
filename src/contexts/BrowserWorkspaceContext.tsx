@@ -128,6 +128,7 @@ export function useBrowserDockActions() {
     close: () => store.closeDock(),
     toggle: () => store.toggleDock(),
     setExpanded: (value: boolean) => store.setExpanded(value),
+    setCollapsed: (value: boolean) => store.setCollapsed(value),
     setWidth: (value: number | null) => store.setDockWidth(value),
     ackPrivacy: () => store.ackPrivacy(),
   }), [store]);
@@ -136,4 +137,30 @@ export function useBrowserDockActions() {
 /** Convenience for components that need the live bridge (re-read each call). */
 export function useBrowserBridge(): () => Partial<BrowserWorkspaceBridge> | null {
   return useCallback(() => getBrowserBridge(), []);
+}
+
+/**
+ * 项目隔离（diagnosis editor-footer-hint-browser-dock）：把编辑器的 projectId
+ * 告诉主进程，按 (profile, project) 切换页签桶；null = 无项目桶。
+ * 旧主进程没有 setProjectScope 时静默降级（按方法检测，不抛错）。
+ */
+export function useBrowserProjectScope(projectId: string | null | undefined): void {
+  const store = useBrowserWorkspaceStore();
+  // Re-apply the scope when the active profile changes (the main process mounts
+  // the new profile's bucket) and when the Agent lets go of the browser: a switch
+  // refused with `project_busy` must not leave the Dock on another project's tabs.
+  const activeProfileId = useSyncExternalStore(
+    store.subscribe,
+    () => store.getSnapshot().workspace?.activeProfileId ?? null,
+    () => null,
+  );
+  const holder = useSyncExternalStore(
+    store.subscribe,
+    () => store.getSnapshot().workspace?.control.holder ?? 'idle',
+    () => 'idle',
+  );
+  useEffect(() => {
+    const bridge = getBrowserBridge();
+    void bridge?.setProjectScope?.(projectId ?? null);
+  }, [projectId, activeProfileId, holder]);
 }
