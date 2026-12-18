@@ -4090,6 +4090,20 @@ export interface Translations {
     description: string;
     close: string;
   };
+  /** 右侧 AI 助手双形态（AI 对话 / Agent 智能体）文案。 */
+  assistant: {
+    surface: { chat: string; agent: string; label: string };
+    chatWelcome: {
+      title: string; subtitle: string; prompt1: string; prompt2: string; prompt3: string;
+    };
+    agentWelcome: {
+      title: string; subtitle: string; prompt1: string; prompt2: string; prompt3: string;
+    };
+    tools: {
+      skills: string; team: string; more: string; compact: string; newChat: string;
+      teamHint: string; teamSaveFailed: string;
+    };
+  };
   auth: {
     title: string;
     subtitle: string;
@@ -8764,6 +8778,32 @@ export const translations: Record<string, Translations> = {
         dropAppend: 'Append at the end · {time}',
         dropLocked: 'Track is locked',
         dropIncompatible: 'This track does not accept {type}',
+      },
+    },
+    assistant: {
+      surface: { chat: 'AI Chat', agent: 'Agent', label: 'Assistant mode' },
+      chatWelcome: {
+        title: 'What would you like to talk about?',
+        subtitle: 'Ask or discuss freely — your timeline stays untouched.',
+        prompt1: 'Help me brainstorm a video topic',
+        prompt2: 'How can I make this script more engaging?',
+        prompt3: 'Suggest a video structure for me',
+      },
+      agentWelcome: {
+        title: 'What would you like to make today?',
+        subtitle: 'Describe your goal in your own words — the agent plans steps, calls tools and reports back.',
+        prompt1: 'Make a 30-second short video for me',
+        prompt2: 'Add subtitles to the clips on the timeline',
+        prompt3: 'Check the current timeline for problems',
+      },
+      tools: {
+        skills: 'Skills',
+        team: 'Team',
+        more: 'More',
+        compact: 'Compact context',
+        newChat: 'New chat',
+        teamHint: 'Loading team capability…',
+        teamSaveFailed: 'Could not save the team switch',
       },
     },
     videoUnderstandingPlaceholder: {
@@ -13476,6 +13516,32 @@ export const translations: Record<string, Translations> = {
         dropAppend: '追加到末尾 · {time}',
         dropLocked: '轨道已锁定',
         dropIncompatible: '此轨道不接受{type}',
+      },
+    },
+    assistant: {
+      surface: { chat: 'AI 对话', agent: 'Agent 智能体', label: '助手形态' },
+      chatWelcome: {
+        title: '今天想聊什么？',
+        subtitle: '直接提问或讨论，不会改动你的时间轴。',
+        prompt1: '帮我构思一个视频选题',
+        prompt2: '这段文案怎么改更吸引人',
+        prompt3: '给我推荐一个视频结构',
+      },
+      agentWelcome: {
+        title: '今天想做点什么？',
+        subtitle: '用你自己的话描述目标，智能体会规划步骤、调用工具并回报结果。',
+        prompt1: '帮我剪一个 30 秒的短视频',
+        prompt2: '给时间轴上的片段加字幕',
+        prompt3: '检查当前时间轴有没有问题',
+      },
+      tools: {
+        skills: '技能',
+        team: '团队',
+        more: '更多',
+        compact: '压缩上下文',
+        newChat: '新会话',
+        teamHint: '团队能力加载中…',
+        teamSaveFailed: '团队开关保存失败',
       },
     },
     videoUnderstandingPlaceholder: {

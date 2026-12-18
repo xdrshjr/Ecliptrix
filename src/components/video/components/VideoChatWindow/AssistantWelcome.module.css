@@ -1,0 +1,28 @@
+.root {
+  flex: 1; min-height: 0; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 24px 20px; text-align: center; overflow-y: auto;
+}
+.mark { width: 24px; height: 24px; object-fit: contain; }
+.title {
+  margin: 0; color: var(--foreground);
+  font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em;
+}
+.subtitle {
+  margin: 0; max-width: 30em; color: var(--muted-foreground);
+  font-size: 13px; line-height: 20px;
+}
+.prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.prompt {
+  padding: 8px 16px; border: 1px solid var(--border); border-radius: 9999px;
+  background: var(--card); color: var(--foreground);
+  font-size: 13px; line-height: 18px; cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
+}
+.prompt:hover { background: var(--accent); border-color: var(--primary); }
+.prompt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .prompt { transition: none; }
+}
+:global([data-compact="true"]) .title { font-size: 22px; line-height: 28px; }
+:global([data-compact="true"]) .root { gap: 8px; padding: 16px 12px; }

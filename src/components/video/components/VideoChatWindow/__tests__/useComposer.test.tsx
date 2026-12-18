@@ -235,6 +235,23 @@ describe('skill picker (AC-B9)', () => {
     act(() => result.current.handleChange(change('/')));
     expect(result.current.pickerOpen).toBe(false);
   });
+
+  it('openPicker(skill) opens the picker without a trigger and selecting writes only the chip', async () => {
+    const { result } = setup();
+    act(() => result.current.setText('做一条片子'));
+    act(() => result.current.openPicker('skill'));
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.pickerOpen).toBe(true);
+    expect(result.current.pickerKind).toBe('skill');
+    act(() => result.current.selectSkill(skills[0]));
+    expect(result.current.skill).toEqual({ id: 'explainer-video', name: 'Explainer' });
+    expect(result.current.text).toBe('做一条片子');
+    expect(result.current.pickerOpen).toBe(false);
+    act(() => result.current.openPicker('skill'));
+    act(() => result.current.handleKeyDown(key({ key: 'Escape' }).event));
+    expect(result.current.pickerOpen).toBe(false);
+    expect(result.current.text).toBe('做一条片子');
+  });
 });
 
 describe('@ mentions (AC-C6)', () => {

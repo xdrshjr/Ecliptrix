@@ -13,21 +13,23 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const cancel = vi.fn();
 const select = vi.fn();
 function Harness({ running = false, finishing = false, loading = false,
+  agentMode = true,
   onCancel = cancel, onSendMessage = vi.fn().mockResolvedValue({ accepted: true }) }: {
   running?: boolean;
   finishing?: boolean;
   loading?: boolean;
+  agentMode?: boolean;
   onCancel?: () => void;
   onSendMessage?: Parameters<typeof useComposer>[0]['onSendMessage'];
 }) {
   const composer = useComposer({
-    agentMode: true, agentIsExecuting: running, isFinishing: finishing,
+    agentMode, agentIsExecuting: running, isFinishing: finishing,
     isLoading: loading, materials: [], messages: [], draftScope: null,
     onSendMessage, onCancel,
     steering: running ? { steer: vi.fn(), enqueue: vi.fn() } as never : undefined,
   });
   return <AgentComposer composer={composer}
-    mode={{ agentMode: true, onAgentModeChange: vi.fn(), yolo: false,
+    mode={{ agentMode, onAgentModeChange: vi.fn(), yolo: false,
       yoloReady: true, disabled: running || loading }}
     actions={{ isLoading: loading, agentIsExecuting: running,
       isFinishing: finishing, hasMessages: true, onClear: vi.fn(),
@@ -104,5 +106,15 @@ describe('统一输入卡片', () => {
     fireEvent.click(screen.getByTestId('agent-stop-button'));
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox')).toHaveValue('保留这段草稿');
+  });
+  it('chat 面不渲染技能/YOLO 工具行；agent 面渲染', () => {
+    const copy = translations['zh-CN'].assistant.tools;
+    render(<Harness agentMode={false} />);
+    expect(screen.queryByRole('button', { name: copy.skills })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    cleanup();
+    render(<Harness agentMode />);
+    expect(screen.getByRole('button', { name: copy.skills })).toBeTruthy();
+    expect(screen.getByRole('switch')).toBeTruthy();
   });
 });

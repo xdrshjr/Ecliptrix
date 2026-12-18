@@ -326,7 +326,22 @@ html, body {
 .taskbar-section {
   display: flex;
   flex-direction: column;
-  padding: 12px 8px 0 8px;
+  /* Collapsed rail: 48px outer minus 1px border-right = 47px; 3px padding per
+     side leaves 41px, which holds the 40px .taskbar-tab hit area and stops the
+     horizontal overflow that rendered a 6px scrollbar (the grey bar under the
+     icons). Expanded rail restores the 8px inset below. */
+  padding: 12px 3px 0 3px;
+}
+
+.vertical-taskbar.expanded .taskbar-section {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* Never render a horizontal scrollbar on the 48px rail; the vertical one keeps
+   the global 6px style. */
+.vertical-taskbar ::-webkit-scrollbar:horizontal {
+  height: 0;
 }
 
 .taskbar-section:first-child {
@@ -343,6 +358,7 @@ html, body {
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
+  overflow-x: hidden;
   max-height: 100%;
   padding-bottom: 16px;
 }

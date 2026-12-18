@@ -285,6 +285,8 @@ export interface Conversation {
   createdAt: Date;
   updatedAt: Date;
   chatType?: 'chatbot' | 'agent'; // Chat type: chatbot (basic) or agent (AI agent)
+  /** AI 助手形态：'chat' = AI 对话，'agent' = Agent 智能体。缺省（旧数据）归 'agent'。 */
+  surface?: 'chat' | 'agent';
 }
 
 export interface ChatTaskContent {
@@ -445,6 +447,8 @@ export interface VideoEditingTaskContent {
     // Chat UI state
     isChatLoading?: boolean;
     agentMode?: boolean;
+    /** 右侧 AI 助手的形态；缺省按 agent（兼容旧项目）。 */
+    assistantSurface?: 'chat' | 'agent';
     hasAutoChatInitialized?: boolean;
   };
 }

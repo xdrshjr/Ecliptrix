@@ -21,10 +21,14 @@ import React, {
 import { Conversation, ChatMessage, MaterialItem } from '@/types';
 import type { AgentExecutionState } from '@/components/video/hooks/useAgentExecutionState';
 import type { SendAgentMessageOptions } from '@/components/video/hooks/useAgentExecution';
-import type { ConversationSendContext, ConversationUploadToken,
-  ConversationWriteScope, SendMessageResult } from '../../hooks/videoChatSessionModel';
+import type { AssistantSurface, ConversationSendContext,
+  ConversationUploadToken, ConversationWriteScope, SendMessageResult }
+  from '../../hooks/videoChatSessionModel';
 import type { ConversationViewCache } from './conversationViewCache';
-import AgentComposer from './AgentComposer';
+import AgentComposer, { type ComposerTeamState } from './AgentComposer';
+import AssistantSurfaceTabs from './AssistantSurfaceTabs';
+import AssistantWelcome from './AssistantWelcome';
+import { updateCategorySettings } from '@/lib/api/systemSettings';
 import type { UseAgentSteeringReturn } from '@/components/video/hooks/useAgentSteering';
 import type {
   DraftRestore, SkillSkipNotice,
@@ -104,6 +108,14 @@ export interface VideoChatWindowProps {
   contextMemory?: UseContextMemoryReturn;
   /** Live crew / batch-acquire progress for the tool cards. */
   liveProgress?: Pick<UseCrewProgressReturn, 'crews' | 'acquire' | 'isCrewRunning'>;
+  /** 右侧 AI 助手形态；缺省：agentMode ? 'agent' : 'chat'（新增字段全部可选，评审 RV2-10）。 */
+  surface?: AssistantSurface;
+  /** 形态切换回调；缺省不渲染形态切换器。 */
+  onSurfaceChange?: (surface: AssistantSurface) => void;
+  /** Agent 执行中 / 会话忙碌时禁止切换形态。 */
+  surfaceSwitchDisabled?: boolean;
+  /** 「更多 → 新会话」，等价 ConversationTabs 的 ＋；缺省不渲染该菜单项。 */
+  onNewConversation?: () => void;
 }
 
 // 保留既有输入、工具栏与执行接线，避免本次浮窗调整扩大成聊天组件重构。
@@ -138,9 +150,14 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
   isVisible = true,
   viewCache, createUploadToken, onUploadBusyChange, isScopeValid,
   onDraftRestoreConsumed, busyReason,
+  surface: surfaceProp, onSurfaceChange, surfaceSwitchDisabled = false,
+  onNewConversation,
 }) => {
   const { t } = useLocale();
-  const { showConfirm } = useNotification();
+  const { showConfirm, showError } = useNotification();
+  const surface: AssistantSurface = surfaceProp
+    ?? (agentMode ? 'agent' : 'chat');
+  const resolvedAgentMode = surface === 'agent';
   const fileInputRef = useRef<HTMLInputElement>(null);
   // 文档上传：同一时刻只允许一个（`uploading` 即互斥锁）。
   const [uploading, setUploading] = useState(false);
@@ -161,6 +178,10 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [toolkitCaps, setToolkitCaps] =
     useState<AgentToolkitCapabilities | null>(null);
+  const [crewOverride, setCrewOverride] = useState<boolean | null>(null);
+  const [crewSaving, setCrewSaving] = useState(false);
+  /** caps 是否已回来（成功或失败）：用来区分「加载中」与「旧后端无 crew」 */
+  const [capsResolved, setCapsResolved] = useState(false);
 
   const messages = conversation?.messages;
 
@@ -192,7 +213,7 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
   const compaction = useChatCompaction(contextMemory);
   const composer = useComposer({
     commands: compaction.commands, onCommand: compaction.onCommand,
-    agentMode, agentIsExecuting, isFinishing,
+    agentMode: resolvedAgentMode, agentIsExecuting, isFinishing,
     isLoading: isLoading || uploading || !!contextMemory?.isCompacting,
     steering, draftRestore, viewCache, onDraftRestoreConsumed, isVisible,
     materials: mentionMaterials ?? [],
@@ -227,8 +248,16 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
   useEffect(() => {
     let cancelled = false;
     void fetchAgentToolkitCapabilities()
-      .then((caps) => { if (!cancelled) setToolkitCaps(caps); })
-      .catch(() => { if (!cancelled) setToolkitCaps(null); });
+      .then((caps) => {
+        if (cancelled) return;
+        setToolkitCaps(caps);
+        setCapsResolved(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setToolkitCaps(null);
+        setCapsResolved(true);
+      });
     return () => { cancelled = true; };
   }, []);
 
@@ -237,6 +266,32 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
   const documentAccept = (toolkitCaps?.documents.formats ?? [])
     .join(',');
   const maxFileMb = toolkitCaps?.limits.max_file_mb ?? 0;
+  const crewEnabled = crewOverride
+    ?? (toolkitCaps?.crew?.enabled === true);
+  const handleCrewToggle = useCallback(async (next: boolean) => {
+    if (crewSaving) return;
+    const previous = crewEnabled;
+    setCrewOverride(next);
+    setCrewSaving(true);
+    try {
+      await updateCategorySettings('agent_toolkit',
+        { crew_enabled: Boolean(next) });
+      setToolkitCaps(prev => prev && prev.crew
+        ? { ...prev, crew: { ...prev.crew, enabled: next } } : prev);
+    } catch {
+      setCrewOverride(previous);
+      showError(t.assistant.tools.teamSaveFailed);
+    } finally {
+      setCrewSaving(false);
+    }
+  }, [crewEnabled, crewSaving, showError, t.assistant.tools.teamSaveFailed]);
+  // 尚未加载完：禁用并提示；已加载但旧后端无 crew：隐藏芯片（评审 RV2-09）。
+  const teamState: ComposerTeamState | undefined = !capsResolved
+    ? { enabled: false, loading: true, saving: false, onToggle: () => {} }
+    : toolkitCaps?.crew
+      ? { enabled: crewEnabled, loading: false, saving: crewSaving,
+        onToggle: next => { void handleCrewToggle(next); } }
+      : undefined;
 
   const uploadSelectedDocument = useCallback(
     async (file: File | undefined) => {
@@ -353,10 +408,10 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
 
   return (
     <div className="agent-chat-window flex flex-1 flex-col bg-card min-h-0 min-w-0">
-      {/* Messages Area — rendered by TimelineChatPanel. While there are no
-          messages yet the area stays blank (an empty flex spacer) so the panel
-          opens straight into the chat surface instead of a welcome landing. */}
-      {conversation && conversation.messages.length > 0 ? (
+      {onSurfaceChange && <AssistantSurfaceTabs value={surface}
+        onChange={onSurfaceChange} disabled={surfaceSwitchDisabled} />}
+      {/* 空会话显示欢迎页（对齐参考图）；会话未就绪时保留空白占位。 */}
+      {conversation ? (conversation.messages.length > 0 ? (
         <LiveProgressContext.Provider value={liveProgress ?? EMPTY_LIVE_PROGRESS}>
         <TimelineChatPanel
           onUndoCompaction={contextMemory?.undoCompaction}
@@ -379,8 +434,12 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
         />
         </LiveProgressContext.Provider>
       ) : (
-        <div className="flex-1 min-h-0" />
-      )}
+        <AssistantWelcome surface={surface}
+          onPickPrompt={text => {
+            composer.setText(text);
+            composer.textareaRef.current?.focus();
+          }} />
+      )) : <div className="flex-1 min-h-0" />}
 
       {agentIsExecuting && !isFinishing && (
         <AgentBusyBar
@@ -426,10 +485,12 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
       )}
 
       <AgentComposer composer={composer}
-        mode={{ agentMode, onAgentModeChange, yolo, yoloReady,
+        mode={{ agentMode: resolvedAgentMode, onAgentModeChange, yolo, yoloReady,
           onYoloChange: next => onYoloChange?.(next),
           disabled: isLoading || agentIsExecuting || uploading || !!busyReason,
           onCreativeBrainstormingClick, onPolishClick }}
+        team={teamState}
+        onNewConversation={onNewConversation}
         actions={{ isLoading, agentIsExecuting, isFinishing,
           hasMessages: !!messages?.length, onClear: handleClearChat,
           onCancel: handleCancel, onFocusChange: setInputFocused,

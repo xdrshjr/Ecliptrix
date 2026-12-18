@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MaterialItem } from '@/types';
 import { useLocale } from '@/contexts/LocaleContext';
 import type { UseContextMemoryReturn } from '../../hooks/useContextMemory';
@@ -12,7 +12,17 @@ import { pickerOptionId } from './ComposerPicker';
 import { ConnectedContextRing } from './ContextRing';
 import AgentModeToolbar, { type AgentModeOptions } from './AgentModeToolbar';
 import YoloNotice, { type YoloNoticeState } from './YoloNotice';
+import YoloToggle from './YoloToggle';
 import styles from './AgentComposer.module.css';
+
+/** 工具行「团队」芯片的状态：caps 未回来 → loading；crew 缺失由调用方不传 team。 */
+export interface ComposerTeamState {
+  enabled: boolean;
+  /** 能力尚未加载完成（或读取失败）：禁用并显示 teamHint。 */
+  loading: boolean;
+  saving: boolean;
+  onToggle: (next: boolean) => void;
+}
 
 export interface AgentComposerProps {
   composer: ReturnType<typeof useComposer>;
@@ -33,6 +43,10 @@ export interface AgentComposerProps {
   commands?: readonly ComposerCommand[];
   isVisible?: boolean;
   notice?: YoloNoticeState;
+  /** 「更多 → 新会话」；缺省不渲染该菜单项。 */
+  onNewConversation?: () => void;
+  /** 「团队」芯片；缺省（旧后端无 crew 字段）不渲染。 */
+  team?: ComposerTeamState;
 }
 
 function useNoticeHeight(
@@ -114,22 +128,107 @@ function ComposerActions({ composer, actions, upload, context, mode }:
       {context && mode.agentMode && <ConnectedContextRing
         memory={context.memory} onCompact={context.onCompact} />}
       {actions.agentIsExecuting && composer.running && <button type="submit"
-        className={`${styles.button} ${styles.primary}`}
+        className={`${styles.button} ${styles.primary} ${styles.round}`}
         disabled={!composer.text.trim() || composer.isSubmitting}
         title={t.agentCollab.steerButton} aria-label={t.agentCollab.steerButton}
         data-testid="agent-steer-button"><Icon kind="send" /></button>}
       {actions.agentIsExecuting ? <button type="button"
-        className={`${styles.button} ${styles.stop}`} onClick={event => {
+        className={`${styles.button} ${styles.stop} ${styles.round}`}
+        onClick={event => {
           // 停止可同步切回发送按钮，阻止本次 click 的默认动作提交草稿。
           event.preventDefault(); actions.onCancel();
         }}
         disabled={actions.isFinishing} title={label} aria-label={label}
         data-testid="agent-stop-button"><Icon kind="stop" /></button>
-        : <button type="submit" className={`${styles.button} ${styles.primary}`}
+        : <button type="submit" className={`${styles.button} ${styles.primary} ${styles.round}`}
           disabled={!composer.text.trim() || busy}
           title={t.videoChatWindow.sendMessageTooltip}
           aria-label={t.videoChatWindow.sendMessageTooltip}><Icon kind="send" /></button>}
     </div>
+  </div>;
+}
+
+/**
+ * 卡片底部工具行（仅 Agent 面）：技能 / 团队 / YOLO / 更多。
+ * 只暴露仓库里真实存在的能力：工作流已下线、服务器/MCP 不存在，故省略。
+ */
+function ComposerToolRow({ composer, mode, context, team, onNewConversation }:
+  AgentComposerProps) {
+  const { t } = useLocale();
+  const tools = t.assistant.tools;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRoot = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback((restoreFocus: boolean) => {
+    setMenuOpen(false);
+    if (restoreFocus) menuButton.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!menuRoot.current?.contains(event.target as Node)) closeMenu(false);
+    };
+    // capture 先于浮窗的 Escape（它会最小化面板）：菜单打开时 Esc 只收菜单。
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [menuOpen, closeMenu]);
+  const hasCompact = !!context;
+  const hasNewChat = !!onNewConversation;
+  const teamDisabled = !!team && (team.loading || team.saving || mode.disabled);
+  const teamTitle = team?.loading ? tools.teamHint : tools.team;
+  return <div className={styles.toolRow} data-agent-composer-tools="">
+    <button type="button" className={styles.pill}
+      data-composer-skill-pill=""
+      aria-pressed={!!composer.skill || (composer.pickerOpen && composer.pickerKind === 'skill')}
+      disabled={mode.disabled}
+      onClick={() => composer.openPicker('skill')}>
+      {composer.skill ? composer.skill.name : tools.skills}
+    </button>
+    {team && <button type="button" className={styles.pill}
+      data-composer-team-pill=""
+      aria-pressed={team.enabled}
+      aria-busy={team.loading || undefined}
+      title={teamTitle}
+      disabled={teamDisabled}
+      onClick={() => { if (!teamDisabled) team.onToggle(!team.enabled); }}>
+      {tools.team}
+    </button>}
+    <span className={styles.pillHost}>
+      <YoloToggle yolo={mode.yolo} yoloReady={mode.yoloReady}
+        agentMode={mode.agentMode} agentIsExecuting={mode.disabled}
+        onYoloChange={next => mode.onYoloChange?.(next)} />
+    </span>
+    {(hasCompact || hasNewChat) && <div ref={menuRoot} className={styles.moreRoot}>
+      <button ref={menuButton} type="button" className={styles.pill}
+        aria-haspopup="menu" aria-expanded={menuOpen}
+        data-composer-more-button=""
+        disabled={mode.disabled}
+        onClick={() => setMenuOpen(open => !open)}>
+        {tools.more} <span aria-hidden="true">▾</span>
+      </button>
+      {menuOpen && <div className={styles.moreMenu} role="menu">
+        {hasCompact && <button type="button" role="menuitem"
+          disabled={mode.disabled}
+          onClick={() => { closeMenu(true); context.onCompact(); }}>
+          {tools.compact}
+        </button>}
+        {hasNewChat && <button type="button" role="menuitem"
+          disabled={mode.disabled}
+          onClick={() => { closeMenu(true); onNewConversation?.(); }}>
+          {tools.newChat}
+        </button>}
+      </div>}
+    </div>}
   </div>;
 }
 
@@ -183,7 +282,7 @@ export default function AgentComposer(props: AgentComposerProps) {
             ?.querySelector<HTMLButtonElement>('[data-yolo-toggle]:not(:disabled)');
           (toggle ?? composer.textareaRef.current)?.focus({ preventScroll: true });
         }} />
-      <AgentModeToolbar mode={mode} />
+      {mode.agentMode && <AgentModeToolbar mode={mode} />}
       <form className={styles.card} onSubmit={event => {
         event.preventDefault(); composer.submit();
       }}>
@@ -219,6 +318,7 @@ export default function AgentComposer(props: AgentComposerProps) {
           placeholder={placeholder} aria-label={t.videoChatWindow.inputAriaLabel}
           disabled={composer.disabled} />
         <ComposerActions {...props} context={context} />
+        {mode.agentMode && <ComposerToolRow {...props} context={context} />}
       </form>
       {composer.escArmed && <p role="status" className={styles.hint}>
         {t.agentCollab.escToStop}

@@ -97,6 +97,8 @@ export function useComposer(params: UseComposerParams) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [escArmed, setEscArmed] = useState(false);
   const [mentionsTruncated, setMentionsTruncated] = useState(false);
+  // 工具行「技能」药丸在无触发词时强制打开选择器（评审 RV2-07）。
+  const [forcedPicker, setForcedPicker] = useState<PickerKind | null>(null);
   const escTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const running = agentMode && agentIsExecuting && !!steering;
@@ -106,16 +108,21 @@ export function useComposer(params: UseComposerParams) {
   const skillTrigger = agentMode && !agentIsExecuting ? detectSkillTrigger(text, caret) : null;
   const mentionTrigger = agentMode ? detectMentionTrigger(text, caret) : null;
   const trigger: TriggerMatch | null = skillTrigger ?? mentionTrigger;
-  const kind: PickerKind | null = skillTrigger ? 'skill' : mentionTrigger ? 'mention' : null;
-  const triggerKey = trigger && kind ? `${kind}:${trigger.start}` : null;
-  const pickerOpen = triggerKey !== null && dismissed !== triggerKey;
+  const triggerKind: PickerKind | null = skillTrigger ? 'skill'
+    : mentionTrigger ? 'mention' : null;
+  const triggerKey = trigger && triggerKind ? `${triggerKind}:${trigger.start}` : null;
+  const kind: PickerKind | null = triggerKey !== null ? triggerKind : forcedPicker;
+  const pickerOpen = triggerKey !== null
+    ? (dismissed !== triggerKey && trigger !== undefined)
+    : forcedPicker !== null;
+  const query = trigger?.query ?? '';
   const { skills, status: skillStatus } = useSkillOptions(pickerOpen && kind === 'skill');
 
   const commands = params.commands ?? NO_COMMANDS;
-  const optionCount = !pickerOpen || !trigger ? 0
+  const optionCount = !pickerOpen || !kind ? 0
     : kind === 'skill'
-      ? visibleSkills(skills, trigger.query).length + visibleCommands(commands, trigger.query).length
-      : visibleMaterials(materials, trigger.query).length;
+      ? visibleSkills(skills, query).length + visibleCommands(commands, query).length
+      : visibleMaterials(materials, query).length;
 
   useEffect(() => { setActiveIndex(0); }, [triggerKey, trigger?.query]);
   useEffect(() => { if (!triggerKey) setDismissed(null); }, [triggerKey]);
@@ -130,10 +137,16 @@ export function useComposer(params: UseComposerParams) {
   }, []);
 
   const selectSkill = useCallback((chosen: SkillSummary) => {
-    if (!trigger) return;
+    if (!trigger) {
+      // 工具行打开（无 `/` 触发词）：只写技能芯片，不改文本、不动光标。
+      setSkill({ id: chosen.id, name: chosen.name });
+      setForcedPicker(null);
+      return;
+    }
     const next = removeTrigger(text, trigger);
     setText(next.text);
     setSkill({ id: chosen.id, name: chosen.name });
+    setForcedPicker(null);
     moveCaret(next.caret);
   }, [trigger, text, moveCaret, setText, setSkill]);
 
@@ -156,18 +169,18 @@ export function useComposer(params: UseComposerParams) {
   }, [trigger, text, moveCaret, params, setText]);
 
   const confirmPicker = useCallback(() => {
-    if (!trigger) return;
     if (kind === 'skill') {
-      const shown = visibleSkills(skills, trigger.query);
+      const shown = visibleSkills(skills, query);
       const chosen = shown[activeIndex];
-      const command = visibleCommands(commands, trigger.query)[activeIndex - shown.length];
+      const command = visibleCommands(commands, query)[activeIndex - shown.length];
       if (chosen) selectSkill(chosen);
       else if (command) selectCommand(command);
-    } else {
-      const chosen = visibleMaterials(materials, trigger.query)[activeIndex];
+    } else if (trigger) {
+      const chosen = visibleMaterials(materials, query)[activeIndex];
       if (chosen) selectMaterial(chosen);
     }
-  }, [trigger, kind, skills, commands, materials, activeIndex, selectSkill, selectCommand, selectMaterial]);
+  }, [trigger, kind, query, skills, commands, materials, activeIndex,
+    selectSkill, selectCommand, selectMaterial]);
 
   // ---- draft + history ----
   const navigator = useMemo(
@@ -248,7 +261,11 @@ export function useComposer(params: UseComposerParams) {
   useEffect(() => () => { if (escTimer.current) clearTimeout(escTimer.current); }, []);
 
   const onPickerKey = useCallback((event: React.KeyboardEvent): boolean => {
-    if (event.key === 'Escape') { setDismissed(triggerKey); return true; }
+    if (event.key === 'Escape') {
+      setForcedPicker(null);
+      setDismissed(triggerKey);
+      return true;
+    }
     if (optionCount === 0) return false;
     if (event.key === 'ArrowDown') setActiveIndex(index => (index + 1) % optionCount);
     else if (event.key === 'ArrowUp') setActiveIndex(index => (index - 1 + optionCount) % optionCount);
@@ -286,16 +303,26 @@ export function useComposer(params: UseComposerParams) {
     setText(event.target.value);
     syncCaret(event.target);
     setMentionsTruncated(false);
+    setForcedPicker(null);
     if (navigator.isBrowsing()) navigator.reset();
   }, [syncCaret, navigator, setText]);
+
+  const openPicker = useCallback((next: PickerKind) => {
+    if (!agentMode) return;
+    setDismissed(null);
+    setForcedPicker(next);
+    setActiveIndex(0);
+  }, [agentMode]);
+  const closePicker = useCallback(() => { setForcedPicker(null); }, []);
 
   return {
     textareaRef, text, setText, disabled, running, skill, clearSkill: () => setSkill(null),
     isSubmitting, sendRejected,
     invalidReferences: mentions.some(item =>
       !materials.some(material => material.id === item.materialId)),
-    pickerOpen, pickerKind: kind, pickerQuery: trigger?.query ?? '', activeIndex,
+    pickerOpen, pickerKind: kind, pickerQuery: query, activeIndex,
     setActiveIndex, skills, skillStatus, selectSkill, selectMaterial, selectCommand,
+    openPicker, closePicker,
     escArmed, mentionsTruncated, mentionLimit: MAX_MENTIONS,
     submit, handleKeyDown, handleChange, syncCaret,
   };

@@ -1,5 +1,9 @@
 import type { Conversation } from '@/types';
 
+/** 右侧 AI 助手的两种形态：纯对话（AI 对话）/ 视频编辑智能体（Agent 智能体）。
+ *  唯一定义点（评审 RV2-04），其余文件一律 import type。 */
+export type AssistantSurface = 'chat' | 'agent';
+
 export interface ConversationActionResult {
   ok: boolean;
   reason?: 'not_ready' | 'busy' | 'not_found' | 'invalid_title'
@@ -51,10 +55,19 @@ export function isValidConversationTitle(title: string): boolean {
   return length > 0 && length <= 40;
 }
 
-export function createConversation(id: string, title: string): Conversation {
+/**
+ * 会话所属形态。旧数据没有 `surface` 字段，一律归 `agent`——与旧默认
+ * `agentMode = true` 一致（历史 Agent 对话的 chatType 也是 'chatbot'，不能按 chatType 判面）。
+ */
+export function surfaceOfConversation(conversation: Conversation): AssistantSurface {
+  return conversation.surface === 'chat' ? 'chat' : 'agent';
+}
+
+export function createConversation(id: string, title: string,
+  surface: AssistantSurface = 'agent'): Conversation {
   const now = new Date();
   return { id, title, messages: [], createdAt: now, updatedAt: now,
-    chatType: 'chatbot' };
+    surface, chatType: surface === 'chat' ? 'chatbot' : 'agent' };
 }
 
 export function removeConversation(

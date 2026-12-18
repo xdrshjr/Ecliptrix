@@ -49,8 +49,9 @@ import { useInterruptedConversationCleanup } from './hooks/agentTurnLifecycle';
 import { useContextMemory } from './hooks/useContextMemory';
 import { useVideoChatContentBridge } from './hooks/useVideoChatContentBridge';
 import { useVideoChatSessions } from './hooks/useVideoChatSessions';
-import type { ConversationSendContext, ConversationUploadToken,
-  ConversationWriteScope, SendMessageResult } from './hooks/videoChatSessionModel';
+import type { AssistantSurface, ConversationSendContext,
+  ConversationUploadToken, ConversationWriteScope, SendMessageResult }
+  from './hooks/videoChatSessionModel';
 import { withoutCompaction } from './hooks/conversationCompaction';
 import { useAIMixedEditing } from './hooks/useAIMixedEditing';
 import { generateKeywordsForSegments, deriveLocalKeywordsFromNarration } from './hooks/useScriptGeneration';
@@ -252,7 +253,13 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
   // isChatLoading 始终初始化为 false —— 这是瞬态运行时状态，不应从持久化状态恢复
   // 因为组件挂载时不可能有活跃的 HTTP 请求
   const [isChatLoading, setIsChatLoading] = useState<boolean>(false);
-  const [agentMode, setAgentMode] = useState<boolean>(content?.uiState?.agentMode ?? true);
+  const [assistantSurface, setAssistantSurface] = useState<AssistantSurface>(() =>
+    content?.uiState?.assistantSurface
+    ?? (content?.uiState?.agentMode === false ? 'chat' : 'agent'));
+  // 旧字段 agentMode 保留为派生值：useAgentExecution 的参数签名与返回字段不变。
+  const agentMode = assistantSurface === 'agent';
+  const setAgentMode = useCallback((enabled: boolean) =>
+    setAssistantSurface(enabled ? 'agent' : 'chat'), []);
   const hasAutoChatInitialized = useRef(content?.uiState?.hasAutoChatInitialized ?? false);
 
   // 浮动 Agent 对话 Dock 的开合（内存态，默认关闭，不入 content 持久化）
@@ -357,6 +364,7 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
         videoCutModal,
         isChatLoading: false, // 始终持久化为 false —— 这是瞬态状态，不应被恢复
         agentMode,
+        assistantSurface,
         hasAutoChatInitialized: hasAutoChatInitialized.current,
       },
     };
@@ -372,6 +380,7 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
       content.uiState?.isCreativeBrainstormingModalOpen !== isCreativeBrainstormingModalOpen ||
       content.uiState?.isBatchAnalysisModalOpen !== isBatchAnalysisModalOpen ||
       content.uiState?.agentMode !== agentMode ||
+      content.uiState?.assistantSurface !== assistantSurface ||
       content.uiState?.hasAutoChatInitialized !== hasAutoChatInitialized.current ||
       JSON.stringify(content.uiState?.currentTimelineState) !== JSON.stringify(currentTimelineState) ||
       JSON.stringify(content.uiState?.videoCutModal) !== JSON.stringify(videoCutModal);
@@ -399,6 +408,7 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
     scriptGenerationStartTime,
     isCreativeBrainstormingModalOpen,
     agentMode,
+    assistantSurface,
     videoCutModal,
     taskId,
     content,
@@ -434,7 +444,7 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
   });
   const sessions = useVideoChatSessions({ projectKey: projectId ?? taskId,
     contentBridge, isConversationReady, getBusyReason,
-    labels: t.agentConversations });
+    labels: t.agentConversations, surface: assistantSurface });
   const polishScope = useRef<ConversationWriteScope | null>(null);
   const sessionReadyRef = useRef(false);
   sessionReadyRef.current = sessions.isReady;
@@ -2153,6 +2163,13 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
     contentBridge.getConversation, taskId, showError,
     agent.agentMode, agent.sendAgentMessage]);
 
+  const handleSurfaceChange = useCallback((next: AssistantSurface) => {
+    if (!canStartRequest() || agent.isConversationBusy() ||
+        chatBusyRef.current || next === assistantSurface) return;
+    const result = sessions.switchSurface(next);
+    if (result.ok) setAssistantSurface(next);
+  }, [sessions.switchSurface, canStartRequest, agent.isConversationBusy,
+    assistantSurface]);
   const activeConversation = sessions.activeConversation;
   const ownsExecution = agent.executionConversationId === activeConversation?.id;
   // 全自动模式：开关真相在 autonomyStore（AC-C9）；续跑只读 lastTurnEnd（AC-C6）。
@@ -2372,10 +2389,13 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
               onCreativeBrainstormingClick: handleCreativeBrainstormingClick, onPolishClick: handlePolishClick,
               onConvertMessageToScript: handleConvertMessageToScript,
               agentMode: agent.agentMode, onAgentModeChange: enabled => {
-                if (canStartRequest() && !agent.isConversationBusy()) {
-                  agent.setAgentMode(enabled);
-                }
+                // 旧回调已无 UI 入口；如被外部调用也走同一原子切换，避免 active 会话与形态错面。
+                handleSurfaceChange(enabled ? 'agent' : 'chat');
               },
+              surface: assistantSurface,
+              onSurfaceChange: handleSurfaceChange,
+              surfaceSwitchDisabled: !canStartRequest() || agent.isConversationBusy(),
+              onNewConversation: () => { sessions.createConversation(); },
               agentIsExecuting: agent.agentIsExecuting,
               executionState: ownsExecution ? agent.executionState : null,
               onAgentUndo: undefined, onUndoAll: agent.undoAllOperations, onUndoSingle: agent.undoSingleOperation,

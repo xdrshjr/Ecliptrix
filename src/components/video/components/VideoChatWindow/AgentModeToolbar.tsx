@@ -2,11 +2,12 @@
 
 import React from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
-import YoloToggle from './YoloToggle';
 import styles from './AgentComposer.module.css';
 
 export interface AgentModeOptions {
+  /** 是否处于 Agent 面（由 assistantSurface === 'agent' 派生）。 */
   agentMode: boolean;
+  /** 旧开关回调；形态切换已由 AssistantSurfaceTabs 承担（保留字段供既有调用方编译）。 */
   onAgentModeChange: (enabled: boolean) => void;
   yolo: boolean;
   yoloReady: boolean;
@@ -16,6 +17,11 @@ export interface AgentModeOptions {
   onPolishClick?: () => void;
 }
 
+/**
+ * Agent 工具条：仅保留「创意构思 / 智能润色」两个工具按钮。
+ * 旧 Agent 开关已由 AssistantSurfaceTabs 取代，YoloToggle 移入
+ * ComposerToolRow（评审 RV2-05 / §2.4-4）；`data-agent-mode-toolbar` 保留。
+ */
 export default function AgentModeToolbar({ mode }: { mode: AgentModeOptions }) {
   const { t } = useLocale();
   return <div className={styles.toolbar} data-agent-mode-toolbar="">
@@ -40,22 +46,6 @@ export default function AgentModeToolbar({ mode }: { mode: AgentModeOptions }) {
           <path d="m14 4 6 6M3 21l4-1L21 6a2 2 0 0 0-3-3L4 17l-1 4ZM12 21h9" />
         </svg>
       </button>}
-    </div>
-    <div className={styles.modes}>
-      <span className="text-muted-foreground">{t.videoChatWindow.agentToggleLabel}</span>
-      <button type="button" role="switch" aria-checked={mode.agentMode}
-        aria-label={t.videoChatWindow.agentToggleLabel} disabled={mode.disabled}
-        onClick={() => mode.onAgentModeChange(!mode.agentMode)}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full
-          transition-colors disabled:opacity-50 disabled:cursor-not-allowed
-          ${mode.agentMode ? 'bg-primary' : 'bg-border'}`}>
-        <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm
-          ${mode.agentMode ? 'translate-x-[18px]' : 'translate-x-[3px]'}`} />
-      </button>
-      <span className="w-px h-4 bg-border" aria-hidden="true" />
-      <YoloToggle yolo={mode.yolo} yoloReady={mode.yoloReady}
-        agentMode={mode.agentMode} agentIsExecuting={mode.disabled}
-        onYoloChange={next => mode.onYoloChange?.(next)} />
     </div>
   </div>;
 }
