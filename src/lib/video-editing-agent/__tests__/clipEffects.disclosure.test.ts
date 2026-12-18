@@ -89,6 +89,17 @@ describe('按需加载', () => {
     expect(bytes(getCategoryUsageHints('clip_effects'))).toBeLessThanOrEqual(800);
   });
 
+  it('用法提示显式给出两组 explore_tools 加载串（首轮 4 项 + 草稿 3 项）', () => {
+    const hint = getCategoryUsageHints('effects_tools');
+    expect(hint).toContain('list_effect_drafts');
+    expect(hint).toContain('get_effect_draft');
+    expect(hint).toContain('delete_effect_draft');
+    expect(hint).toContain(
+      'explore_tools(effects_tools, tool_names:[list_effect_drafts,get_effect_draft,delete_effect_draft])');
+    expect(hint).toContain(
+      'explore_tools(effects_tools, tool_names:[render_effect,get_effect_job,get_effect_target,apply_effect])');
+  });
+
   it('转场用法提示写明批量 clipIds，并声明 fade/dissolve 都不是两个片段间的交叉溶解', () => {
     const hint = getCategoryUsageHints('clip_effects');
     expect(hint).toContain('set_clip_transition(clipIds<=12');

@@ -96,7 +96,8 @@ async def libraries(request: Request):
         return Response(status_code=304, headers=headers)
     return response([{"id": item["id"], "name_key": item["nameKey"],
                       "template_count": item["templateCount"],
-                      "thumbnail": item["thumbnail"]}
+                      "thumbnail": item["thumbnail"],
+                      "display_names": item.get("displayNames", {})}
                      for item in catalog.CATALOG["libraries"]], headers=headers)
 
 
@@ -110,10 +111,10 @@ async def templates(request: Request):
     library = request.query_params.get("library_id")
     if len(query) > 80:
         raise EffectError("EFFECT_INVALID_ARGUMENT", "query")
+    folded = catalog._fold(query)
     selected = [catalog.descriptor(item) for item in catalog.TEMPLATES.values()
                 if (not library or item["libraryId"] == library)
-                and (not query or query.casefold() in
-                     (item["id"] + item["nameKey"]).casefold())]
+                and (not folded or folded in catalog.search_text(item))]
     return response(catalog.page_slice(selected, options["cursor"],
                                        options["page_size"]), headers=headers)
 

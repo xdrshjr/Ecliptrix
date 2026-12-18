@@ -41,4 +41,33 @@ describe('特效真实按需披露', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(state.offer().map(tool => tool.name)).not.toContain('render_effect');
   });
+
+  it('显式加载草稿读写删三个新工具后下一响应可执行，可用列表为 12 项', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ success: true,
+      data: { items: [], next_cursor: null } })); vi.stubGlobal('fetch', fetch);
+    const registry = createToolRegistry({ projectId: 'p',
+      apiBaseUrl: 'http://agent.test' } as ToolContext);
+    const state = new ToolActivationState(registry, ['explore_tools']); state.offer();
+    const tools = buildAllAgentTools(registry, state);
+    const explore = tools.find(tool => tool.name === 'explore_tools')!;
+    const details = (await explore.execute('drafts', { category: 'effects_tools',
+      tool_names: ['list_effect_drafts', 'get_effect_draft', 'delete_effect_draft'] }))
+      .details as { loaded: string[]; available: string[]; tools: { name: string }[] };
+    expect(details.loaded).toEqual(['list_effect_drafts', 'get_effect_draft',
+      'delete_effect_draft']);
+    expect(details.available).toHaveLength(12);
+    expect(details.available).toEqual(expect.arrayContaining([
+      'list_effect_templates', 'get_effect_template', 'create_effect_draft',
+      'update_effect_draft', 'list_effect_drafts', 'get_effect_draft',
+      'delete_effect_draft', 'render_effect', 'get_effect_job',
+      'cancel_effect_job', 'get_effect_target', 'apply_effect']));
+    state.offer();
+    for (const name of ['list_effect_drafts', 'get_effect_draft', 'delete_effect_draft']) {
+      expect(state.canExecute(name)).toBe(true);
+    }
+    expect(state.canExecute('render_effect')).toBe(false);
+    const list = tools.find(tool => tool.name === 'list_effect_drafts')!;
+    expect((await list.execute('call', {})).details).toMatchObject({ success: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

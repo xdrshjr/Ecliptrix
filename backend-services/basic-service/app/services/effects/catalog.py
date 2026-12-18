@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import math
+import unicodedata
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -14,9 +15,29 @@ from app.models.effects_models import EffectDocument, EffectError
 CATALOG_BYTES = Path(__file__).with_name("catalog.generated.json").read_bytes()
 CATALOG_HASH = hashlib.sha256(CATALOG_BYTES).hexdigest()
 CATALOG = json.loads(CATALOG_BYTES)
+LIBRARIES = {entry["id"]: entry for entry in CATALOG["libraries"]}
 TEMPLATES = {entry["id"]: entry for entry in CATALOG["templates"]}
 ACTIVE = ("queued", "running", "cancelling")
 TERMINAL = ("succeeded", "failed", "cancelled", "interrupted")
+
+
+def _fold(text: str) -> str:
+    """NFKC + trim + casefold; makes full-width/case/whitespace irrelevant."""
+    return unicodedata.normalize("NFKC", text).strip().casefold()
+
+
+def search_text(template: dict) -> str:
+    """A template is found by id, i18n keys, its own display names, and its
+    library's id / nameKey / display names (e.g. 相册 -> slideshow library)."""
+    library = LIBRARIES.get(template["libraryId"], {})
+    tokens = [
+        template["id"], template["id"].replace("-", " "),
+        template.get("nameKey", ""), template.get("libraryId", ""),
+        library.get("nameKey", ""),
+        *template.get("displayNames", {}).values(),
+        *library.get("displayNames", {}).values(),
+    ]
+    return "\n".join(_fold(token) for token in tokens if token)
 
 
 def document_hash(value: dict) -> str:
@@ -135,6 +156,7 @@ def descriptor(template: dict, *, full: bool = False) -> dict:
     fields = ["id", "version", "libraryId", "nameKey", "descriptionKey",
               "thumbnail", "allowedInputKinds"]
     result = {names.get(key, key): template[key] for key in fields}
+    result["display_names"] = template.get("displayNames", {})
     if full:
         result.update(parameter_schema=template["parameterSchema"],
                       defaults=template["defaults"], slots=template["slots"],

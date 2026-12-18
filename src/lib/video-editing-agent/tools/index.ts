@@ -38,6 +38,7 @@ import {
 import { createGenerateAiVideoTool } from './generateAiVideo';
 import { createEffectsCatalogTools } from './effectsCatalogTools';
 import { createEffectsDraftTools } from './effectsDraftTools';
+import { createEffectsDraftQueryTools } from './effectsDraftQueryTools';
 import { createEffectsJobTools } from './effectsJobTools';
 import { createEffectsApplyTools } from './effectsApplyTool';
 import { createClipEffectsTools } from './clipEffectsTools';
@@ -525,6 +526,7 @@ export function createToolRegistry(context: ToolContext): ToolRegistry {
   ]);
   registry.registerToolsForCategory(CATEGORY_IDS.EFFECTS_TOOLS, [
     ...createEffectsCatalogTools(context), ...createEffectsDraftTools(context),
+    ...createEffectsDraftQueryTools(context),
     ...createEffectsJobTools(context), ...createEffectsApplyTools(context),
   ]);
   registry.registerToolsForCategory(

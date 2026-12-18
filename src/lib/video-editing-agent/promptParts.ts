@@ -284,13 +284,14 @@ export const CATEGORY_USAGE_HINTS: Record<string, string> = {
     'get_video_cover 的时间轴是本轮请求快照，不是实时编辑器。' +
     'update 不重新生图，apply 不重复生成；不要改用 generate_ai_image 制作封面。',
   [CATEGORY_IDS.EFFECTS_TOOLS]:
-    'Rendered motion graphics (titles, lower-thirds, counters, slideshows), slow and billed in time. ' +
+    'Motion graphics (titles, lower-thirds, counters, slideshows), slow, billed. query matches Chinese/English names. ' +
     'Flow: list_effect_templates -> get_effect_template (ONE template) -> create_effect_draft -> ' +
     'render_effect(requestId=new UUID) -> poll get_effect_job until succeeded -> [get_effect_target ->] apply_effect. ' +
-    'Only the first 4 tools load at once; then explore_tools(effects_tools, tool_names:' +
-    '[render_effect,get_effect_job,get_effect_target,apply_effect]). ' +
-    'Never say "generated" before succeeded; an unknown result is never retried blindly. ' +
-    'Set camera motion/transitions (clip_effects) AFTER apply_effect: a changed clip invalidates get_effect_target.',
+    'First 4 load; then explore_tools(effects_tools, tool_names:[render_effect,get_effect_job,get_effect_target,apply_effect]). ' +
+    'Old drafts: explore_tools(effects_tools, tool_names:[list_effect_drafts,get_effect_draft,delete_effect_draft]) -> ' +
+    'get_effect_draft -> update_effect_draft | delete_effect_draft(expectedVersion). ' +
+    'Never say "generated" before succeeded; unknown never retried. ' +
+    'Set clip_effects AFTER apply_effect: a changed clip invalidates get_effect_target.',
   [CATEGORY_IDS.CLIP_EFFECTS]:
     'Instant, free, no render: set_camera_motion(clipIds<=12, presetId, intensity?, easing?) ' +
     'and set_clip_transition(clipIds<=12, transitionIn?/transitionOut?: {type:fade|dissolve, duration} or null). ' +

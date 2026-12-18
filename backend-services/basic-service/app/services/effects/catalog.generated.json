@@ -6,73 +6,121 @@
       "id": "titles",
       "nameKey": "effects.libraries.titles",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/title-rise.jpg"
+      "thumbnail": "/effects/previews/title-rise.jpg",
+      "displayNames": {
+        "en": "Motion titles",
+        "zh-CN": "动态标题"
+      }
     },
     {
       "id": "typewriter",
       "nameKey": "effects.libraries.typewriter",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/type-cursor.jpg"
+      "thumbnail": "/effects/previews/type-cursor.jpg",
+      "displayNames": {
+        "en": "Typewriter",
+        "zh-CN": "打字文案"
+      }
     },
     {
       "id": "lower-thirds",
       "nameKey": "effects.libraries.lower-thirds",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/lower-clean.jpg"
+      "thumbnail": "/effects/previews/lower-clean.jpg",
+      "displayNames": {
+        "en": "Lower thirds",
+        "zh-CN": "信息字幕条"
+      }
     },
     {
       "id": "image-reveal",
       "nameKey": "effects.libraries.image-reveal",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/image-zoom.jpg"
+      "thumbnail": "/effects/previews/image-zoom.jpg",
+      "displayNames": {
+        "en": "Image reveals",
+        "zh-CN": "图片揭幕"
+      }
     },
     {
       "id": "slideshow",
       "nameKey": "effects.libraries.slideshow",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/slides-crossfade.jpg"
+      "thumbnail": "/effects/previews/slides-crossfade.jpg",
+      "displayNames": {
+        "en": "Photo albums",
+        "zh-CN": "图片相册"
+      }
     },
     {
       "id": "split-screen",
       "nameKey": "effects.libraries.split-screen",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/split-horizontal.jpg"
+      "thumbnail": "/effects/previews/split-horizontal.jpg",
+      "displayNames": {
+        "en": "Split screens",
+        "zh-CN": "对比画面"
+      }
     },
     {
       "id": "product",
       "nameKey": "effects.libraries.product",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/product-float.jpg"
+      "thumbnail": "/effects/previews/product-float.jpg",
+      "displayNames": {
+        "en": "Product showcase",
+        "zh-CN": "产品展示"
+      }
     },
     {
       "id": "callouts",
       "nameKey": "effects.libraries.callouts",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/callout-line.jpg"
+      "thumbnail": "/effects/previews/callout-line.jpg",
+      "displayNames": {
+        "en": "Callouts",
+        "zh-CN": "标注指示"
+      }
     },
     {
       "id": "counters",
       "nameKey": "effects.libraries.counters",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/counter-up.jpg"
+      "thumbnail": "/effects/previews/counter-up.jpg",
+      "displayNames": {
+        "en": "Counters",
+        "zh-CN": "数字动画"
+      }
     },
     {
       "id": "countdown",
       "nameKey": "effects.libraries.countdown",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/countdown-ring.jpg"
+      "thumbnail": "/effects/previews/countdown-ring.jpg",
+      "displayNames": {
+        "en": "Countdowns",
+        "zh-CN": "倒计时"
+      }
     },
     {
       "id": "video-look",
       "nameKey": "effects.libraries.video-look",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/video-cinematic.jpg"
+      "thumbnail": "/effects/previews/video-cinematic.jpg",
+      "displayNames": {
+        "en": "Video looks",
+        "zh-CN": "视频风格"
+      }
     },
     {
       "id": "backgrounds",
       "nameKey": "effects.libraries.backgrounds",
       "templateCount": 2,
-      "thumbnail": "/effects/previews/background-orbit.jpg"
+      "thumbnail": "/effects/previews/background-orbit.jpg",
+      "displayNames": {
+        "en": "Backgrounds",
+        "zh-CN": "动态背景"
+      }
     }
   ],
   "templates": [
@@ -84,6 +132,10 @@
       "variant": "rise",
       "nameKey": "effects.templates.title-rise",
       "descriptionKey": "effects.descriptions.titles",
+      "displayNames": {
+        "en": "Quiet rise",
+        "zh-CN": "轻盈升起"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -126,6 +178,10 @@
       "variant": "mask",
       "nameKey": "effects.templates.title-mask",
       "descriptionKey": "effects.descriptions.titles",
+      "displayNames": {
+        "en": "Curtain reveal",
+        "zh-CN": "横向揭幕"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -168,6 +224,10 @@
       "variant": "cursor",
       "nameKey": "effects.templates.type-cursor",
       "descriptionKey": "effects.descriptions.typewriter",
+      "displayNames": {
+        "en": "Live cursor",
+        "zh-CN": "游标打字"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -210,6 +270,10 @@
       "variant": "lines",
       "nameKey": "effects.templates.type-lines",
       "descriptionKey": "effects.descriptions.typewriter",
+      "displayNames": {
+        "en": "Line by line",
+        "zh-CN": "逐行呈现"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -252,6 +316,10 @@
       "variant": "clean",
       "nameKey": "effects.templates.lower-clean",
       "descriptionKey": "effects.descriptions.lower-thirds",
+      "displayNames": {
+        "en": "Fine line",
+        "zh-CN": "简洁细线"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -296,6 +364,10 @@
       "variant": "block",
       "nameKey": "effects.templates.lower-block",
       "descriptionKey": "effects.descriptions.lower-thirds",
+      "displayNames": {
+        "en": "Color block",
+        "zh-CN": "色块入场"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -340,6 +412,10 @@
       "variant": "zoom",
       "nameKey": "effects.templates.image-zoom",
       "descriptionKey": "effects.descriptions.image-reveal",
+      "displayNames": {
+        "en": "Slow zoom",
+        "zh-CN": "缓慢缩放"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -389,6 +465,10 @@
       "variant": "wipe",
       "nameKey": "effects.templates.image-wipe",
       "descriptionKey": "effects.descriptions.image-reveal",
+      "displayNames": {
+        "en": "Circle reveal",
+        "zh-CN": "圆形揭幕"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -438,6 +518,10 @@
       "variant": "crossfade",
       "nameKey": "effects.templates.slides-crossfade",
       "descriptionKey": "effects.descriptions.slideshow",
+      "displayNames": {
+        "en": "Soft dissolve",
+        "zh-CN": "交叉淡化"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -487,6 +571,10 @@
       "variant": "stack",
       "nameKey": "effects.templates.slides-stack",
       "descriptionKey": "effects.descriptions.slideshow",
+      "displayNames": {
+        "en": "Photo stack",
+        "zh-CN": "层叠相册"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -536,6 +624,10 @@
       "variant": "horizontal",
       "nameKey": "effects.templates.split-horizontal",
       "descriptionKey": "effects.descriptions.split-screen",
+      "displayNames": {
+        "en": "Side by side",
+        "zh-CN": "左右对比"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -594,6 +686,10 @@
       "variant": "vertical",
       "nameKey": "effects.templates.split-vertical",
       "descriptionKey": "effects.descriptions.split-screen",
+      "displayNames": {
+        "en": "Top and bottom",
+        "zh-CN": "上下对比"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -652,6 +748,10 @@
       "variant": "float",
       "nameKey": "effects.templates.product-float",
       "descriptionKey": "effects.descriptions.product",
+      "displayNames": {
+        "en": "Floating card",
+        "zh-CN": "浮动卡片"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -703,6 +803,10 @@
       "variant": "spotlight",
       "nameKey": "effects.templates.product-spotlight",
       "descriptionKey": "effects.descriptions.product",
+      "displayNames": {
+        "en": "Spotlight",
+        "zh-CN": "聚光展示"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -754,6 +858,10 @@
       "variant": "line",
       "nameKey": "effects.templates.callout-line",
       "descriptionKey": "effects.descriptions.callouts",
+      "displayNames": {
+        "en": "Leader line",
+        "zh-CN": "引线标注"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -802,6 +910,10 @@
       "variant": "ring",
       "nameKey": "effects.templates.callout-ring",
       "descriptionKey": "effects.descriptions.callouts",
+      "displayNames": {
+        "en": "Focus ring",
+        "zh-CN": "圆环聚焦"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -850,6 +962,10 @@
       "variant": "up",
       "nameKey": "effects.templates.counter-up",
       "descriptionKey": "effects.descriptions.counters",
+      "displayNames": {
+        "en": "Count up",
+        "zh-CN": "数字递增"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -910,6 +1026,10 @@
       "variant": "bars",
       "nameKey": "effects.templates.counter-bars",
       "descriptionKey": "effects.descriptions.counters",
+      "displayNames": {
+        "en": "Growing bars",
+        "zh-CN": "柱形增长"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -970,6 +1090,10 @@
       "variant": "ring",
       "nameKey": "effects.templates.countdown-ring",
       "descriptionKey": "effects.descriptions.countdown",
+      "displayNames": {
+        "en": "Circular countdown",
+        "zh-CN": "圆环倒计时"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -1010,6 +1134,10 @@
       "variant": "flip",
       "nameKey": "effects.templates.countdown-flip",
       "descriptionKey": "effects.descriptions.countdown",
+      "displayNames": {
+        "en": "Flip countdown",
+        "zh-CN": "翻牌倒计时"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -1050,6 +1178,10 @@
       "variant": "cinematic",
       "nameKey": "effects.templates.video-cinematic",
       "descriptionKey": "effects.descriptions.video-look",
+      "displayNames": {
+        "en": "Letterbox",
+        "zh-CN": "电影画幅"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -1089,6 +1221,10 @@
       "variant": "glitch",
       "nameKey": "effects.templates.video-glitch",
       "descriptionKey": "effects.descriptions.video-look",
+      "displayNames": {
+        "en": "Color pulse",
+        "zh-CN": "受控色差"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -1128,6 +1264,10 @@
       "variant": "orbit",
       "nameKey": "effects.templates.background-orbit",
       "descriptionKey": "effects.descriptions.backgrounds",
+      "displayNames": {
+        "en": "Orbit",
+        "zh-CN": "轨道几何"
+      },
       "allowedInputKinds": [
         "image",
         "video"
@@ -1168,6 +1308,10 @@
       "variant": "grid",
       "nameKey": "effects.templates.background-grid",
       "descriptionKey": "effects.descriptions.backgrounds",
+      "displayNames": {
+        "en": "Moving grid",
+        "zh-CN": "网格波动"
+      },
       "allowedInputKinds": [
         "image",
         "video"

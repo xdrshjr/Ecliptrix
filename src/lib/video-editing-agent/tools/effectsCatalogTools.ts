@@ -343,7 +343,7 @@ export function makeEffectTool<S extends z.ZodType>(options: {
 
 export function createEffectsCatalogTools(context: ToolContext) {
   return [makeEffectTool({ context, name: 'list_effect_templates',
-    description: 'List up to 12 built-in effect summaries; get one template for its editable schema.',
+    description: 'List up to 12 built-in effect summaries; get one template for its editable schema. query matches ids and Chinese/English display names.',
     schema: strictObject({ libraryId: effectId.optional(),
       query: effectText(80).optional(), cursor: effectId.optional(),
       limit: z.number().int().min(1).max(12).optional() }),
@@ -357,6 +357,7 @@ export function createEffectsCatalogTools(context: ToolContext) {
         library_id: effectId.optional(), name_key: effectId.optional(),
         description_key: effectId.optional(), thumbnail: z.string().optional(),
         allowed_input_kinds: z.array(z.enum(['image', 'video'])).optional(),
+        display_names: z.record(z.string(), z.string().max(128)).optional(),
       }).strip()).max(params.limit ?? 12).parse(page.items);
       const result = { success: true, items, next_cursor: page.next_cursor };
       if (new TextEncoder().encode(JSON.stringify(result)).length > 12 * 1024) {
