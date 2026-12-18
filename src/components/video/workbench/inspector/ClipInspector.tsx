@@ -26,6 +26,7 @@ import {
   InspectorSection,
 } from './InspectorPrimitives';
 import { AudioClipControls } from './AudioClipControls';
+import { OpacityControl } from './OpacityControl';
 import { SubtitleTextField } from './SubtitleTextField';
 
 const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const;
@@ -148,6 +149,11 @@ function VisualClipDetails(props: VisualClipProps) {
         <InspectorRow label={copy.format}>{material?.format || copy.none}</InspectorRow>
         {isImage ? <ImagePositionRow item={item} /> : null}
       </InspectorRows>
+      <OpacityControl
+        itemId={item.id}
+        opacity={item.opacity ?? 1}
+        disabledReason={lockReason ?? (track.isLocked ? t.timeline.track.trackLocked : null)}
+      />
       <InspectorActions>
         {isImage ? (
           <button

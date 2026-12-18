@@ -293,13 +293,12 @@ export const CATEGORY_USAGE_HINTS: Record<string, string> = {
     'Never say "generated" before succeeded; unknown never retried. ' +
     'Set clip_effects AFTER apply_effect: a changed clip invalidates get_effect_target.',
   [CATEGORY_IDS.CLIP_EFFECTS]:
-    'Instant, free, no render: set_camera_motion(clipIds<=12, presetId, intensity?, easing?) ' +
-    'and set_clip_transition(clipIds<=12, transitionIn?/transitionOut?: {type:fade|dissolve, duration} or null). ' +
-    'fade and dissolve both only ramp the alpha of the clip itself (a dip through the layer below/black); ' +
-    'same-track neighbours never overlap, so this is NOT a cross-dissolve between two clips. ' +
-    'Works on clips you already placed on an unlocked video track (stills too); presetId none clears. ' +
-    'get_timeline echoes the result. Use effects_tools for rendered titles/animations, not for fades or pushes. ' +
-    'Do this after the cut is final: later resize/split re-bases the motion window.',
+    'Instant, free, no render: set_camera_motion(clipIds<=12, presetId, intensity?, easing?, startOffset?, duration?, mode?, keyframes?), set_clip_transition(clipIds<=12, transitionIn?/transitionOut? or null), set_clip_opacity(clipIds<=12, opacity 0..1). ' +
+    'startOffset/duration = motion window in clip seconds (hold 1s then push: startOffset 1). ' +
+    'keyframes = 2-8 custom stops {at, easing?, scale?, x?, y?, roll?, rotateX?, rotateY?, dolly?} with presetId custom; none clears. ' +
+    'fade/dissolve ramp only the clip own alpha; same-track neighbours never overlap, so NOT a cross-dissolve between two clips. ' +
+    'Works on unlocked video-track visual clips (stills too); get_timeline echoes results. ' +
+    'Use effects_tools for rendered titles, not these. Do this after the cut is final: resize/split re-bases the window.',
   [CATEGORY_IDS.SEARCH_TOOLS]:
     // 图库是**兜底**不是默认入口（agent-realtime-material-sourcing §2 / P1-8）：
     // 实时/真实素材必须先走 browser_tools，这里只在浏览器不可用或已申报理由时用。

@@ -111,7 +111,7 @@ export function createDefaultCategories(): ToolCategory[] {
       id: CATEGORY_IDS.CLIP_EFFECTS,
       name: '片段特效',
       // 描述 ≤90 字节，紧邻 effects_tools：参数型（运镜/转场，即时）与渲染型（模板成片）互补。
-      description: 'Camera motion and fade/dissolve on placed clips; instant, no render.',
+      description: 'Camera motion, fade/dissolve, opacity; instant, no render.',
       alwaysAvailable: false,
       tools: [], // tools/index.ts: createClipEffectsTools
     },

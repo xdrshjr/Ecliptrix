@@ -22,7 +22,7 @@ import type {
 import { sanitizeCameraMotion } from '@/components/video/playback/camera/wire';
 
 const TRANSITION_TYPES: ReadonlyArray<ClipTransition['type']> = ['fade', 'dissolve'];
-const EFFECT_FIELDS = ['cameraMotion', 'transitionIn', 'transitionOut'] as const;
+const EFFECT_FIELDS = ['cameraMotion', 'transitionIn', 'transitionOut', 'opacity'] as const;
 
 /**
  * Whether a clip can carry camera motion / transitions: a clip on an unlocked
@@ -65,6 +65,12 @@ export function clipEffectsPayloadProblem(
     const problem = value ? transitionProblem(value) : null;
     if (problem) return `${field}: ${problem}`;
   }
+  if (operation.opacity !== undefined && operation.opacity !== null) {
+    const value = operation.opacity;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
+      return 'opacity must be a number between 0 and 1';
+    }
+  }
   return null;
 }
 
@@ -98,4 +104,8 @@ export function applyClipEffectsToState(
   else if (operation.transitionIn) item.transitionIn = { ...operation.transitionIn };
   if (operation.transitionOut === null) delete item.transitionOut;
   else if (operation.transitionOut) item.transitionOut = { ...operation.transitionOut };
+  if (operation.opacity === null) delete item.opacity;
+  else if (operation.opacity !== undefined) {
+    item.opacity = Math.min(1, Math.max(0, operation.opacity));
+  }
 }

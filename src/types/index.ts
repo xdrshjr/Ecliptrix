@@ -250,6 +250,8 @@ export interface UpdateClipEffectsOperation {
   cameraMotion?: CameraMotion | null;
   transitionIn?: ClipTransition | null;
   transitionOut?: ClipTransition | null;
+  /** 片段不透明度 [0,1]；缺省 = 不改动，null = 清除（回到默认 1），number = 写入。 */
+  opacity?: number | null;
 }
 
 /** Why the client could not apply an agent timeline operation. */

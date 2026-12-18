@@ -144,6 +144,18 @@ describe('trackPatch', () => {
       .toEqual({ ok: false, conflictTrackIds: ['v1'] });
   });
 
+  it('revert refuses when the user changed clip opacity after the patch', () => {
+    const before = timeline([track('v1', 0, [item('a', 0, 5)])]);
+    const after = timeline([track('v1', 0, [item('a', 0, 3)])]);
+    const patches = diffTimelineTracks(before, after);
+    const opacityEdited = timeline([track('v1', 0, [
+      item('a', 0, 3, { opacity: 0.7 }),
+    ])]);
+
+    expect(revertTrackPatches(opacityEdited, patches))
+      .toEqual({ ok: false, conflictTrackIds: ['v1'] });
+  });
+
   it('revert refuses when camera motion changed after the patch', () => {
     const before = timeline([track('v1', 0, [item('a', 0, 5)])]);
     const after = timeline([track('v1', 0, [item('a', 0, 3)])]);

@@ -16,6 +16,7 @@ import { swapItemsAction } from '../actions/swapItems';
 import { splitAction } from '../actions/splitItem';
 import { detachAudioAction } from '../actions/detachAudio';
 import { setCameraMotionAction } from '../actions/setCameraMotion';
+import { setClipOpacityAction } from '../actions/setClipOpacity';
 import {
   addTrackAction,
   commitTrackVolumeAction,
@@ -99,6 +100,7 @@ const EDITS: Array<[string, () => void]> = [
   ['split', () => splitAction(get, 2, 'playhead')],
   ['detach audio', () => detachAudioAction(get, 'v1', { type: 'video' })],
   ['camera motion', () => setCameraMotionAction(get, ['v1'], MOTION)],
+  ['clip opacity', () => setClipOpacityAction(get, ['v1'], 0.5)],
   ['track lock', () => toggleTrackLockAction(get, 'audio-track-1')],
   ['track mute', () => toggleTrackMuteAction(get, 'audio-track-1')],
   ['track visibility', () => toggleTrackVisibilityAction(get, 'audio-track-1')],

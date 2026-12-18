@@ -4,9 +4,28 @@
  * "Images have no source range".
  */
 import { describe, it, expect } from 'vitest';
-import type { TimelineItem, Track } from '@/types';
+import type { CameraMotion, TimelineItem, Track } from '@/types';
 import type { ToolContext } from '../types';
 import { createGetTimelineTool } from '../tools/getTimeline';
+
+const PRESET: CameraMotion = {
+  version: 1, mode: '2d', presetId: 'push-in', intensity: 1, easing: 'easeInOut',
+  start: { scale: 1, x: 0.5, y: 0.5, roll: 0, rotateX: 0, rotateY: 0, dolly: 0 },
+  end: { scale: 1.25, x: 0.5, y: 0.5, roll: 0, rotateX: 0, rotateY: 0, dolly: 0 },
+};
+const CURVE: CameraMotion = {
+  ...PRESET,
+  presetId: 'custom',
+  easing: 'easeOut',
+  startOffset: 1,
+  duration: 3,
+  end: { scale: 1.3, x: 0.5, y: 0.5, roll: 0, rotateX: 0, rotateY: 0, dolly: 0 },
+  keyframes: [
+    { at: 0, easing: 'easeOut', scale: 1, x: 0.5, y: 0.5, roll: 0, rotateX: 0, rotateY: 0, dolly: 0 },
+    { at: 0.5, easing: 'linear', scale: 1.3, x: 0.5, y: 0.5, roll: 0, rotateX: 0, rotateY: 0, dolly: 0 },
+    { at: 1, scale: 1.3, x: 0.5, y: 0.5, roll: 0, rotateX: 0, rotateY: 0, dolly: 0 },
+  ],
+};
 
 function clip(id: string, trackId: string, extra: Partial<TimelineItem> = {}): TimelineItem {
   return {
@@ -75,5 +94,46 @@ describe('get_timeline clip fields', () => {
       captionHasNoDefaults: true,
       compactJson: true,
     });
+  });
+});
+
+
+describe('get_timeline cameraMotion 摘要', () => {
+  it('两点运动：含 easing，未设置时不输出 startOffset/duration/keyframes', async () => {
+    const { details } = await readTimeline([
+      track('v1', 'video', [clip('scene', 'v1', { cameraMotion: PRESET })]),
+    ]);
+    const cameraMotion = details.tracks[0].clips[0].cameraMotion as Record<string, unknown>;
+    expect(cameraMotion).toEqual({
+      presetId: 'push-in', mode: '2d', intensity: 1, easing: 'easeInOut',
+    });
+  });
+
+  it('两点运动：显式 startOffset/duration 时输出', async () => {
+    const { details } = await readTimeline([
+      track('v1', 'video', [clip('scene', 'v1', { cameraMotion: { ...PRESET, startOffset: 1, duration: 2 } })]),
+    ]);
+    const cameraMotion = details.tracks[0].clips[0].cameraMotion as Record<string, unknown>;
+    expect(cameraMotion).toMatchObject({ startOffset: 1, duration: 2 });
+  });
+
+  it('曲线：输出 keyframeCount 与紧凑 keyframes（只含 at + 非默认分量 + easing）', async () => {
+    const { details } = await readTimeline([
+      track('v1', 'video', [clip('scene', 'v1', { cameraMotion: CURVE })]),
+    ]);
+    const cameraMotion = details.tracks[0].clips[0].cameraMotion as {
+      keyframeCount: number;
+      keyframes: Array<Record<string, unknown>>;
+      startOffset?: number; duration?: number; easing?: string;
+    };
+    expect(cameraMotion.keyframeCount).toBe(3);
+    expect(cameraMotion.startOffset).toBe(1);
+    expect(cameraMotion.duration).toBe(3);
+    expect(cameraMotion.easing).toBe('easeOut');
+    expect(cameraMotion.keyframes).toEqual([
+      { at: 0, easing: 'easeOut' },
+      { at: 0.5, easing: 'linear', scale: 1.3 },
+      { at: 1, scale: 1.3 },
+    ]);
   });
 });

@@ -45,6 +45,11 @@ export type {
 export { setCameraMotionAction } from './actions/setCameraMotion';
 export { setClipTransitionAction } from './actions/setClipTransition';
 export {
+  setClipOpacityAction,
+  setClipOpacityPreviewAction,
+  commitClipOpacityAction,
+} from './actions/setClipOpacity';
+export {
   toggleTrackLockAction,
   toggleTrackMuteAction,
   toggleTrackVisibilityAction,

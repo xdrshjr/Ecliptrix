@@ -21,6 +21,8 @@ import subtitleSource from '../inspector/SubtitleTextField.tsx?raw';
 // @ts-expect-error -- ?raw import
 import audioSource from '../inspector/AudioClipControls.tsx?raw';
 // @ts-expect-error -- ?raw import
+import opacitySource from '../inspector/OpacityControl.tsx?raw';
+// @ts-expect-error -- ?raw import
 import clipSource from '../inspector/ClipInspector.tsx?raw';
 // @ts-expect-error -- ?raw import
 import materialSource from '../inspector/MaterialInspector.tsx?raw';
@@ -95,6 +97,7 @@ beforeAll(() => {
   load('./SegmentInspector', segmentSource, ['./inspector/SegmentInspector']);
   load('./SubtitleTextField', subtitleSource);
   load('./AudioClipControls', audioSource);
+  load('./OpacityControl', opacitySource);
   load('./ClipInspector', clipSource, ['./inspector/ClipInspector']);
   load('./MaterialInspector', materialSource, ['./inspector/MaterialInspector']);
   InspectorPanel = compileComponent<InspectorPanelProps>(panelSource, modules);
@@ -238,6 +241,87 @@ describe('InspectorPanel', () => {
     const props = renderPanel();
     fireEvent.click(screen.getByRole('button', { name: /Camera motion/ }));
     expect(props.onOpenCameraMotion).toHaveBeenCalledWith('vid-1');
+  });
+
+  it('selected video clip shows the opacity slider at its stored value', () => {
+    useTimelineStore.getState().selectItem('vid-1');
+    renderPanel();
+    const slider = screen.getByTestId('clip-opacity-slider') as HTMLInputElement;
+    expect({
+      label: screen.getByLabelText(en.workbench.inspector.opacity),
+      type: slider.type,
+      min: slider.min,
+      max: slider.max,
+      step: slider.step,
+      value: slider.value,
+      disabled: slider.disabled,
+    }).toEqual({
+      label: slider,
+      type: 'range',
+      min: '0',
+      max: '1',
+      step: '0.05',
+      value: '1',
+      disabled: false,
+    });
+  });
+
+  it('slider change previews and pointerUp commits ONE undo step', () => {
+    useTimelineStore.getState().selectItem('vid-1');
+    useTimelineStore.getState().clearHistory();
+    renderPanel();
+    const slider = screen.getByTestId('clip-opacity-slider') as HTMLInputElement;
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: '0.5' } });
+    expect(
+      useTimelineStore.getState().tracks
+        .flatMap((t) => t.items).find((i) => i.id === 'vid-1')?.opacity,
+    ).toBe(0.5);
+    fireEvent.pointerUp(slider);
+    const afterCommit = {
+      opacity: useTimelineStore.getState().tracks
+        .flatMap((t) => t.items).find((i) => i.id === 'vid-1')?.opacity,
+      canUndo: useTimelineStore.getState().canUndo,
+    };
+    fireEvent.blur(slider);
+    const historySize = useTimelineStore.getState()._historyService.getHistory().length;
+    expect(afterCommit).toEqual({ opacity: 0.5, canUndo: true });
+    expect(historySize).toBe(1);
+    useTimelineStore.getState().undo();
+    expect(
+      useTimelineStore.getState().tracks
+        .flatMap((t) => t.items).find((i) => i.id === 'vid-1')?.opacity ?? 1,
+    ).toBe(1);
+  });
+
+  it('opacity slider is disabled under edit lock with editLocked title', () => {
+    useTimelineStore.getState().setExternalEditLock('agent');
+    useTimelineStore.getState().selectItem('vid-1');
+    renderPanel();
+    const slider = screen.getByTestId('clip-opacity-slider') as HTMLInputElement;
+    expect({ disabled: slider.disabled, title: slider.title })
+      .toEqual({ disabled: true, title: en.workbench.inspector.editLocked });
+  });
+
+  it('opacity slider is disabled on a locked track with trackLocked title', () => {
+    const data = timeline();
+    data.tracks[0] = { ...data.tracks[0], isLocked: true };
+    useTimelineStore.getState().initTimeline(data);
+    useTimelineStore.getState().selectItem('vid-1');
+    renderPanel();
+    const slider = screen.getByTestId('clip-opacity-slider') as HTMLInputElement;
+    expect({ disabled: slider.disabled, title: slider.title })
+      .toEqual({ disabled: true, title: en.timeline.track.trackLocked });
+  });
+
+  it('audio and subtitle clips do not render the opacity slider', () => {
+    useTimelineStore.getState().selectItem('aud-1');
+    renderPanel();
+    expect(screen.queryByTestId('clip-opacity-slider')).toBeNull();
+    cleanup();
+    useTimelineStore.getState().selectItem('sub-1');
+    renderPanel();
+    expect(screen.queryByTestId('clip-opacity-slider')).toBeNull();
   });
 
   it('multi_selection_shows_count_and_total_duration', () => {

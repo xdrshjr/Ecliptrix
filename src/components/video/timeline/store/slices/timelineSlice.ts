@@ -68,6 +68,8 @@ export interface TimelineSlice {
     itemId: string,
     patch: { in?: SequenceTransitionData | null; out?: SequenceTransitionData | null },
   ) => void;
+  /** Write a clip's opacity [0,1] (null → default 1). Does not record history. */
+  updateItemOpacity: (itemId: string, opacity: number | null) => void;
   /** Shift subsequent items on the same track to close gaps after a given item. */
   consolidateTrackAfterItem: (itemId: string) => void;
   /**
@@ -427,6 +429,17 @@ export const createTimelineSlice: StateCreator<
 
       if (patch.in !== undefined) found.item.transitionIn = patch.in ?? undefined;
       if (patch.out !== undefined) found.item.transitionOut = patch.out ?? undefined;
+      state._syncDerivedState();
+    },
+
+    updateItemOpacity: (itemId, opacity) => {
+      const state = get();
+      const found = state._aggregate.findItem(itemId);
+      if (!found) {
+        console.warn(`[timelineSlice] updateItemOpacity: item "${itemId}" not found.`);
+        return;
+      }
+      found.item.opacity = opacity === null ? 1 : opacity; // entity setter clamps [0,1]
       state._syncDerivedState();
     },
 

@@ -42,6 +42,7 @@ export const UNDOABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
   'auto_fix_overlaps',
   'set_camera_motion',
   'set_clip_transition',
+  'set_clip_opacity',
 ]);
 
 export type RevertResult =

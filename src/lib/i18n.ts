@@ -3900,6 +3900,7 @@ export interface Translations {
       subtitleTextHint: string;
       subtitleStyle: string;
       cameraMotion: string;
+      opacity: string;
       fitImage: string;
       multiSelected: string;
       totalDuration: string;
@@ -8599,6 +8600,7 @@ export const translations: Record<string, Translations> = {
         subtitleTextHint: 'Saved on blur or Ctrl+Enter',
         subtitleStyle: 'Subtitle style…',
         cameraMotion: 'Camera motion…',
+        opacity: 'Opacity',
         fitImage: 'Fit to frame',
         multiSelected: '{count} clips selected',
         totalDuration: 'Total duration',
@@ -13338,6 +13340,7 @@ export const translations: Record<string, Translations> = {
         subtitleTextHint: '失焦或 Ctrl+Enter 保存',
         subtitleStyle: '字幕样式…',
         cameraMotion: '运镜…',
+        opacity: '不透明度',
         fitImage: '适配画面',
         multiSelected: '已选中 {count} 个片段',
         totalDuration: '总时长',

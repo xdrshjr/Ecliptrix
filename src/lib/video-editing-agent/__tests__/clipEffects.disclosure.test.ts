@@ -26,7 +26,8 @@ describe('L0 目录', () => {
     expect(effects.description).toMatch(/apply/i);
     expect(clip.description).toMatch(/camera/i);
     expect(clip.description).toMatch(/fade|dissolve/i);
-    expect(clip.description).toMatch(/no render/i);
+  expect(clip.description).toMatch(/no render/i);
+    expect(clip.description).toMatch(/opacity/i);
     const ids = ON_DEMAND_CATEGORY_IDS as string[];
     expect(ids.indexOf('clip_effects')).toBe(ids.indexOf('effects_tools') + 1);
   });
@@ -51,18 +52,19 @@ describe('按需加载', () => {
     const state = new ToolActivationState(registry, ['explore_tools']);
     expect(state.offer().some(tool => tool.name === 'set_camera_motion')).toBe(false);
     const loaded = state.load('clip_effects');
-    expect(loaded.loaded).toEqual(['set_camera_motion', 'set_clip_transition']);
+    expect(loaded.loaded).toEqual(['set_camera_motion', 'set_clip_transition', 'set_clip_opacity']);
     expect(state.canExecute('set_camera_motion')).toBe(false);
     state.offer();
     expect(state.canExecute('set_camera_motion')).toBe(true);
     expect(state.canExecute('set_clip_transition')).toBe(true);
+    expect(state.canExecute('set_clip_opacity')).toBe(true);
   });
 
-  it('两个工具的 schema 合计 < 2.5 KiB', () => {
+  it('3 个工具的 schema 合计 < 4 KiB（含关键帧高级参数）', () => {
     const info = registryOf().getCategoryToolInfo('clip_effects')!;
-    expect(info.tools).toHaveLength(2);
+    expect(info.tools).toHaveLength(3);
     const size = bytes(JSON.stringify(info.tools.map(tool => tool.parametersSchema)));
-    expect(size).toBeLessThan(2560);
+    expect(size).toBeLessThan(4096);
   });
 
   it('explore_tools 激活分支当轮返回 usage_hints（特效流程与成本）', async () => {
@@ -78,7 +80,7 @@ describe('按需加载', () => {
     expect(effects.usage_hints).toContain('tool_names');
     const clip = (await explore.execute('e2', { category: 'clip_effects' })).details as
       { usage_hints: string; loaded: string[] };
-    expect(clip.loaded).toEqual(['set_camera_motion', 'set_clip_transition']);
+    expect(clip.loaded).toEqual(['set_camera_motion', 'set_clip_transition', 'set_clip_opacity']);
     expect(clip.usage_hints).toContain('set_camera_motion');
     expect(clip.usage_hints).toContain('no render');
   });
@@ -108,6 +110,51 @@ describe('按需加载', () => {
     const tool = registryOf().getCategoryToolInfo('clip_effects')!.tools
       .find(item => item.name === 'set_clip_transition')!;
     expect(tool.description).toContain('NOT a cross-dissolve');
+  });
+
+  it('clip_effects 用法提示：793 字节 ≤ 800，含窗口/关键帧/透明度锚点', () => {
+    const hint = getCategoryUsageHints('clip_effects');
+    expect(bytes(hint)).toBeLessThanOrEqual(800);
+    expect(bytes(hint)).toBe(793);
+    expect(hint).toContain('startOffset');
+    expect(hint).toContain('keyframes');
+    expect(hint).toContain('set_clip_opacity');
+    expect(hint).toContain('set_camera_motion');
+    expect(hint).toContain('set_clip_transition(clipIds<=12');
+    expect(hint).toContain('NOT a cross-dissolve');
+    expect(hint).toContain('transitionIn?/transitionOut?');
+    expect(hint).not.toContain('set_clip_transition(clipId,');
+    expect(hint).not.toContain('in?/out?');
+  });
+
+  it('set_camera_motion schema 含关键帧高级参数，每个 stop 仅 at 必填', () => {
+    const tool = registryOf().getCategoryToolInfo('clip_effects')!.tools
+      .find(item => item.name === 'set_camera_motion')!;
+    const schema = tool.parametersSchema as {
+      properties?: Record<string, { items?: { required?: string[]; properties?: Record<string, unknown> } }>;
+    };
+    const props = schema.properties ?? {};
+    expect(props).toHaveProperty('keyframes');
+    expect(props).toHaveProperty('startOffset');
+    expect(props).toHaveProperty('duration');
+    expect(props).toHaveProperty('mode');
+    const stopSchema = props.keyframes.items!;
+    expect(stopSchema.required).toEqual(['at']);
+    expect(Object.keys(stopSchema.properties ?? {})).toEqual(
+      expect.arrayContaining(['at', 'easing', 'scale', 'x', 'y', 'roll', 'rotateX', 'rotateY', 'dolly']));
+    expect(JSON.stringify(schema)).toContain('"custom"');
+  });
+
+  it('set_clip_opacity schema 含 clipIds/opacity 且 additionalProperties=false', () => {
+    const tool = registryOf().getCategoryToolInfo('clip_effects')!.tools
+      .find(item => item.name === 'set_clip_opacity')!;
+    const schema = tool.parametersSchema as {
+      properties?: Record<string, unknown>; required?: string[]; additionalProperties?: unknown;
+    };
+    expect(Object.keys(schema.properties ?? {})).toEqual(
+      expect.arrayContaining(['clipIds', 'opacity']));
+    expect(schema.required).toEqual(expect.arrayContaining(['clipIds', 'opacity']));
+    expect(schema.additionalProperties).toBe(false);
   });
 
   it('转场用法提示的字段名与 set_clip_transition 的实际 schema 一致', () => {

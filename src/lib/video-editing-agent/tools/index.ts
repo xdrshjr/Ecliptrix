@@ -582,7 +582,7 @@ export function createToolRegistry(context: ToolContext): ToolRegistry {
   const timelineWriters = new Set(['add_to_track', 'trim_clip', 'delete_clip',
     'move_clip', 'resize_clip', 'compose_storyboard', 'auto_fix_overlaps',
     'add_subtitles', 'create_video_cover', 'apply_video_cover', 'apply_effect',
-    'set_camera_motion', 'set_clip_transition']);
+    'set_camera_motion', 'set_clip_transition', 'set_clip_opacity']);
   for (const tool of registry.getAllTools()) {
     if (!timelineWriters.has(tool.name)) continue;
     const execute = tool.execute;

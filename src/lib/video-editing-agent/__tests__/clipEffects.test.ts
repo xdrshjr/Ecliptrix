@@ -118,9 +118,10 @@ describe('update_clip_effects — 服务端副本与浏览器 applier 一致', (
     expect(JSON.stringify(state.value.tracks)).toBe(initial);
   });
 
-  it('撤销白名单登记了两个新工具', () => {
+  it('撤销白名单登记了三个 clip_effects 工具', () => {
     expect(UNDOABLE_TOOL_NAMES.has('set_camera_motion')).toBe(true);
     expect(UNDOABLE_TOOL_NAMES.has('set_clip_transition')).toBe(true);
+    expect(UNDOABLE_TOOL_NAMES.has('set_clip_opacity')).toBe(true);
   });
 });
 
@@ -372,11 +373,319 @@ describe('与既有保护的交互', () => {
     for (const [name, params] of [
       ['set_camera_motion', { clipIds: ['a'], presetId: 'push-in' }],
       ['set_clip_transition', { clipIds: ['a'], transitionIn: FADE }],
+      ['set_clip_opacity', { clipIds: ['a'], opacity: 0.5 }],
     ] as const) {
       const tool = registry.getAllTools().find(item => item.name === name)!;
       const result = (await tool.execute('tc-1', params as never)).details;
       expect(result).toMatchObject({ error_code: 'EFFECT_TIMELINE_RESYNC_REQUIRED' });
     }
     expect(findItem(context.timelineState, 'a').cameraMotion).toBeUndefined();
+  });
+});
+
+
+describe('set_camera_motion — 窗口与自定义关键帧（agent-clip-motion-opacity）', () => {
+  type Receipt = {
+    success: boolean;
+    operations: UpdateClipEffectsOperation[];
+    camera: Record<string, unknown> | 'cleared';
+    note?: string;
+    message?: string;
+    error_code?: string;
+    error?: string;
+  };
+  const call = async (context: ToolContext, params: object) =>
+    (await toolOf(context, 'set_camera_motion').execute('tc-1', params as never)).details as Receipt;
+
+  it('① startOffset/duration 写入并原样落在 cameraMotion，layout 逐位不变', async () => {
+    const context = newContext();
+    const before = layout(context.timelineState);
+    const result = await call(context, { clipIds: ['a'], presetId: 'push-in', startOffset: 1, duration: 2 });
+    expect(result.success).toBe(true);
+    const motion = findItem(context.timelineState, 'a').cameraMotion!;
+    expect(motion).toMatchObject({ presetId: 'push-in', startOffset: 1, duration: 2 });
+    expect(result.camera).toMatchObject({ presetId: 'push-in', mode: '2d', startOffset: 1, duration: 2 });
+    expect(layout(context.timelineState)).toEqual(before);
+  });
+
+  it('② 窗口按各 clip 时长夹取，note 逐 clip 写出实际生效值', async () => {
+    const context = newContext();
+    const result = await call(context, {
+      clipIds: ['a', 'img'], presetId: 'push-in', startOffset: 2.8, duration: 5,
+    });
+    expect(result.success).toBe(true);
+    const a = findItem(context.timelineState, 'a').cameraMotion!;
+    const img = findItem(context.timelineState, 'img').cameraMotion!;
+    expect({ startOffset: a.startOffset, duration: a.duration }).toEqual({ startOffset: 2.8, duration: 0.2 });
+    expect({ startOffset: img.startOffset, duration: img.duration }).toEqual({ startOffset: 2.8, duration: 1.2 });
+    expect(result.note).toContain('Window clamped');
+    expect(result.note).toContain('a startOffset=2.8 duration=0.2');
+    expect(result.note).toContain('img startOffset=2.8 duration=1.2');
+  });
+
+  it('③ 自定义 3 点曲线经 normalize 落地：presetId custom、端点钉死、镜像 start/end、末帧无 easing', async () => {
+    const context = newContext();
+    const result = await call(context, {
+      clipIds: ['a'], presetId: 'custom', mode: '2d',
+      keyframes: [
+        { at: 0, scale: 1, easing: 'easeOut' },
+        { at: 0.5, scale: 1.4, easing: 'linear' },
+        { at: 1, scale: 1.2 },
+      ],
+    });
+    expect(result.success).toBe(true);
+    const motion = findItem(context.timelineState, 'a').cameraMotion!;
+    expect(motion.presetId).toBe('custom');
+    expect(motion.keyframes).toHaveLength(3);
+    expect(motion.keyframes![0].at).toBe(0);
+    expect(motion.keyframes![2].at).toBe(1);
+    expect(motion.keyframes![2].easing).toBeUndefined();
+    expect(motion.start.scale).toBe(1);
+    expect(motion.end.scale).toBe(1.2);
+    expect((result.camera as Record<string, unknown>).keyframeCount).toBe(3);
+    expect(result.message).toContain('presetId is stored as "custom"');
+  });
+
+  it('④ 2 点 keyframes 退化为 start/end 两点（D38）', async () => {
+    const context = newContext();
+    await call(context, {
+      clipIds: ['a'], presetId: 'custom',
+      keyframes: [{ at: 0, scale: 1 }, { at: 1, scale: 1.3 }],
+    });
+    const motion = findItem(context.timelineState, 'a').cameraMotion!;
+    expect(motion.keyframes).toBeUndefined();
+    expect(motion.start.scale).toBeCloseTo(1, 6);
+    expect(motion.end.scale).toBeCloseTo(1.3, 6);
+  });
+
+  it('⑤ 3D keyframe 自动 mode 3d（RV-01: presetId push-in + rotateY 不被归零）；显式 2d 时 3D 归零并在 note 说明', async () => {
+    const context = newContext();
+    const auto = await call(context, {
+      clipIds: ['a'], presetId: 'push-in',
+      keyframes: [{ at: 0, rotateY: 0 }, { at: 0.5, rotateY: 8 }, { at: 1, rotateY: 0 }],
+    });
+    expect(auto.success).toBe(true);
+    const motion = findItem(context.timelineState, 'a').cameraMotion!;
+    expect(motion.mode).toBe('3d');
+    expect(motion.keyframes![1].rotateY).toBe(8);
+
+    const context2 = newContext();
+    const forced = await call(context2, {
+      clipIds: ['a'], presetId: 'push-in', mode: '2d',
+      keyframes: [{ at: 0, rotateY: 0 }, { at: 0.5, rotateY: 8 }, { at: 1, rotateY: 0 }],
+    });
+    expect(forced.success).toBe(true);
+    expect(findItem(context2.timelineState, 'a').cameraMotion!.keyframes![1].rotateY).toBe(0);
+    expect(forced.note).toContain('3D components were zeroed');
+  });
+
+  it('⑥ intensity 不双乘：intensity 0.5 + 3 点曲线时存下的 stop 值等于输入', async () => {
+    const context = newContext();
+    await call(context, {
+      clipIds: ['a'], presetId: 'custom', intensity: 0.5,
+      keyframes: [{ at: 0, scale: 1 }, { at: 0.5, scale: 1.6 }, { at: 1, scale: 1 }],
+    });
+    const motion = findItem(context.timelineState, 'a').cameraMotion!;
+    expect(motion.intensity).toBe(0.5);
+    expect(motion.keyframes![1].scale).toBe(1.6);
+  });
+
+  it.each([
+    ['none 带 startOffset', { clipIds: ['a'], presetId: 'none', startOffset: 1 }, 'invalid_camera_motion'],
+    ['none 带 mode', { clipIds: ['a'], presetId: 'none', mode: '2d' }, 'invalid_camera_motion'],
+    ['custom 无 keyframes', { clipIds: ['a'], presetId: 'custom' }, 'invalid_camera_motion'],
+    ['startOffset 负值', { clipIds: ['a'], presetId: 'push-in', startOffset: -1 }, 'invalid_camera_motion'],
+    ['duration 小于 0.05', { clipIds: ['a'], presetId: 'push-in', duration: 0.01 }, 'invalid_camera_motion'],
+    ['未知 presetId', { clipIds: ['a'], presetId: 'whoosh' }, 'unknown_camera_preset'],
+  ])('⑦ 拒绝：%s', async (_label, params, code) => {
+    const context = newContext();
+    const before = JSON.stringify(context.timelineState);
+    const result = await call(context, params);
+    expect(result).toMatchObject({ success: false, error_code: code });
+    expect(JSON.stringify(context.timelineState)).toBe(before);
+  });
+
+  it('⑦ unknown_camera_preset 的 Valid 列表不含 custom（RV-07 回归钉）', async () => {
+    const context = newContext();
+    const result = await call(context, { clipIds: ['a'], presetId: 'whoosh' });
+    expect(result.error_code).toBe('unknown_camera_preset');
+    expect(result.error).not.toContain('custom');
+  });
+
+  describe('⑧ AJV 校验（validateToolArguments）', () => {
+    const validate = (args: Record<string, unknown>) => validateToolArguments(
+      toolOf(newContext(), 'set_camera_motion') as never,
+      { type: 'toolCall', id: 'tc', name: 'set_camera_motion', arguments: args });
+
+    it('合法 3 点 + startOffset 通过', () => {
+      expect(() => validate({
+        clipIds: ['a'], presetId: 'custom', startOffset: 1,
+        keyframes: [{ at: 0 }, { at: 0.5, scale: 1.3 }, { at: 1, scale: 1.2 }],
+      })).not.toThrow();
+    });
+
+    it('只给 at 的 stop 也通过（RV-06 回归钉）', () => {
+      expect(() => validate({ clipIds: ['a'], presetId: 'custom', keyframes: [{ at: 0 }, { at: 1 }] }))
+        .not.toThrow();
+      expect(() => validate({ clipIds: ['a'], presetId: 'custom', keyframes: [{ at: 1, scale: 1.2 }, { at: 0 }] }))
+        .not.toThrow();
+    });
+
+    it.each([
+      ['keyframes 仅 1 项', { clipIds: ['a'], presetId: 'custom', keyframes: [{ at: 0 }] }],
+      ['keyframes 9 项', {
+        clipIds: ['a'], presetId: 'custom',
+        keyframes: Array.from({ length: 9 }, (_, i) => ({ at: i / 8 })),
+      }],
+      ['at 越界', { clipIds: ['a'], presetId: 'custom', keyframes: [{ at: 0 }, { at: 1.5 }] }],
+      ['scale 越界', { clipIds: ['a'], presetId: 'custom', keyframes: [{ at: 0 }, { at: 1, scale: 9 }] }],
+      ['startOffset 负值', { clipIds: ['a'], presetId: 'push-in', startOffset: -1 }],
+      ['duration 过小', { clipIds: ['a'], presetId: 'push-in', duration: 0.01 }],
+    ])('非法参数被 schema 拒绝：%s', (_label, args) => {
+      expect(() => validate(args)).toThrow();
+    });
+  });
+
+  it('⑮ 既有 2 点预设回执不带窗口/关键帧字段，且含 easing 摘要', async () => {
+    const context = newContext();
+    const result = await call(context, { clipIds: ['a'], presetId: 'pan-left' });
+    const motion = findItem(context.timelineState, 'a').cameraMotion!;
+    expect(motion.startOffset).toBeUndefined();
+    expect(motion.duration).toBeUndefined();
+    expect(motion.keyframes).toBeUndefined();
+    expect(result.camera).toMatchObject({ presetId: 'pan-left', mode: '2d', easing: 'easeInOut' });
+    expect(result.camera as Record<string, unknown>).not.toHaveProperty('startOffset');
+    expect(result.camera as Record<string, unknown>).not.toHaveProperty('duration');
+    expect(result.camera as Record<string, unknown>).not.toHaveProperty('keyframes');
+  });
+});
+
+describe('set_clip_opacity 与 update_clip_effects.opacity', () => {
+  type OpacityReceipt = {
+    success: boolean;
+    operations: UpdateClipEffectsOperation[];
+    clips?: { id: string; name?: string }[];
+    opacity?: number;
+    message?: string;
+    error_code?: string;
+  };
+  const call = async (context: ToolContext, params: object) =>
+    (await toolOf(context, 'set_clip_opacity').execute('tc-1', params as never)).details as OpacityReceipt;
+
+  it('⑨ 多 clip 写入 0.5、operations 批次、layout 不变、两端 tracks 深等', async () => {
+    const context = newContext();
+    const before = layout(context.timelineState);
+    const result = await call(context, { clipIds: ['a', 'overlay', 'img'], opacity: 0.5 });
+    expect(result.success).toBe(true);
+    expect(result.operations).toEqual([
+      { type: 'update_clip_effects', clipId: 'a', opacity: 0.5 },
+      { type: 'update_clip_effects', clipId: 'overlay', opacity: 0.5 },
+      { type: 'update_clip_effects', clipId: 'img', opacity: 0.5 },
+    ]);
+    for (const id of ['a', 'overlay', 'img']) {
+      expect(findItem(context.timelineState, id).opacity).toBe(0.5);
+    }
+    expect(layout(context.timelineState)).toEqual(before);
+    expect(result).toMatchObject({ opacity: 0.5 });
+    expect(result.message).toContain('Opacity 0.5 set on 3 clip(s)');
+
+    const browser = { value: makeState() };
+    const applier = makeApplier(browser);
+    for (const op of result.operations) await applier.apply(op, 'tc-1');
+    expect(context.timelineState.tracks).toEqual(browser.value.tracks);
+  });
+
+  it('⑩ 任一 clip 被拒（voice/frozen/ghost）→ 整批不落地', async () => {
+    for (const bad of ['voice', 'frozen', 'ghost']) {
+      const context = newContext();
+      const before = JSON.stringify(context.timelineState);
+      const result = await call(context, { clipIds: ['a', bad], opacity: 0.4 });
+      expect(result).toMatchObject({ success: false, error_code: 'clip_effects_refused' });
+      expect(JSON.stringify(result)).toContain(bad);
+      expect(JSON.stringify(context.timelineState)).toBe(before);
+    }
+  });
+
+  it('⑪ 参数校验：opacity 越界 / 缺省 / 13 个 clipIds / 空 clipIds 抛错', () => {
+    const validate = (args: Record<string, unknown>) => validateToolArguments(
+      toolOf(newContext(), 'set_clip_opacity') as never,
+      { type: 'toolCall', id: 'tc', name: 'set_clip_opacity', arguments: args });
+    expect(() => validate({ clipIds: ['a'], opacity: 0.5 })).not.toThrow();
+    expect(() => validate({ clipIds: ['a'], opacity: -0.1 })).toThrow();
+    expect(() => validate({ clipIds: ['a'], opacity: 1.1 })).toThrow();
+    expect(() => validate({ clipIds: ['a'] })).toThrow();
+    expect(() => validate({ clipIds: [], opacity: 0.5 })).toThrow();
+    const thirteen = Array.from({ length: 13 }, (_, i) => `c${i}`);
+    expect(() => validate({ clipIds: thirteen, opacity: 0.5 })).toThrow();
+  });
+
+  it('⑪b 运行时再拒（绕过 schema）：opacity 非有限/越界 → invalid_clip_opacity', async () => {
+    for (const opacity of [-0.1, 1.1, NaN, '0.5' as unknown as number]) {
+      const context = newContext();
+      const result = await call(context, { clipIds: ['a'], opacity });
+      expect(result).toMatchObject({ success: false, error_code: 'invalid_clip_opacity' });
+    }
+  });
+
+  it('⑫ 守卫：opacity 2 / NaN / 字符串 → invalid-time；0.3 合法；空载荷仍 invalid-time', () => {
+    const base = { type: 'update_clip_effects' as const, clipId: 'a' };
+    expect(validateOperationTargets(makeState(), { ...base, opacity: 2 } as UpdateClipEffectsOperation))
+      .toMatchObject({ ok: false, reason: 'invalid-time' });
+    expect(validateOperationTargets(makeState(), { ...base, opacity: NaN } as UpdateClipEffectsOperation))
+      .toMatchObject({ ok: false, reason: 'invalid-time' });
+    expect(validateOperationTargets(makeState(), { ...base, opacity: '0.5' } as unknown as UpdateClipEffectsOperation))
+      .toMatchObject({ ok: false, reason: 'invalid-time' });
+    expect(validateOperationTargets(makeState(), { ...base, opacity: 0.3 } as UpdateClipEffectsOperation))
+      .toEqual({ ok: true });
+    expect(validateOperationTargets(makeState(), base as UpdateClipEffectsOperation))
+      .toMatchObject({ ok: false, reason: 'invalid-time' });
+  });
+
+  it('⑬ 三态：缺省不动已有 0.3，null 清除字段，number 覆盖', async () => {
+    const state = { value: makeState() };
+    const applier = makeApplier(state);
+    await applier.apply({ type: 'update_clip_effects', clipId: 'a', opacity: 0.3 }, 'tc-1');
+    expect(findItem(state.value, 'a').opacity).toBe(0.3);
+    await applier.apply({ type: 'update_clip_effects', clipId: 'a', cameraMotion: null }, 'tc-2');
+    expect(findItem(state.value, 'a').opacity).toBe(0.3);
+    await applier.apply({ type: 'update_clip_effects', clipId: 'a', opacity: 0.7 }, 'tc-3');
+    expect(findItem(state.value, 'a').opacity).toBe(0.7);
+    await applier.apply({ type: 'update_clip_effects', clipId: 'a', opacity: null }, 'tc-4');
+    expect(findItem(state.value, 'a').opacity).toBeUndefined();
+  });
+
+  it('⑬b opacity 0 保留为 0（不被 ?? 兜成 1）', async () => {
+    const context = newContext();
+    const result = await call(context, { clipIds: ['a'], opacity: 0 });
+    expect(result.success).toBe(true);
+    expect(findItem(context.timelineState, 'a').opacity).toBe(0);
+  });
+
+  it('⑭ AgentEventRouter 单条 operation 路径写 opacity', async () => {
+    const state = { value: makeState() };
+    const stateManager = new AgentStateManager('m');
+    stateManager.addToolCall({ id: 'tc-1', name: 'set_clip_opacity', params: {}, status: 'executing' });
+    const router = new AgentEventRouter({ stateManager, operationApplier: makeApplier(state) });
+    await router.handleEvent({ type: 'tool_result', toolCallId: 'tc-1', toolName: 'set_clip_opacity',
+      result: { success: true },
+      operation: { type: 'update_clip_effects', clipId: 'a', opacity: 0.5 } } as never);
+    expect(findItem(state.value, 'a').opacity).toBe(0.5);
+  });
+
+  it('⑭b 批量结果经 AgentEventRouter 落地并可整体撤销', async () => {
+    const context = newContext();
+    const details = await call(context, { clipIds: ['a', 'b'], opacity: 0.5 });
+    const state = { value: makeState() };
+    const applier = makeApplier(state);
+    const stateManager = new AgentStateManager('m');
+    stateManager.addToolCall({ id: 'tc-1', name: 'set_clip_opacity', params: {}, status: 'executing' });
+    const router = new AgentEventRouter({ stateManager, operationApplier: applier });
+    await router.handleEvent({ type: 'tool_result', toolCallId: 'tc-1', toolName: 'set_clip_opacity',
+      result: details, operation: context.operations.get('tc-1') } as never);
+    expect(findItem(state.value, 'a').opacity).toBe(0.5);
+    expect(findItem(state.value, 'b').opacity).toBe(0.5);
+    expect(applier.undoOperation('tc-1')).toEqual({ ok: true });
+    expect(findItem(state.value, 'a').opacity).toBeUndefined();
+    expect(findItem(state.value, 'b').opacity).toBeUndefined();
   });
 });
