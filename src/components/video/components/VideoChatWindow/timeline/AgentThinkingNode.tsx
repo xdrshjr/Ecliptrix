@@ -14,6 +14,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence, MotionConfig, useReducedMotion } from 'framer-motion';
 import { useLocale } from '@/contexts/LocaleContext';
+import MarkdownRenderer from '@/components/chat/MarkdownRenderer';
 import type { AgentThinkingNodeData } from './types';
 import { formatTimestamp } from './utils';
 import TimelineNodeIcon from './TimelineNodeIcon';
@@ -71,8 +72,12 @@ const ThinkingContent: React.FC<AgentThinkingNodeProps> = ({ node }) => {
                   transition={{ duration: reduced ? 0 : 0.2 }}
                   className="overflow-hidden"
                 >
-                  <div className="px-3 pb-2 pt-1 text-xs text-foreground/70 dark:text-zinc-400 leading-relaxed border-t border-primary/10 dark:border-primary/8 whitespace-pre-wrap">
-                    {node.content}
+                  <div className="px-3 pb-2 pt-1 text-xs text-foreground/70 dark:text-zinc-400 leading-relaxed border-t border-primary/10 dark:border-primary/8 [&_p]:mb-1 [&_ul]:mb-1 [&_ol]:mb-1 [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm [&_code]:text-xs">
+                    <MarkdownRenderer
+                      content={node.content}
+                      isUser={false}
+                      isStreaming={node.isStreaming}
+                    />
                     {node.isStreaming && (
                       <span className={`inline-block ml-0.5 align-text-bottom font-light text-primary/70 select-none ${CSS_ANIMATIONS.cursorBlink}`}>|</span>
                     )}
@@ -116,14 +121,18 @@ const ThinkingContent: React.FC<AgentThinkingNodeProps> = ({ node }) => {
 
         {/* Streaming text + blinking cursor */}
         <div className="text-sm text-foreground/80 dark:text-zinc-300 leading-relaxed">
-          {node.content}
-            {node.isStreaming && (
-              <span
-                className={`inline-block ml-0.5 align-text-bottom font-light text-primary/70 dark:text-primary/60 select-none ${CSS_ANIMATIONS.cursorBlink}`}
-              >
-                |
-              </span>
-            )}
+          <MarkdownRenderer
+            content={node.content}
+            isUser={false}
+            isStreaming={node.isStreaming}
+          />
+          {node.isStreaming && (
+            <span
+              className={`inline-block ml-0.5 align-text-bottom font-light text-primary/70 dark:text-primary/60 select-none ${CSS_ANIMATIONS.cursorBlink}`}
+            >
+              |
+            </span>
+          )}
         </div>
       </div>
     </motion.div>

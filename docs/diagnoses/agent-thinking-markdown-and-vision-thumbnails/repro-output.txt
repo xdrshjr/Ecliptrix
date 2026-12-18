@@ -1,0 +1,12 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.5 [39m[90mM:/takoAI/Ecliptrix[39m
+
+ [32m✓[39m docs/diagnoses/agent-thinking-markdown-and-vision-thumbnails/repro.vision.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 3743[2mms[22m[39m
+     [33m[2m✓[22m[39m visionTools.view_image 执行后 details.ui 缺失，缩略图退化成占位符 [33m 3699[2mms[22m[39m
+ [32m✓[39m docs/diagnoses/agent-thinking-markdown-and-vision-thumbnails/repro.thinking.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 143[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m8 passed[39m[22m[90m (8)[39m
+[2m   Start at [22m 15:19:41
+[2m   Duration [22m 9.60s[2m (transform 2.28s, setup 492ms, import 2.19s, tests 3.89s, environment 2.02s)[22m
+

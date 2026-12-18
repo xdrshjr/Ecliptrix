@@ -23,11 +23,14 @@ const MAX_COMPACT_DEPTH = 8;
  * see (the vision review card); the model never does, because replay
  * (`messageConverter`) and history compaction always re-run this function
  * without `keepThumbnails`. Persisting them is therefore a UI-only decision,
- * and it is capped twice: at most 4 thumbs, each ≤ 16 000 base64 characters.
+ * and it is capped twice: at most 4 thumbs, each ≤ 28 000 base64 characters.
+ * 28 000 is derived from the backend encode ceiling (`DEFAULT_THUMBNAIL_BYTES`
+ * = 20 000 bytes → 20 000 × 4/3 + 23-char `data:image/jpeg;base64,` prefix
+ * ≈ 26 690 chars), so a backend-max thumbnail survives storage intact.
  * An oversized thumb is replaced by `''` rather than sliced — a truncated data
  * URL is a broken image.
  */
-export const STORED_THUMBNAIL_CHARS = 16_000;
+export const STORED_THUMBNAIL_CHARS = 28_000;
 export const STORED_THUMBNAIL_COUNT = 4;
 
 export interface CompactOptions {

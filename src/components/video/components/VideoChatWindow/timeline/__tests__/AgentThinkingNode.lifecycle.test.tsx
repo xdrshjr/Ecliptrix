@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '@/lib/i18n';
 import type { ChatMessage } from '@/types';
 import * as motion from 'framer-motion';
+import MarkdownRenderer from '@/components/chat/MarkdownRenderer';
 // @ts-expect-error Vitest raw source loader for JSX-preserving projects.
 import thinkingSource from '../AgentThinkingNode.tsx?raw';
 // @ts-expect-error Vitest raw source loader for JSX-preserving projects.
@@ -24,6 +25,9 @@ afterEach(cleanup);
 const modules = {
   ...reactModules(), ...localeContextModule(() => 'zh-CN'),
   'framer-motion': motion, './animations': animations, './utils': utils,
+  '@/components/chat/MarkdownRenderer': {
+    __esModule: true, default: MarkdownRenderer,
+  },
 };
 const AgentThinkingNode = compileComponent<{ node: AgentThinkingNodeData }>(
   thinkingSource, {
@@ -46,6 +50,22 @@ describe('思考图标生命周期', () => {
     expect(container.querySelector('.timeline-anim-spin')).toBeNull();
     expect(container.querySelector('.timeline-anim-cursor-blink')).toBeNull();
     expect(container.textContent).toContain(getTranslations('zh-CN').agentTimeline.thoughtProcess);
+  });
+
+  it.each([true, false])('思考分支 %s 把 Markdown 渲染为结构而非裸露标记', isThinkingPhase => {
+    const node = {
+      kind: 'thinking' as const, id: 'thinking-md', timestamp: new Date(0),
+      content: '### 标题\n\n- **第一步**：搜索素材 `search_video`\n- *第二步*：放到轨道',
+      isThinkingPhase, isStreaming: false,
+    };
+    const { container } = render(React.createElement(AgentThinkingNode, { node }));
+    expect(container.querySelector('h3')).not.toBeNull();
+    expect(container.querySelector('ul')).not.toBeNull();
+    expect(container.querySelector('strong')).not.toBeNull();
+    expect(container.querySelector('code')).not.toBeNull();
+    expect(container.textContent ?? '').not.toContain('### 标题');
+    expect(container.textContent ?? '').not.toContain('**第一步**');
+    expect(container.textContent ?? '').not.toContain('`search_video`');
   });
 
   it.each([

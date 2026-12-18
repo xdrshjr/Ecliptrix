@@ -204,7 +204,18 @@ function boundUi(value: unknown): Record<string, unknown> {
 export function visionResult(
   payload: Record<string, unknown>,
 ): VisionToolResult {
-  const { ui, ...rest } = payload;
+  // 信封归一：后端把卡片 ui 放在 `data.details.ui`（§4.7），旧夹具/未来
+  // 后端也可能给顶层 `payload.ui`；两处都认，顶层优先。
+  const nested = payload.details && typeof payload.details === 'object'
+    && !Array.isArray(payload.details)
+    ? payload.details as Record<string, unknown>
+    : undefined;
+  const ui = payload.ui ?? nested?.ui;
+  // `ui` 与 `details` 都不进模型可见副本：前者本来就是卡片专用，后者是
+  // 后端给卡片的信封（含 model / elapsed_ms / 占位符化的 thumbs）。
+  const rest: Record<string, unknown> = { ...payload };
+  delete rest.ui;
+  delete rest.details;
   const visible = boundModelVisible(rest);
   const details: Record<string, unknown> = { ...visible };
   if (ui !== undefined && ui !== null) details.ui = boundUi(ui);

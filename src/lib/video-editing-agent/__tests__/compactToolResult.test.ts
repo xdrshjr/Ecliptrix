@@ -16,7 +16,9 @@ import executionNodeSource from '@/components/video/components/VideoChatWindow/t
 // @ts-expect-error -- Vite resolves ?raw imports; this repo has no ambient typing for them
 import responseNodeSource from '@/components/video/components/VideoChatWindow/timeline/AgentResponseNode.tsx?raw';
 import { AgentStateManager } from '../AgentStateManager';
-import { compactToolResult, INLINE_MEDIA_PLACEHOLDER } from '../compactToolResult';
+import {
+  compactToolResult, INLINE_MEDIA_PLACEHOLDER, STORED_THUMBNAIL_CHARS,
+} from '../compactToolResult';
 import { convertToAgentMessages } from '../messageConverter';
 
 const DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg';
@@ -72,6 +74,22 @@ describe('compactToolResult', () => {
     const stripped = compactToolResult({ details: { ui } }) as Kept;
     expect(stripped.details.ui.thumbs.filter(
       thumb => thumb.startsWith('data:image/'))).toEqual([]);
+  });
+
+  it('keeps a backend-max thumbnail (<= STORED_THUMBNAIL_CHARS) through storage', () => {
+    // 后端 DEFAULT_THUMBNAIL_BYTES = 20 000 → data URL 最长约 26 690 字符；
+    // 旧上限 16 000 会把这类高纹理缩略图在存储时换成 ''。
+    expect(STORED_THUMBNAIL_CHARS).toBe(28_000);
+    const large = `data:image/jpeg;base64,${'A'.repeat(26_000)}`;
+    expect(large.length).toBeLessThanOrEqual(STORED_THUMBNAIL_CHARS);
+    type Kept = { details: { ui: { thumbs: string[] } } };
+    const kept = compactToolResult(
+      { details: { ui: { thumbs: [large] } } }, 0, { keepThumbnails: true }) as Kept;
+    expect(kept.details.ui.thumbs).toEqual([large]);
+    const oversized = `data:image/jpeg;base64,${'A'.repeat(STORED_THUMBNAIL_CHARS)}`;
+    const dropped = compactToolResult(
+      { details: { ui: { thumbs: [oversized] } } }, 0, { keepThumbnails: true }) as Kept;
+    expect(dropped.details.ui.thumbs).toEqual(['']);
   });
 
   it('stored vision thumbs never reach the model, only the card', () => {

@@ -151,7 +151,7 @@ describe('view_image', () => {
     });
   });
 
-  it('never puts a data: URL into the model-visible text', async () => {
+  it('flattens the backend details.ui envelope and never leaks it into model-visible text', async () => {
     const { createViewImageTool } = await import('../tools/visionTools');
     const thumb = 'data:image/jpeg;base64,AAAABBBBCCCC';
     fetchMock.mockResolvedValue(jsonResponse({
@@ -159,12 +159,15 @@ describe('view_image', () => {
       data: {
         ok: true, verdict: 'concern', summary: 'watermark bottom right',
         issues: [], images: 1, cached: false, observation_id: 'obs_2',
-        // 后端若把缩略图塞进 data（而不是 ui），模型也读不到。
+        // 后端若把缩略图塞进 data（而不是 details.ui），模型也读不到。
         preview: thumb,
-        ui: {
-          thumbs: [thumb], source_labels: ['素材：pexels-1234'],
-          model: { provider: 'openai', model: 'qwen-vl-plus', source: 'environment' },
-          elapsed_ms: 1200,
+        // 后端真实形状（agent_vision_router.py:272-275）：ui 嵌在 details 下。
+        details: {
+          ui: {
+            thumbs: [thumb], source_labels: ['素材：pexels-1234'],
+            model: { provider: 'openai', model: 'qwen-vl-plus', source: 'environment' },
+            elapsed_ms: 1200,
+          },
         },
       },
     }));
@@ -175,10 +178,35 @@ describe('view_image', () => {
     expect(text).not.toContain('data:image');
     expect(text).toContain(INLINE_MEDIA_PLACEHOLDER);
     expect(text).not.toContain('elapsed_ms');
+    expect(text).not.toContain('"details"');
     // 卡片侧仍然拿得到缩略图（§4.7）。
     const ui = result.details.ui as { thumbs: string[] };
     expect(ui.thumbs).toEqual([thumb]);
     expect(result.details.untrusted).toBe(true);
+    expect(result.details).not.toHaveProperty('details');
+  });
+
+  it('accepts a legacy top-level ui block for backward compatibility', async () => {
+    const { createViewImageTool } = await import('../tools/visionTools');
+    const thumb = 'data:image/jpeg;base64,AAAABBBBCCCC';
+    fetchMock.mockResolvedValue(jsonResponse({
+      success: true,
+      data: {
+        ok: true, verdict: 'pass', summary: 'ok',
+        issues: [], images: 1, cached: false, observation_id: 'obs_legacy',
+        ui: {
+          thumbs: [thumb], source_labels: ['素材：legacy.png'],
+          elapsed_ms: 800,
+        },
+      },
+    }));
+    const result = await createViewImageTool(makeContext()).execute('call-11b', {
+      images: [{ source: 'cover' }], question: 'anything?',
+    });
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).not.toContain('elapsed_ms');
+    expect(text).not.toContain('"ui"');
+    expect((result.details.ui as { thumbs: string[] }).thumbs).toEqual([thumb]);
   });
 
   it('shrinks an oversized observation under the result byte cap', async () => {
