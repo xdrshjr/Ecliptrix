@@ -188,13 +188,16 @@ async function bindImages(context: ToolContext, document: EffectDocument,
   const slots = new Set(images.map(image => image.slot));
   document.inputs = document.inputs.filter(input => input.kind === 'video'
     || (input.slot === 'base' && !slots.has('base')));
+  let imagesIndex = 0;
   for (const image of images) {
     const material = context.materials.find(m => m.id === image.materialId);
     if (!material || material.type !== 'image') throw new EffectError('EFFECT_NOT_FOUND');
     const asset = await attachEffectsInput(context, material, material.id);
+    // Array order is the slideshow order: images bindings are always renumbered
+    // 0..n-1 regardless of any "index" the model passed; other slots never carry one.
     document.inputs.push({ slot: image.slot, assetId: asset.id, kind: 'image',
       fit: 'cover', focalX: 0.5, focalY: 0.5,
-      ...(image.index === undefined ? {} : { index: image.index }) });
+      ...(image.slot === 'images' ? { index: imagesIndex++ } : {}) });
   }
 }
 

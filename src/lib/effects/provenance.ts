@@ -77,6 +77,22 @@ export function fingerprintEffectTarget(track: Track, item: TimelineItem) {
     isLocked: track.isLocked, item: durable });
 }
 
+/**
+ * Even-pixel quantization makes the output aspect drift from the source
+ * display ratio twice: the canvas is floored to even (`< 2` source-scaled
+ * pixels per side) and the profile caps are floored to even again (`< 2`
+ * output pixels per side). Let w,h be the source display size, s the canvas
+ * scale, f the profile factor, cw = w*s - a, ch = h*s - b the canvas and
+ * aw = cw*f - c, ah = ch*f - d the actual output with 0 <= a,b,c,d < 2; then
+ * |aw/ah*h - w| = |f*(b*w - a*h) + (w*d - c*h)| / ah < 2(w+h)(f+1)/ah <= 4(w+h)/ah.
+ * This is a strict bound on that quantization error (units: source pixels).
+ */
+export function effectSourceAspectTolerance(
+  displayWidth: number, displayHeight: number, assetHeight: number,
+): number {
+  return Math.max(1, 4 * (displayWidth + displayHeight) / assetHeight);
+}
+
 /** Match immutable output provenance rather than the draft's current base. */
 export function assertEffectSourceMatches(
   asset: EffectAsset, target: EffectTargetSnapshot,
@@ -89,7 +105,8 @@ export function assertEffectSourceMatches(
     || provenance.durationFrames !== target.durationFrames
     || (asset.durationSeconds ?? 0) + 1e-6 < target.durationSeconds
     || Math.abs(asset.width / asset.height * base.displayHeight
-      - base.displayWidth) > Math.max(1, base.displayWidth / asset.width)) {
+      - base.displayWidth) > effectSourceAspectTolerance(
+        base.displayWidth, base.displayHeight, asset.height)) {
     throw new EffectError('EFFECT_SOURCE_MISMATCH');
   }
 }

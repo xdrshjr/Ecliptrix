@@ -1,0 +1,57 @@
+
+ RUN  v4.1.5 M:/takoAI/Ecliptrix
+
+stdout | docs/diagnoses/effects-draft-images-index-and-canvas-aspect/repro.test.ts > Bug A：images 数组缺省 index 必然校验失败 > slides-crossfade 按 schema 只传 {slot, materialId}，期望成功但当前失败
+Bug A result: {"success":false,"error_code":"EFFECT_INVALID_ARGUMENT"}
+
+xx·
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  docs/diagnoses/effects-draft-images-index-and-canvas-aspect/repro.test.ts > Bug A：images 数组缺省 index 必然校验失败 > slides-crossfade 按 schema 只传 {slot, materialId}，期望成功但当前失败
+AssertionError: expected { success: false, …(1) } to match object { success: true }
+(1 matching property omitted from actual)
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "success": true,[39m
+[31m+   "success": false,[39m
+[2m  }[22m
+
+ ❯ docs/diagnoses/effects-draft-images-index-and-canvas-aspect/repro.test.ts:65:28
+     63|     });
+     64|     console.log('Bug A result:', JSON.stringify(result.details));
+     65|     expect(result.details).toMatchObject({ success: true });
+       |                            ^
+     66|   });
+     67| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  docs/diagnoses/effects-draft-images-index-and-canvas-aspect/repro.test.ts > Bug B：偶数取整画布导致 EFFECT_SOURCE_MISMATCH > 典型源分辨率在 1080p / 720p profile 下断言应通过但失败
+AssertionError: 1179x2556 canvas=884x1920 mp4-1080p=884x1920 dev=2.1750 tol=1.3337 => MISMATCH: expected false to be true // Object.is equality
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+ ❯ docs/diagnoses/effects-draft-images-index-and-canvas-aspect/repro.test.ts:116:45
+    114|         rows.push(`${sw}x${sh} canvas=${cw}x${ch} ${profile}=${aw}x${a…
+    115|           + `dev=${dev.toFixed(4)} tol=${tol.toFixed(4)} => ${pass ? '…
+    116|         expect(pass, rows[rows.length - 1]).toBe(true);
+       |                                             ^
+    117|       }
+    118|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  01:36:18
+   Duration  5.19s (transform 1.65s, setup 293ms, import 3.99s, tests 54ms, environment 0ms)
+

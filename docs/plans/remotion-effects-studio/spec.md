@@ -856,7 +856,9 @@ replace 的来源匹配是 UI 与 Agent 共用的前置条件，包括重新打�
 及 get_effect_target：从成功 asset 取不可变 provenance，用 inputs API
 对当前目标的实际本地播放源取项目内快照/hash，核对 sourceSha256、
 round(S*30)、ceil(D*30) 分别等于 baseVideo 对应字段，输出时长足够且
-画布保持源显示比例（偶数像素量化容差一像素）。结果依赖的 base 被换掉、
+画布保持源显示比例（容差为两次偶数向下取整的量化上界
+`max(1, 4·(w+h)/ah)` 源像素，其中 w/h 为源显示宽高、ah 为输出实际高度，
+见 `provenance.ts` 的 `effectSourceAspectTolerance`）。结果依赖的 base 被换掉、
 trim/时长改变或无视频 base 时，只能另存/插入，不能通过重取指纹洗掉
 来源冲突；返回 EFFECT_SOURCE_MISMATCH。禁止读取已改成新版的 draft
 来证明旧成品匹配。外层 camera/opacity/volume 不参与来源相等判断，

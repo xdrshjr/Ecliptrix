@@ -84,6 +84,57 @@ describe('Agent特效工具契约', () => {
     })).details).toMatchObject({ error_code: 'EFFECT_INVALID_ARGUMENT' });
     expect(fetch).not.toHaveBeenCalled();
   });
+  it('slideshow 图片按数组顺序自动补连续 index，非 images 槽不带 index', async () => {
+    const ctx = context();
+    ctx.materials = [
+      { id: 'img1', type: 'image', name: '图1', url: '/api/storage/files/img1.png' },
+      { id: 'img2', type: 'image', name: '图2', url: '/api/storage/files/img2.png' },
+      { id: 'hero1', type: 'image', name: '主图', url: '/api/storage/files/hero.png' },
+    ] as ToolContext['materials'];
+    let assetCounter = 0;
+    const fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith('/inputs')) {
+        assetCounter += 1;
+        return response({ asset: {
+          asset_id: `00000000-0000-4000-8000-00000000000${assetCounter}`,
+          project_id: 'p', kind: 'input-image', width: 1080, height: 1920 } });
+      }
+      const body = JSON.parse(init!.body as string);
+      return response({ draft_id: body.draft_id ?? DRAFT_ID, project_id: 'p',
+        name: body.name, document: body.document, version: 1,
+        document_hash: 'hash', read_only: false,
+        renderability: { ready: true, errors: [] } });
+    });
+    vi.stubGlobal('fetch', fetch);
+    // 仅按 schema 缺省传 {slot, materialId}，不传 index。
+    const created = await tool(ctx, 'create_effect_draft').execute('create', {
+      templateId: 'slides-crossfade', content: { title: '相册' },
+      images: [
+        { slot: 'images', materialId: 'img1' },
+        { slot: 'images', materialId: 'img2' },
+      ],
+    });
+    expect(created.details).toMatchObject({ success: true });
+    const draftBody = fetch.mock.calls
+      .map(([url, init]) => [url as string, init as RequestInit | undefined] as const)
+      .find(([url]) => url.endsWith('/drafts'))![1]!;
+    const sent = JSON.parse(draftBody.body as string).document.inputs as
+      { slot: string; index?: number }[];
+    expect(sent.filter(item => item.slot === 'images').map(item => item.index))
+      .toEqual([0, 1]);
+    // hero 等非 images 槽仍不写 index。
+    const heroResult = await tool(ctx, 'create_effect_draft').execute('hero', {
+      templateId: 'image-zoom',
+      images: [{ slot: 'hero', materialId: 'hero1' }],
+    });
+    expect(heroResult.details).toMatchObject({ success: true });
+    const heroCall = fetch.mock.calls[fetch.mock.calls.length - 1];
+    const heroSent = JSON.parse((heroCall[1] as RequestInit).body as string);
+    const heroInput = heroSent.document.inputs.find((item: { slot: string }) =>
+      item.slot === 'hero');
+    expect(heroInput).toBeDefined();
+    expect(heroInput).not.toHaveProperty('index');
+  });
   it('仅取一个模板的实际schema，保留catalog参数原键', async () => {
     const fetch = vi.fn().mockResolvedValue(response({ id: 'product-float',
       parameter_schema: { cardScale: { type: 'number', minimum: 0.4, maximum: 0.9 } },
