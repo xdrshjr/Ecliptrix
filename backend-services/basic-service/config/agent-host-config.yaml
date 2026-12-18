@@ -20,8 +20,8 @@ agent_host:
   egress_deny_hosts: []         # fnmatch，≤50 条（deny wins）
   egress_allow_ports: []        # int 1-65535，≤20 条
   egress_max_bytes: 8388608     # 64 KiB - 64 MiB
-  egress_max_per_turn: 60       # 前端 callBudget 记账
-  egress_max_per_minute: 120    # 后端每进程每分钟
+  egress_max_per_turn: 100000        # 前端 callBudget 记账（几乎不限制）
+  egress_max_per_minute: 6000        # 后端每进程每分钟（几乎不限制）
   host_read_roots: []           # 空 = 项目工作区 + 素材根（不含 ~）
   host_write_roots: []          # 同上
   audit_log_retention_days: 30  # 历史日志保留，不是环形缓冲大小

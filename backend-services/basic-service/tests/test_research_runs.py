@@ -51,10 +51,11 @@ async def test_capacity_and_cancel_tombstone_cannot_be_evicted_to_restart():
     from app.models.web_research_models import WebResearchError
     registry = RunRegistry()
     run, _ = await registry.register(None)
+    # 没有 single-run call id 数量上限：旧的 80 个已用满，第 81 个仍能继续取消。
     for index in range(80):
         await registry.cancel_call(run, str(index))
-    with pytest.raises(WebResearchError, match='research_busy'):
-        await registry.cancel_call(run, '81')
+    await registry.cancel_call(run, '81')
+    assert '81' in run.cancelled_calls
     async def forbidden():
         pytest.fail('取消墓碑不允许迟到执行')
     with pytest.raises(WebResearchError, match='call_cancelled'):

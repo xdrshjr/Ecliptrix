@@ -439,11 +439,11 @@ export type AgentStreamErrorCode =
   | 'context_overflow'
   /** The local byte/token budget refused before any provider request. */
   | 'context_budget_exceeded'
-  /** On-demand tool schemas exceeded the 48 KiB disclosure cap. */
+  /** On-demand tool schemas could not fit in the remaining context window. */
   | 'tool_schema_budget'
-  /** The turn hit its model-call ceiling (runaway loop guard). */
+  /** Legacy code from older builds (call ceilings were removed); kept so
+   *  saved history and old error messages still classify. */
   | 'model_call_limit'
-  /** The turn hit its tool-call ceiling (runaway loop guard). */
   | 'tool_call_limit'
   | 'provider_error'
   | 'empty_response'
@@ -607,7 +607,7 @@ export interface CrewSettings {
 }
 
 export const DEFAULT_CREW_SETTINGS: CrewSettings = {
-  enabled: true, maxParallel: 3, memberTimeoutSeconds: 90,
+  enabled: true, maxParallel: 3, memberTimeoutSeconds: 3600,
 };
 
 // --- Agent Factory Config ---

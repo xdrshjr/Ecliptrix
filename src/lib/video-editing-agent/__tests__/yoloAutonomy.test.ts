@@ -69,9 +69,11 @@ describe('planHasOpenSteps', () => {
 });
 
 describe('shouldAutoContinue', () => {
-  it('continues exactly once in the normal case', () => {
+  it('continues without a fixed count cap in the normal case', () => {
     expect(decide()).toBe(true);
-    expect(decide(end(), OPEN_PLAN, YOLO_CONTINUE_LIMIT)).toBe(false);
+    // 续跑次数不设上限：无论已续跑多少次，只要计划未完成就继续。
+    expect(YOLO_CONTINUE_LIMIT).toBe(Number.POSITIVE_INFINITY);
+    expect(decide(end(), OPEN_PLAN, 100)).toBe(true);
   });
 
   it('C1 — never continues outside YOLO', () => {
@@ -96,12 +98,12 @@ describe('shouldAutoContinue', () => {
     expect(decide(end(), null)).toBe(false);
   });
 
-  it('keeps the continue prompt question-free and single-shot', () => {
+  it('keeps the continue prompt question-free and without a count cap', () => {
     // AC-C7 的正文一致性由 `useYoloAutoContinue.test.tsx`（调用参数）与
     // `useAgentExecution.yolo.test.ts`（metadata）钉住；这里只钉这条文案本身
     // 不得反过来索要确认，否则续跑等于把"停下问人"又发了一遍。
     expect(YOLO_CONTINUE_PROMPT).toContain('继续');
     expect(YOLO_CONTINUE_PROMPT).toContain('不要提问');
-    expect(YOLO_CONTINUE_LIMIT).toBe(1);
+    expect(YOLO_CONTINUE_LIMIT).toBe(Number.POSITIVE_INFINITY);
   });
 });

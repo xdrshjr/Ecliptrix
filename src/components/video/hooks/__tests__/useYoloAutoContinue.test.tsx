@@ -87,7 +87,7 @@ beforeEach(() => {
 });
 
 describe('useYoloAutoContinue', () => {
-  it('用户消息和助手占位同时写入时，新用户回合仍各有一次续跑额度', async () => {
+  it('续跑不设次数上限：同一用户回合链里计划未完成就继续，新用户消息后照常续跑', async () => {
     const agent = { ...agentStub(null), acknowledgeTurnEnd: vi.fn() };
     const user = { id: 'u1', role: 'user' as const, content: '第一项任务',
       timestamp: new Date() };
@@ -105,7 +105,8 @@ describe('useYoloAutoContinue', () => {
     await act(async () => {
       view.rerender(args(agent, { conversation: conversation(messages) }));
     });
-    expect(agent.sendAgentMessage).toHaveBeenCalledTimes(1);
+    // 无次数上限：计划仍未完成，第二个回合结束继续续跑（旧行为是 1 次即止）。
+    expect(agent.sendAgentMessage).toHaveBeenCalledTimes(2);
 
     // 真实发送一次写入 user + assistant，不会渲染最后一条为 user 的中间态。
     messages = [...messages, { ...user, id: 'u2', content: '第二项任务' },
@@ -116,7 +117,7 @@ describe('useYoloAutoContinue', () => {
     await act(async () => {
       view.rerender(args(agent, { conversation: conversation(messages) }));
     });
-    expect(agent.sendAgentMessage).toHaveBeenCalledTimes(2);
+    expect(agent.sendAgentMessage).toHaveBeenCalledTimes(3);
     expect(agent.acknowledgeTurnEnd).toHaveBeenCalledTimes(3);
   });
 
@@ -199,11 +200,14 @@ describe('useYoloAutoContinue', () => {
     expect(agent.sendAgentMessage).not.toHaveBeenCalled();
   });
 
-  it('counts the continue once: a second turn end does not send again (AC-C6 ⑤)', async () => {
+  it('continues again on a later turn end while the plan is still open (no count cap)', async () => {
     const { view, agent } = await mountThenEnd(end({ turnSeq: 1 }));
     expect(agent.sendAgentMessage).toHaveBeenCalledTimes(1);
     agent.lastTurnEnd = end({ turnSeq: 2 });
     await act(async () => { view.rerender(args(agent)); });
-    expect(agent.sendAgentMessage).toHaveBeenCalledTimes(1);
+    expect(agent.sendAgentMessage).toHaveBeenCalledTimes(2);
+    // 同一个 turnSeq 反复重渲染仍然只发送一次（幂等）。
+    await act(async () => { view.rerender(args(agent)); });
+    expect(agent.sendAgentMessage).toHaveBeenCalledTimes(2);
   });
 });

@@ -18,8 +18,8 @@ def _egress(settings):
         "deny_hosts": list(settings.get("egress_deny_hosts") or []),
         "allow_ports": list(settings.get("egress_allow_ports") or []),
         "max_bytes": int(settings.get("egress_max_bytes", 8388608)),
-        "max_per_turn": int(settings.get("egress_max_per_turn", 60)),
-        "max_per_minute": int(settings.get("egress_max_per_minute", 120)),
+        "max_per_turn": int(settings.get("egress_max_per_turn", 100000)),
+        "max_per_minute": int(settings.get("egress_max_per_minute", 6000)),
     }
 
 

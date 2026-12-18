@@ -289,7 +289,10 @@ contextWindow: config.contextWindowTokens ?? 128000,
   let modelCalls = 0;
   const agent = new Agent({
     streamFn: (currentModel, context, options) => {
-      if (++modelCalls > 40) return localErrorStream('model_call_limit', currentModel);
+      // No model-call ceiling: a long editing run may take as many model turns
+      // as it needs. Only the real context window and the failure circuit
+      // breaker stop a run.
+      modelCalls += 1;
       // A conservative retry is only safe before any tool ran this turn.
       const firstRequest = modelCalls === 1;
       const request = (window: number, outputCap?: number) => {
@@ -305,10 +308,14 @@ contextWindow: config.contextWindowTokens ?? 128000,
             windowTokens: currentModel.contextWindow, maxOutputTokens: budget.maxTokens,
             dropped: budget.dropped });
         } catch { /* a broken observer must not fail the turn */ }
-        // Same unit as budgetModelContext (tokens), converted once to the
-        // schema bytes ToolActivationState enforces (spec §12.3 D-07).
-        activation.setSchemaBudget(tokensToBytes(window - maxTokens -
-          2048 - budget.estimatedTokens));
+        // Single-point accounting: the window's remaining bytes (same unit as
+        // budgetModelContext, tokens, converted once) minus the resident core
+        // schemas. budgetModelContext already counts the tool schemas in its
+        // estimate, so this allowance is only the extra room for on-demand
+        // tool definitions. Never negative; the 8 KiB floor lives in
+        // ToolActivationState.
+        activation.setSchemaBudget(Math.max(0, tokensToBytes(window - maxTokens -
+          2048 - budget.estimatedTokens) - activation.coreSchemaBytes()));
         // 共享信号（pi-agent-core 的 agent.abortController.signal）不得直接交给
         // SDK：每次模型调用派生出短命信号（spec §3.4.1）。
         return streamSimple(currentModel, budget.context,
@@ -515,6 +522,8 @@ export function subscribeAgentEvents(
   agent: Agent,
   toolContext: ToolContext,
   send: (data: SSEEvent) => void,
+  /** Called on ANY agent progress (tools, text delta, thinking delta, message
+   *  start) so the server's idle watchdog also resets on streaming-only spans. */
   onToolActivity?: () => void,
   onToolExecutionStart?: () => void,
   onToolExecutionEnd?: () => void,
@@ -559,6 +568,7 @@ export function subscribeAgentEvents(
       case 'message_start':
         messageFlags.textDeltaSent = false;
         messageFlags.toolCallMade = false;
+        onToolActivity?.();
         send({ type: 'message_start' });
         break;
 
@@ -574,6 +584,9 @@ export function subscribeAgentEvents(
 
       case 'message_update': {
         const evt = event.assistantMessageEvent;
+        // Any streamed delta is progress: reset the server idle watchdog so a
+        // long generation or reasoning stretch is not cut off as "idle".
+        if (evt.type === 'text_delta' || evt.type === 'thinking_delta') onToolActivity?.();
         if (evt.type === 'text_delta') {
           messageFlags.textDeltaSent = true;
           send({ type: 'text_delta', content: evt.delta });

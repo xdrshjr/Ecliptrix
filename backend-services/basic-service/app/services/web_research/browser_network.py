@@ -56,9 +56,9 @@ class BrowserNetwork:
         self.action_requests += int(request)
         self.total_bytes += size
         self.action_bytes += size
-        if (self.total_requests > 300 or self.total_bytes > 60 * MIB
-                or self.action_requests > 100 or self.action_bytes > 20 * MIB):
-            raise WebResearchError('browser_budget_exceeded')
+        # No per-run request/byte budget any more: a long research session may
+        # load as many resources as it needs. (The run deadline and the
+        # fail-closed deny proxy still bound a run.)
 
     async def _deny(self, route):
         try:

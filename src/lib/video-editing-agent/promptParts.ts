@@ -84,7 +84,7 @@ export const YOLO_DIRECTIVE = `## YOLO 全自动模式（本轮强制）
 - 按交付阶段自检：仅文案/收集素材核对脚本和素材回执；编辑后 check_timeline 和 check_timeline_overlaps，修复 blocker，重叠用 auto_fix_overlaps，视频轨最长；实际导出仍严格阻断空时间线。BGM、口音、时长和导出回执分别验收。
 - 最后一条消息只报告「完成 / 未完成 + 关键假设 + 遗留风险」，不得以提问或「要我继续吗」结尾。
 - 历史中未回答的提问一律视为作废，自行决定。
-- 预算：模型调用 ≤40 次、工具调用 ≤80 次；接近上限时收敛到一个可交付的结果。`;
+- 预算：模型调用与工具调用均不设次数上限；按需规划，持续做到交付为止。`;
 
 /** `YOLO_DIRECTIVE` 的字符上限（AC-A4 / §6.5 第 3 条）。 */
 export const YOLO_DIRECTIVE_CHAR_CEILING = 700;

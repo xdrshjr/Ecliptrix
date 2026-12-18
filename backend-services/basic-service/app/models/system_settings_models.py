@@ -191,8 +191,8 @@ AGENT_VISION_INT_RANGES = {
     "max_image_bytes": (102400, 1572864),
     "max_input_bytes": (1048576, 33554432),
     "frame_sample_count": (1, 6),
-    "daily_call_cap": (1, 2000),
-    "daily_image_cap": (1, 5000),
+    "daily_call_cap": (1, 1000000),
+    "daily_image_cap": (1, 1000000),
     "request_timeout_seconds": (10, 120),
     "cache_ttl_days": (0, 30),
 }
@@ -243,8 +243,8 @@ AGENT_HOST_INT_RANGES = {
     "shell_max_output_kb": (8, 512),
     "fs_max_bytes": (1024, 1048576),
     "egress_max_bytes": (65536, 67108864),
-    "egress_max_per_turn": (1, 200),
-    "egress_max_per_minute": (1, 600),
+    "egress_max_per_turn": (1, 1000000),
+    "egress_max_per_minute": (1, 60000),
     "audit_log_retention_days": (1, 365),
 }
 AGENT_HOST_ENUMS = {
@@ -329,7 +329,7 @@ BROWSER_WORKSPACE_BOOLEANS = frozenset({
 BROWSER_WORKSPACE_INT_RANGES = {
     "session_cookie_ttl_days": (0, 90), "max_tabs": (2, 12),
     "agent_max_tabs": (1, 5), "max_elements": (20, 120),
-    "max_actions_per_run": (10, 500), "idle_release_seconds": (15, 300),
+    "max_actions_per_run": (10, 1000000), "idle_release_seconds": (15, 300),
     "media_max_bytes": (1024, 104857600),
 }
 BROWSER_WORKSPACE_ENUMS = {
@@ -405,7 +405,7 @@ def validate_setting_payload(
                   "memory_retention_days": (0, 3650),
                   "plan_max_steps": (4, 20),
                   "crew_max_parallel": (1, 3),
-                  "crew_member_timeout_s": (30, 180)}
+                  "crew_member_timeout_s": (30, 86400)}
         if key in booleans:
             TypeAdapter(StrictBool).validate_python(value)
         elif key == "auto_compact_ratio":

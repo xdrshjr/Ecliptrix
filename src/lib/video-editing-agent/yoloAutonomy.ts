@@ -9,8 +9,8 @@
 import type { AgentPlan } from '@/types/agentToolkit';
 import type { LastAgentTurnEnd } from './types';
 
-/** 每个「用户回合链」内最多自动续跑几次。 */
-export const YOLO_CONTINUE_LIMIT = 1;
+/** 每个「用户回合链」内自动续跑次数：不设上限（长任务可不断续跑，直到计划完成或用户停止）。 */
+export const YOLO_CONTINUE_LIMIT = Number.POSITIVE_INFINITY;
 
 /**
  * 自动续跑发出去的那句话。它是一条**普通用户消息**（不进 SSE、不改协议），

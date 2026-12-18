@@ -75,19 +75,22 @@ export function preloadSkillTools(
       groups.set(category, [...(groups.get(category) ?? []), name]);
     }
   }
-  let groupCount = 0;
+  // No group-count or per-group cap: load every tool the skill declares,
+  // in batches of 4 (the explore_tools load unit), as long as the context
+  // window allows it. A group that fails is reported as unavailable.
   for (const [category, names] of Array.from(groups)) {
-    const batch = names.slice(0, 4);
-    names.slice(4).forEach(tool => unavailable.push({ tool, reason: 'group_limit' }));
-    if (++groupCount > 2 || !context.loadTools) {
-      batch.forEach(tool => unavailable.push({ tool, reason: 'group_limit' }));
-      continue;
-    }
-    try {
-      loaded.push(...context.loadTools(category, batch).loaded);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : 'load_failed';
-      batch.forEach(tool => unavailable.push({ tool, reason }));
+    for (let start = 0; start < names.length; start += 4) {
+      const batch = names.slice(start, start + 4);
+      if (!context.loadTools) {
+        batch.forEach(tool => unavailable.push({ tool, reason: 'group_limit' }));
+        continue;
+      }
+      try {
+        loaded.push(...context.loadTools(category, batch).loaded);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'load_failed';
+        batch.forEach(tool => unavailable.push({ tool, reason }));
+      }
     }
   }
   return { loaded, unavailable };

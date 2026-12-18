@@ -160,9 +160,6 @@ export function budgetModelContext(
 ) {
   const maxTokens = Math.min(4096, Math.floor(windowTokens / 8));
   const limit = windowTokens - maxTokens - 2048;
-  if (byteLength(input.tools ?? []) > 48 * 1024) {
-    throw new Error('tool_schema_budget');
-  }
   let messages: Message[] = input.messages.map(message => {
     if (message.role === 'toolResult') {
       // pi-agent-core retains renderer details on live results. Providers only
@@ -177,10 +174,10 @@ export function budgetModelContext(
     return message;
   });
   // Tokens, not bytes: limit/maxTokens/contextWindow are all token quotas.
-  // Tool schemas are excluded on purpose — they are governed by the separate
-  // 48 KiB byte cap below and by ToolActivationState, so counting them here
-  // would charge the same bytes twice and starve small windows (D-07).
-  const estimate = () => bytesToTokens(byteLength({ ...input, tools: [], messages }) +
+  // Tool schemas are part of the same single limit as the messages: there is
+  // no separate byte cap, so a request is refused only when the real context
+  // window cannot hold messages + tool definitions + the output reserve.
+  const estimate = () => bytesToTokens(byteLength({ ...input, messages }) +
     16 * messages.length + 1024);
   if (estimate() > limit) messages = messages.map(message => compactResult(message));
   // Preserve quality and handles before spending scarce space on prose.

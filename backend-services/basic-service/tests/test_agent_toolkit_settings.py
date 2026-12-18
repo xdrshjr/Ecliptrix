@@ -19,7 +19,7 @@ def test_defaults_match_the_design():
     # 800 × 3000 >= 2 000 000，两个上限不会互相否决（R-11）。
     assert defaults["document_max_pages"] * 3000 >= defaults["document_max_chars"]
     assert defaults["document_digest_model"] == "fast"
-    assert defaults["plan_max_steps"] == 12
+    assert defaults["plan_max_steps"] == 20
 
 
 def test_toolkit_settings_falls_back_to_defaults():
@@ -100,7 +100,7 @@ def test_boolean_is_strict():
 @pytest.mark.parametrize("key,value", [
     ("crew_enabled", False), ("auto_compact", True),
     ("crew_max_parallel", 1), ("crew_max_parallel", 3),
-    ("crew_member_timeout_s", 30), ("crew_member_timeout_s", 180),
+    ("crew_member_timeout_s", 30), ("crew_member_timeout_s", 86400),
     ("auto_compact_ratio", 0.6), ("auto_compact_ratio", 0.9),
     ("auto_compact_ratio", 1 - 0.25),
 ])
@@ -110,7 +110,7 @@ def test_crew_and_memory_values_are_accepted(key, value):
 
 @pytest.mark.parametrize("key,value", [
     ("crew_max_parallel", 0), ("crew_max_parallel", 4),
-    ("crew_member_timeout_s", 29), ("crew_member_timeout_s", 181),
+    ("crew_member_timeout_s", 29), ("crew_member_timeout_s", 86401),
     ("auto_compact_ratio", 0.59), ("auto_compact_ratio", 0.91),
 ])
 def test_crew_and_memory_out_of_range_is_rejected(key, value):
@@ -122,7 +122,7 @@ def test_crew_and_memory_defaults():
     defaults = settings_service.AGENT_TOOLKIT_DEFAULTS
     assert defaults["crew_enabled"] is True
     assert defaults["crew_max_parallel"] == 3
-    assert defaults["crew_member_timeout_s"] == 90
+    assert defaults["crew_member_timeout_s"] == 3600
     assert defaults["auto_compact"] is True
     assert defaults["auto_compact_ratio"] == 0.75
 

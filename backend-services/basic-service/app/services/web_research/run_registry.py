@@ -48,7 +48,7 @@ class RunRegistry:
         self.lock = asyncio.Lock()
         self.close_browser = None
 
-    async def register(self, project_id, remaining_ms=7200000, config=None):
+    async def register(self, project_id, remaining_ms=86400000, config=None):
         await self.reap()
         async with self.lock:
             active = sum(r.state != "closed" for r in self.runs.values())
@@ -56,8 +56,10 @@ class RunRegistry:
                 raise WebResearchError("research_busy")
             token = secrets.token_urlsafe(32)
             now = time.monotonic()
+            # No hard cap on a research run's lifetime: a long editing job may
+            # research for hours. The caller supplies how long it wants.
             run = ResearchRun(str(uuid4()), self._hash(token), project_id,
-                              now + min(remaining_ms, 7200000) / 1000,
+                              now + max(0, remaining_ms) / 1000,
                               now + 45, config=config or {})
             self.runs[run.run_id] = run
             return run, token
@@ -88,9 +90,8 @@ class RunRegistry:
         return run.lease_expiry
 
     def _check_capacity(self, run, call_id):
-        identifiers = {key[0] for key in run.idempotency} | run.cancelled_calls
-        if call_id not in identifiers and len(identifiers) >= 80:
-            raise WebResearchError("research_busy")
+        """No ceiling on distinct call ids: a long task may issue any number."""
+        del run, call_id
 
     async def execute(self, run, call_id, action, params, function, timeout):
         key = (call_id, action)

@@ -16,7 +16,7 @@ import { isTrackRendered } from '@/components/video/timeline/infrastructure/rend
  * `planScan.scanLatestPlan()` 从最后一条 `update_plan` 工具记录派生。
  */
 
-const DEFAULT_MAX_STEPS = 12;
+const DEFAULT_MAX_STEPS = 20;
 
 const parameters = Type.Object({
   steps: Type.Array(Type.Object({

@@ -38,14 +38,14 @@ import { performThinkingPhase } from './thinkingPhase';
 // invocation, heartbeat keepalive, and SSE event ID tracking. Only the
 // backend call was migrated to `backendConfig.baseUrl`.
 
-// No tool activity for 30 minutes — storyboard generation can take 4+ minutes;
-// long tool chains need headroom. Shared with the client's idle timeout.
+// Inactivity watchdog: only a run with NO progress at all for AGENT_TIMEOUT
+// is stopped. There is no hard cap on total run length (editing an hours-long
+// video may take hours); the watchdog resets on every text/thinking delta and
+// tool event. Shared with the client's idle timeout.
 const AGENT_TIMEOUT = AGENT_IDLE_TIMEOUT_MS;
 
 /** Comment frame interval for the whole stream lifetime (see keepAliveId). */
 const STREAM_KEEPALIVE_INTERVAL_MS = 15_000;
-
-export const maxDuration = 1800; // 30 minutes (for Vercel/serverless platforms)
 
 /**
  * Resolve the LLM credentials/model for this Agent invocation.
@@ -516,7 +516,7 @@ export async function POST(request: NextRequest) {
               send({
                 type: 'error',
                 code: 'server_timeout',
-                message: `Agent timed out after ${AGENT_TIMEOUT / 1000}s of inactivity. Completed operations have been preserved. Try breaking the task into smaller steps.`,
+                message: `Agent timed out after ${AGENT_TIMEOUT / 1000}s with no progress. Completed operations have been preserved.`,
               });
               // Route the watchdog through triggerAbort so client-abort
               // and server-timeout share one idempotent code path

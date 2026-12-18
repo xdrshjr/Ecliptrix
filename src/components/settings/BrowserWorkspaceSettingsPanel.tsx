@@ -26,7 +26,7 @@ export const BROWSER_SETTING_DEFAULTS = {
   enabled: true, agent_enabled: true, agent_profile_mode: 'shared', follow_agent: true,
   confirm_risky_actions: true, agent_deny_hosts: [] as string[], agent_allow_private_network: false,
   session_cookie_ttl_days: 30, max_tabs: 8, agent_max_tabs: 3, max_elements: 60,
-  max_actions_per_run: 150, idle_release_seconds: 45, search_engine: 'bing',
+  max_actions_per_run: 100000, idle_release_seconds: 45, search_engine: 'bing',
   // 视频闭集通道（agent-realtime-material-sourcing §4.2）：默认值与 YAML 一致。
   media_save_enabled: true, media_max_bytes: 104857600,
 };
@@ -37,7 +37,7 @@ type NumericKey = 'session_cookie_ttl_days' | 'max_tabs' | 'agent_max_tabs' | 'm
 /** [min, max] per numeric key — mirrors the backend clamp (§4.7 table). */
 export const BROWSER_LIMITS: Record<NumericKey, readonly [number, number]> = {
   session_cookie_ttl_days: [0, 90], max_tabs: [2, 12], agent_max_tabs: [1, 5],
-  max_elements: [20, 120], max_actions_per_run: [10, 500], idle_release_seconds: [15, 300],
+  max_elements: [20, 120], max_actions_per_run: [10, 1000000], idle_release_seconds: [15, 300],
   // 100 MiB 是后端硬上限；面板只允许调小，避免「改大了却被 resources.LIMITS 拒」。
   media_max_bytes: [1_048_576, 104_857_600],
 };

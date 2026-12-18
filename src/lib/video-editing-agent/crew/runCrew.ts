@@ -4,17 +4,17 @@ import {
   DEFAULT_CREW_SETTINGS, type CrewMainModel, type CrewMemberState, type ToolContext, type ToolSideEvent,
 } from '../types';
 import {
-  createCrewMember, MAX_TOOL_CALLS, type CrewMemberDeps, type CrewMemberInput,
+  createCrewMember, type CrewMemberDeps, type CrewMemberInput,
 } from './createCrewMember';
 import type { CrewTaskInput, CrewTaskResult, MemberOutcome, MemberSnapshot } from './crewTypes';
 import { fitResultToBudget } from './verifyReport';
 
-/** Per-turn crew limits (crew spec §3.3.6). */
-export const MAX_CREW_CALLS = 3;
-export const MAX_CREW_TOOL_CALLS = 36;
-export const MAX_CREW_MODEL_CALLS = 60;
-/** A run issues at most 80 backend call ids; 10 stay reserved for the parent. */
-const CALL_ID_CEILING = 70;
+/** Per-turn crew limits: none. Delegation may run as many times, and use as
+ *  many tool/model calls, as a long editing task needs. The names stay exported
+ *  as an effectively-unbounded value for existing callers. */
+export const MAX_CREW_CALLS = Number.POSITIVE_INFINITY;
+export const MAX_CREW_TOOL_CALLS = Number.POSITIVE_INFINITY;
+export const MAX_CREW_MODEL_CALLS = Number.POSITIVE_INFINITY;
 const HARD_CONCURRENCY = 3;
 const PROGRESS_INTERVAL_MS = 500;
 const FAST_RESOLVE_TIMEOUT_MS = 2000;
@@ -87,23 +87,6 @@ export async function resolveCrewModel(context: ToolContext): Promise<ResolvedCr
   resolvedModels.set(context, resolved);
   context.turnState.crewModelTier = resolved.tier;
   return resolved;
-}
-
-function assertTurnBudget(context: ToolContext): void {
-  const used = context.turnState.crew;
-  if (used && (used.crewCalls >= MAX_CREW_CALLS || used.crewToolCalls >= MAX_CREW_TOOL_CALLS ||
-    used.crewModelCalls >= MAX_CREW_MODEL_CALLS)) {
-    throw new CrewError('crew_budget_exhausted', 'The research crew budget for this turn is used up.');
-  }
-}
-
-/** How many tasks the run's remaining call ids can carry (crew spec R-4). */
-function affordableTasks(context: ToolContext, requested: number): number {
-  const room = Math.floor((CALL_ID_CEILING - context.callBudget.used) / MAX_TOOL_CALLS);
-  if (room < 1) {
-    throw new CrewError('crew_budget_exhausted', 'The research run has no call ids left for a crew.');
-  }
-  return Math.min(requested, room);
 }
 
 function concurrencyFor(context: ToolContext, tasks: number): number {
@@ -202,19 +185,16 @@ function emitCrewEnd(context: ToolContext, crewId: string, results: CrewTaskResu
  * resolves the model once, runs members with bounded concurrency on the
  * parent's own research run, and returns bounded, validated task results.
  *
- * @throws {CrewError} `crew_budget_exhausted` when the turn or run budget is
- *   spent, `crew_unavailable` when no model can be resolved.
+ * @throws {CrewError} `crew_unavailable` when no model can be resolved.
  */
 export async function runCrew(
   context: ToolContext, toolCallId: string, tasks: CrewTaskInput[], deps: CrewDeps = {},
 ): Promise<CrewRunPayload> {
-  assertTurnBudget(context);
-  const affordable = affordableTasks(context, tasks.length);
   const resolved = await resolveCrewModel(context);
   const crewId = (deps.newId ?? (() => globalThis.crypto.randomUUID()))();
   const roster: Roster = { context, crewId, resolved, deps,
     report: createMemberReporter(context, crewId, deps.now ?? Date.now) };
-  const runnable = tasks.slice(0, affordable);
+  const runnable = tasks;
   safeEmit(context, { type: 'crew_start', toolCallId, crewId, modelTier: resolved.tier,
     members: tasks.map(task => ({ id: task.id, goal: task.goal.slice(0, 400) })) });
   for (const task of runnable) {
@@ -226,9 +206,6 @@ export async function runCrew(
   addToTurnState(context, results);
   emitCrewEnd(context, crewId, results);
   const fitted = fitResultToBudget(results);
-  const reduced = runnable.length < tasks.length
-    ? ` Only ${runnable.length} of ${tasks.length} tasks ran: the research run is low on call ids; search the rest sequentially.`
-    : '';
   return { model_tier: resolved.tier, tasks: fitted.tasks,
-    ...(fitted.truncated ? { truncated: true as const } : {}), next_step: NEXT_STEP + reduced };
+    ...(fitted.truncated ? { truncated: true as const } : {}), next_step: NEXT_STEP };
 }

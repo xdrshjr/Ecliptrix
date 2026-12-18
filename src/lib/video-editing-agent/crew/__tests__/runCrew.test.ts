@@ -5,7 +5,7 @@ import type { ToolSideEvent } from '../../types';
 import type { CrewMember, CrewMemberInput } from '../createCrewMember';
 import type { CrewTaskInput, MemberOutcome, VerifiedReport } from '../crewTypes';
 import {
-  CrewError, MAX_CREW_CALLS, runCrew, type CrewDeps,
+  runCrew, type CrewDeps,
 } from '../runCrew';
 import { TASK_BYTE_LIMIT, RESULT_BYTE_LIMIT } from '../verifyReport';
 import {
@@ -194,7 +194,7 @@ describe('runCrew stop and timeout', () => {
 
   it('times out one slow member without touching the others or the run (AC-B14)', async () => {
     vi.useFakeTimers();
-    const ctx = makeContext();
+    const ctx = makeContext({ settings: { memberTimeoutSeconds: 90 } });
     stubFetch((path, init) => {
       if (resolveRoute(path)) return jsonResponse({ success: false });
       return String(init?.body).includes('slow') ? hangUntilAborted(init) : jsonResponse(searchPayload());
@@ -227,54 +227,50 @@ describe('runCrew stop and timeout', () => {
 });
 
 describe('runCrew budgets (AC-B7)', () => {
-  it('accumulates the turn counters and refuses after three delegations', async () => {
+  it('accumulates the turn counters and does not refuse after three delegations', async () => {
     const ctx = makeContext();
     stubModels();
     const members = fakeMembers();
     const deps: CrewDeps = { createMember: members.createMember };
-    for (let call = 0; call < MAX_CREW_CALLS; call++) await runCrew(ctx.context, 'p', [task('one-task')], deps);
+    for (let call = 0; call < 5; call++) await runCrew(ctx.context, 'p', [task('one-task')], deps);
 
-    expect(ctx.context.turnState.crew).toEqual({ crewCalls: 3, crewToolCalls: 3, crewModelCalls: 6 });
-    await expect(runCrew(ctx.context, 'p', [task('one-task')], deps)).rejects.toMatchObject(
-      { name: 'CrewError', code: 'crew_budget_exhausted' });
-
-    // A re-run of the turn builds fresh state, so the budget starts over.
-    const rerun = makeContext();
-    await expect(runCrew(rerun.context, 'p', [task('one-task')], deps)).resolves.toBeDefined();
+    expect(ctx.context.turnState.crew).toEqual({ crewCalls: 5, crewToolCalls: 5, crewModelCalls: 10 });
+    // No crew_calls ceiling any more: a further delegation is still allowed.
+    await expect(runCrew(ctx.context, 'p', [task('one-task')], deps)).resolves.toBeDefined();
   });
 
   it.each([
-    ['tool calls', { crewCalls: 1, crewToolCalls: 36, crewModelCalls: 0 }],
-    ['model calls', { crewCalls: 1, crewToolCalls: 0, crewModelCalls: 60 }],
-  ])('refuses once the turn-wide %s are spent', async (_name, crew) => {
+    ['tool calls', { crewCalls: 1, crewToolCalls: 3600, crewModelCalls: 0 }],
+    ['model calls', { crewCalls: 1, crewToolCalls: 0, crewModelCalls: 6000 }],
+  ])('does not refuse once the turn-wide %s pass the old cap', async (_name, crew) => {
     const ctx = makeContext();
+    stubModels();
     ctx.context.turnState.crew = crew;
     const members = fakeMembers();
     await expect(runCrew(ctx.context, 'p', [task('one-task')], { createMember: members.createMember }))
-      .rejects.toBeInstanceOf(CrewError);
-    expect(members.inputs).toHaveLength(0);
+      .resolves.toBeDefined();
+    expect(members.inputs).toHaveLength(1);
   });
 
-  it('runs fewer tasks when the research run is short of call ids, and says so', async () => {
+  it('runs every task even when the research run already used many call ids', async () => {
     const ctx = makeContext();
     ctx.context.callBudget.used = 45;
     stubModels();
     const members = fakeMembers();
     const payload = await runCrew(ctx.context, 'p', ['a-1', 'b-2', 'c-3', 'd-4'].map(id => task(id)),
       { createMember: members.createMember });
-    expect(members.inputs.map(input => input.task.id)).toEqual(['a-1', 'b-2']);
-    expect(payload.tasks.map(item => item.status)).toEqual(['done', 'done', 'failed', 'failed']);
-    expect(payload.tasks[3].error_code).toBe('research_budget_exhausted');
-    expect(payload.next_step).toContain('Only 2 of 4 tasks ran');
+    expect(members.inputs.map(input => input.task.id)).toEqual(['a-1', 'b-2', 'c-3', 'd-4']);
+    expect(payload.tasks.map(item => item.status)).toEqual(['done', 'done', 'done', 'done']);
   });
 
-  it('refuses outright when fewer than ten call ids remain', async () => {
+  it('runs all tasks even when the run call budget is nearly spent', async () => {
     const ctx = makeContext();
     ctx.context.callBudget.used = 61;
+    stubModels();
     const members = fakeMembers();
     await expect(runCrew(ctx.context, 'p', [task('one-task')], { createMember: members.createMember }))
-      .rejects.toMatchObject({ code: 'crew_budget_exhausted' });
-    expect(members.inputs).toHaveLength(0);
+      .resolves.toBeDefined();
+    expect(members.inputs).toHaveLength(1);
   });
 });
 
@@ -354,7 +350,7 @@ describe('runCrew events', () => {
     expect(payload.tasks[0].status).toBe('done');
   });
 
-  it('announces every member, including ones that will not run', async () => {
+  it('announces every member and runs them all even after many call ids were used', async () => {
     const ctx = makeContext();
     ctx.context.callBudget.used = 55;
     stubModels();
@@ -362,6 +358,6 @@ describe('runCrew events', () => {
     await runCrew(ctx.context, 'call-9', [task('a-1'), task('b-2')], { createMember: members.createMember });
     expect(ctx.events[0]).toMatchObject({ type: 'crew_start', toolCallId: 'call-9',
       members: [{ id: 'a-1' }, { id: 'b-2' }] });
-    expect(members.inputs.map(input => input.task.id)).toEqual(['a-1']);
+    expect(members.inputs.map(input => input.task.id)).toEqual(['a-1', 'b-2']);
   });
 });

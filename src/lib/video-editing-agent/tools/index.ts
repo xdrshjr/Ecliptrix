@@ -608,7 +608,6 @@ export function createToolRegistry(context: ToolContext): ToolRegistry {
 export function buildAllAgentTools(registry: ToolRegistry, activation?: ToolActivationState): AgentTool<any>[] {
   const allTools = registry.getAllTools();
   const exploreTool = createExploreToolsTool(registry, activation);
-  let calls = 0;
   return [...allTools, exploreTool].map(tool => ({ ...tool,
     execute: async (...args: Parameters<typeof tool.execute>) => {
       if (activation && !activation.canExecute(tool.name)) {
@@ -617,7 +616,9 @@ export function buildAllAgentTools(registry: ToolRegistry, activation?: ToolActi
           next_step: `Load ${tool.name} with explore_tools, then call it on the next response.`,
           error: 'tool_not_loaded: load with explore_tools, then call on the next response.' });
       }
-      if (++calls > 80) return toolErrorResponse({ success: false, error: 'tool_call_limit' });
+      // No tool-call ceiling: a long editing run takes as many tool calls as
+      // it needs. The failure circuit breaker and the user's Stop still bound
+      // a runaway loop.
       return tool.execute(args[0], args[1], args[2], args[3]);
     },
   }));

@@ -219,7 +219,7 @@ class TestAgentHostValidator:
         ("fs_max_bytes", 512),
         ("egress_max_bytes", 1024),
         ("egress_max_per_turn", 0),
-        ("egress_max_per_minute", 1200),
+        ("egress_max_per_minute", 120000),
         ("audit_log_retention_days", 0),
     ])
     def test_out_of_range_ints_are_rejected(self, key, value) -> None:

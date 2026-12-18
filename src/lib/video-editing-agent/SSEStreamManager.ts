@@ -34,7 +34,7 @@
  */
 
 import type { SSEEvent } from './types';
-import { AGENT_IDLE_TIMEOUT_MS, AGENT_MAX_DURATION_MS, CLIENT_IDLE_GRACE_MS } from './timeouts';
+import { AGENT_IDLE_TIMEOUT_MS, CLIENT_IDLE_GRACE_MS } from './timeouts';
 import { abortableDelay } from './abortSignals';
 import {
   type StreamError,
@@ -66,7 +66,8 @@ export interface SSEStreamManagerConfig {
   idleTimeoutMs?: number;
   /** @deprecated Alias of `idleTimeoutMs`, kept for existing callers. */
   timeout?: number;
-  /** Hard cap on the whole run in ms, however active (default 2 h). */
+  /** @deprecated No hard cap on run duration any more; ignored. Kept for
+   *  callers that still pass it. */
   maxDurationMs?: number;
   /** Heartbeat timeout — max ms between data chunks (default 90 000). */
   heartbeatTimeout?: number;
@@ -101,7 +102,8 @@ type TimerId = ReturnType<typeof setTimeout>;
 /** `StreamError.message` when the run saw no agent activity for too long. */
 export const IDLE_TIMEOUT_ERROR_MESSAGE = 'Agent run stopped: no activity within the idle timeout';
 
-/** `StreamError.message` when the run reached its maximum duration. */
+/** `StreamError.message` for legacy max-duration errors (no longer emitted:
+ *  a run has no hard duration cap; kept so errorRecovery keeps classifying). */
 export const MAX_DURATION_ERROR_MESSAGE = 'Agent run stopped: maximum run duration exceeded';
 
 /** Events that show the agent is making progress; comments never count. */
@@ -136,14 +138,13 @@ function fieldValue(line: string, prefixLength: number): string {
 export class SSEStreamManager {
   // -- Config (immutable after construction) --
   private readonly config: Required<
-    Pick<SSEStreamManagerConfig, 'url' | 'body' | 'idleTimeoutMs' | 'maxDurationMs' | 'heartbeatTimeout' | 'maxRetries'>
+    Pick<SSEStreamManagerConfig, 'url' | 'body' | 'idleTimeoutMs' | 'heartbeatTimeout' | 'maxRetries'>
   > & SSEStreamManagerConfig;
 
   // -- Runtime state --
   private controller: AbortController | null = null;
   private heartbeatTimer: TimerId | null = null;
   private idleTimer: TimerId | null = null;
-  private maxDurationTimer: TimerId | null = null;
   private retryCount = 0;
   private buffer = '';
   /** `data:` lines of the event still being received (see parseSSEBuffer). */
@@ -163,7 +164,6 @@ export class SSEStreamManager {
     this.config = {
       ...config,
       idleTimeoutMs: config.idleTimeoutMs ?? config.timeout ?? AGENT_IDLE_TIMEOUT_MS + CLIENT_IDLE_GRACE_MS,
-      maxDurationMs: config.maxDurationMs ?? AGENT_MAX_DURATION_MS,
       heartbeatTimeout: config.heartbeatTimeout ?? 90_000,
       maxRetries: config.maxRetries ?? 2,
     };
@@ -227,9 +227,9 @@ export class SSEStreamManager {
   // ---------------------------------------------------------------------------
 
   private async connectAndRead(): Promise<void> {
-    // Run timeouts cover the entire lifecycle including retries.
+    // Only the idle watchdog covers the run lifecycle: there is NO hard cap on
+    // total run duration, so a long editing task may keep going for hours.
     this.startIdleTimeout();
-    this.startMaxDuration();
 
     while (true) {
       // Reset per-attempt state
@@ -627,21 +627,6 @@ export class SSEStreamManager {
     }
   }
 
-  private startMaxDuration(): void {
-    this.clearMaxDuration();
-    this.maxDurationTimer = setTimeout(() => {
-      console.warn('[SSEStreamManager] Maximum run duration exceeded:', this.config.maxDurationMs, 'ms');
-      this.endRun(MAX_DURATION_ERROR_MESSAGE);
-    }, this.config.maxDurationMs);
-  }
-
-  private clearMaxDuration(): void {
-    if (this.maxDurationTimer !== null) {
-      clearTimeout(this.maxDurationTimer);
-      this.maxDurationTimer = null;
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Disconnect handlers
   // ---------------------------------------------------------------------------
@@ -680,7 +665,6 @@ export class SSEStreamManager {
   private cleanup(): void {
     this.clearHeartbeat();
     this.clearIdleTimeout();
-    this.clearMaxDuration();
   }
 
   // ---------------------------------------------------------------------------

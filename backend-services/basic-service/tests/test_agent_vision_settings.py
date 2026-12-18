@@ -41,7 +41,7 @@ def test_valid_values_pass(key, value):
     ("max_input_bytes", 1024),
     ("frame_sample_count", 0),
     ("daily_call_cap", 0),
-    ("daily_image_cap", 99999),
+    ("daily_image_cap", 1000001),
     ("request_timeout_seconds", 5),
     ("cache_ttl_days", 31),
 ])

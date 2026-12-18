@@ -280,7 +280,7 @@ class WebResearchRequest(StrictRequest):
 
 class RunRequest(StrictRequest):
     project_id: UUID | None = None
-    remaining_ms: int = Field(ge=1, le=7200000)
+    remaining_ms: int = Field(ge=1, le=86_400_000)
 
 
 class CredentialsRequest(StrictRequest):

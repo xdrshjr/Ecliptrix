@@ -99,7 +99,7 @@ class BrowserWorkspaceService:
     async def _spend(self, run):
         used = self.actions.get(run.run_id, 0) + 1
         self.actions[run.run_id] = used
-        if used > self.settings().get("max_actions_per_run", 150):
+        if used > self.settings().get("max_actions_per_run", 100000):
             await self.release_run(run.run_id)
             raise WebResearchError("browser_budget_exceeded")
 

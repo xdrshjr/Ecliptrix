@@ -1,7 +1,6 @@
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import type { ToolRegistry } from './ToolRegistry';
 
-const SCHEMA_LIMIT = 48 * 1024;
 /**
  * Room an on-demand load always keeps. Core schemas are sent on every request,
  * so they are not a budget decision; without a floor a small context window
@@ -15,11 +14,13 @@ export class ToolActivationState {
   private activeNames = new Map<string, number>();
   private offeredNames = new Set<string>();
   private sequence = 0;
-  private onDemandBudget = SCHEMA_LIMIT;
+  /** No fixed schema cap: the caller derives the allowance from the context window. */
+  private onDemandBudget = Number.POSITIVE_INFINITY;
 
-  /** Tokens→bytes allowance for on-demand schemas, derived by the caller. */
+  /** Tokens→bytes allowance for on-demand schemas, derived by the caller.
+   *  It is the remaining window bytes minus the resident core schemas. */
   setSchemaBudget(bytes: number): void {
-    this.onDemandBudget = Math.max(0, Math.min(SCHEMA_LIMIT, bytes));
+    this.onDemandBudget = Math.max(0, bytes);
   }
 
   constructor(private registry: ToolRegistry, coreNames: readonly string[]) {
@@ -41,10 +42,15 @@ export class ToolActivationState {
         .map(({ name, description, parameters }) => ({ name, description, parameters })))).length;
   }
 
-  /** Core schema bytes; the load budget can never fall below this plus a load. */
+  /** Bytes of the resident core schemas (always sent on every request). */
+  coreSchemaBytes(): number {
+    return this.selectionBytes(this.coreNames);
+  }
+
+  /** Total schema bytes allowed in a request: core + the on-demand allowance
+   *  derived from the context window (never below the core + 8 KiB floor). */
   private budgetBytes(): number {
-    const core = this.selectionBytes(this.coreNames);
-    return Math.min(SCHEMA_LIMIT, core + Math.max(this.onDemandBudget, ON_DEMAND_MIN_BYTES));
+    return this.coreSchemaBytes() + Math.max(this.onDemandBudget, ON_DEMAND_MIN_BYTES);
   }
 
   load(category: string, names?: string[]) {
@@ -61,7 +67,7 @@ export class ToolActivationState {
     const evicted: string[] = [];
     const schemaBytes = () => this.selectionBytes(next);
     const budget = this.budgetBytes();
-    while (next.size > 12 || schemaBytes() > budget) {
+    while (schemaBytes() > budget) {
       const oldest = Array.from(next).filter(([name]) => !requested.includes(name))
         .sort(([a, x], [b, y]) => x - y || a.localeCompare(b))[0];
       if (!oldest) throw new Error('tool_schema_budget');

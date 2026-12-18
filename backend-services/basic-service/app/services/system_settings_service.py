@@ -85,11 +85,11 @@ AGENT_TOOLKIT_DEFAULTS = {
     "analysis_max_output_kb": 64,
     "memory_max_entries": 200,
     "memory_retention_days": 180,
-    "plan_max_steps": 12,
+    "plan_max_steps": 20,
     # 研究小队与会话记忆（docs/plans/agent-research-crew-and-context-memory §6）。
     "crew_enabled": True,
     "crew_max_parallel": 3,
-    "crew_member_timeout_s": 90,
+    "crew_member_timeout_s": 3600,
     "auto_compact": True,
     "auto_compact_ratio": 0.75,
     # 全自动模式（YOLO）：出厂关闭，见 agent-yolo-autonomous-mode §7.1。
@@ -99,7 +99,7 @@ AGENT_TOOLKIT_DEFAULTS = {
 # 读取时把库里残留的越界值夹取回区间（写入由 validate_setting_payload 拒绝）。
 AGENT_TOOLKIT_CLAMPS = {
     "crew_max_parallel": (1, 3),
-    "crew_member_timeout_s": (30, 180),
+    "crew_member_timeout_s": (30, 86400),
     "auto_compact_ratio": (0.6, 0.9),
 }
 
@@ -138,8 +138,8 @@ AGENT_VISION_DEFAULTS = {
     "max_image_bytes": 409600,
     "max_input_bytes": 8388608,
     "frame_sample_count": 4,
-    "daily_call_cap": 120,
-    "daily_image_cap": 400,
+    "daily_call_cap": 100000,
+    "daily_image_cap": 500000,
     "request_timeout_seconds": 45,
     "cache_ttl_days": 7,
     "probe": {
@@ -182,8 +182,8 @@ AGENT_HOST_DEFAULTS = {
     "egress_deny_hosts": [],
     "egress_allow_ports": [],
     "egress_max_bytes": 8388608,
-    "egress_max_per_turn": 60,
-    "egress_max_per_minute": 120,
+    "egress_max_per_turn": 100000,
+    "egress_max_per_minute": 6000,
     # 空数组 = 由 agent_host_settings() 填入项目工作区 + 素材根（不含 ~）。
     "host_read_roots": [],
     "host_write_roots": [],
@@ -195,8 +195,8 @@ AGENT_HOST_CLAMPS = {
     "shell_max_output_kb": (8, 512),
     "fs_max_bytes": (1024, 1048576),
     "egress_max_bytes": (65536, 67108864),
-    "egress_max_per_turn": (1, 200),
-    "egress_max_per_minute": (1, 600),
+    "egress_max_per_turn": (1, 1000000),
+    "egress_max_per_minute": (1, 60000),
     "audit_log_retention_days": (1, 365),
 }
 
@@ -223,7 +223,7 @@ BROWSER_WORKSPACE_DEFAULTS = {
     "max_tabs": 8,
     "agent_max_tabs": 3,
     "max_elements": 60,
-    "max_actions_per_run": 150,
+    "max_actions_per_run": 100000,
     "idle_release_seconds": 45,
     "search_engine": "bing",
     # 视频闭集通道（agent-realtime-material-sourcing §4.2）：关闭时
@@ -238,7 +238,7 @@ BROWSER_WORKSPACE_CLAMPS = {
     "max_tabs": (2, 12),
     "agent_max_tabs": (1, 5),
     "max_elements": (20, 120),
-    "max_actions_per_run": (10, 500),
+    "max_actions_per_run": (10, 1000000),
     "idle_release_seconds": (15, 300),
     "media_max_bytes": (1024, 104857600),   # 100 MiB 是硬上限，配置只能调小
 }

@@ -48,10 +48,10 @@ _rate_hits = []
 
 
 def _rate_limit(settings):
-    """滑窗限流；`egress_max_per_minute` 出厂 120（1-600）。"""
+    """滑窗限流；`egress_max_per_minute` 出厂 6000（1-60000）。"""
     import time
 
-    limit = int(settings.get("egress_max_per_minute", 120))
+    limit = int(settings.get("egress_max_per_minute", 6000))
     now = time.monotonic()
     while _rate_hits and now - _rate_hits[0] > RATE_WINDOW_SECONDS:
         _rate_hits.pop(0)

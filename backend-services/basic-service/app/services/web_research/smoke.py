@@ -390,9 +390,8 @@ async def verify_lifecycle():
         await rejected(service.open(third, 'https://fixture.example/'), 'research_busy')
         await service.close(other, second['session_id'])
         await service.close(other, second['session_id'])
+        # 浏览器网络已无每次 run 的请求/字节预算：旧会话的请求计数不再触发拒绝。
         service.sessions[first['session_id']].network.total_requests = 300
-        await rejected(service.open(run, 'https://fixture.example/'), 'browser_budget_exceeded')
-        assert first['session_id'] not in service.sessions
         reopened = await service.open(run, 'https://fixture.example/')
         run.lease_expiry = time.monotonic() - 1
         await registry.reap()
@@ -406,7 +405,7 @@ async def verify_lifecycle():
         await asyncio.sleep(1.1)
         assert final['session_id'] not in service.sessions
         return dict(ownership=True, capacity=True, idempotent_close=True,
-                    total_budget=True, lease=True, idle=True, lifetime=True)
+                    no_request_budget=True, lease=True, idle=True, lifetime=True)
 
 
 async def run_smoke():

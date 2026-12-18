@@ -17,8 +17,8 @@ import { mapWithConcurrency } from './boundedConcurrency';
 
 const MAX_ITEMS = 6;
 const MAX_PARALLEL = 3;
-/** 单 run 最多 80 个不同 call id；批量只在剩余 >= 本批条数 + 10 时才开工。 */
-const CALL_ID_CEILING = 70;
+/** 不设单 run call id 上限（长任务可无限次获取素材）。 */
+const CALL_ID_CEILING = Number.POSITIVE_INFINITY;
 const BATCH_DEADLINE_MS = 240_000;
 const PROGRESS_THROTTLE_MS = 250;
 const IMAGE_TIMEOUT_MS = 35_000;

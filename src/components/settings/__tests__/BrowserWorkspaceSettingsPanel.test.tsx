@@ -50,7 +50,7 @@ describe('BrowserWorkspaceSettingsPanel', () => {
   it('limits_mirror_the_spec_table', () => {
     expect(BROWSER_LIMITS).toEqual({
       session_cookie_ttl_days: [0, 90], max_tabs: [2, 12], agent_max_tabs: [1, 5],
-      max_elements: [20, 120], max_actions_per_run: [10, 500], idle_release_seconds: [15, 300],
+      max_elements: [20, 120], max_actions_per_run: [10, 1000000], idle_release_seconds: [15, 300],
       // 视频闭集通道（agent-realtime-material-sourcing §4.2）：上限即后端 100 MiB，
       // 面板只能调小，所以这里是 1 MiB – 100 MiB。
       media_max_bytes: [1_048_576, 104_857_600],

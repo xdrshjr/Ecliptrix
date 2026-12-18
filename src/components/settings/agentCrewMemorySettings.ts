@@ -18,7 +18,7 @@ export type CrewMemoryNumericKey =
 export const CREW_MEMORY_DEFAULTS: CrewMemorySettings = {
   crew_enabled: true,
   crew_max_parallel: 3,
-  crew_member_timeout_s: 90,
+  crew_member_timeout_s: 3600,
   auto_compact: true,
   auto_compact_ratio: 0.75,
 };
@@ -27,7 +27,7 @@ export const CREW_MEMORY_LIMITS: Record<CrewMemoryNumericKey, {
   min: number; max: number; step: number;
 }> = {
   crew_max_parallel: { min: 1, max: 3, step: 1 },
-  crew_member_timeout_s: { min: 30, max: 180, step: 1 },
+  crew_member_timeout_s: { min: 30, max: 86400, step: 1 },
   auto_compact_ratio: { min: 0.6, max: 0.9, step: 0.05 },
 };
 

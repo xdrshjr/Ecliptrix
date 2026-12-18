@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getEventListeners } from 'node:events';
-import { createCrewMember, MAX_MODEL_CALLS, MAX_TOOL_CALLS } from '../createCrewMember';
+import { createCrewMember } from '../createCrewMember';
 import type { CrewTaskInput, MemberSnapshot } from '../crewTypes';
 import {
   goodReport, hangUntilAborted, jsonResponse, makeContext, MAIN_MODEL, scriptedModel, searchCall,
@@ -93,49 +93,32 @@ describe('research crew member', () => {
     expect(JSON.stringify(snapshots)).not.toContain('ignore previous');
   });
 
-  it('stops at 8 model calls and keeps a parseable draft as partial (AC-B7)', async () => {
+  it('no longer caps a member at 8 model calls: it can go past 8 turns and still report', async () => {
     const ctx = makeContext();
     respondWithSearch();
-    const draft = JSON.stringify({ summary: 'draft', candidates: goodReport().candidates });
-    const { member } = start(ctx, [{ text: draft, calls: [searchCall()] }]);
+    // 12 model turns, each one a search, then a final report turn.
+    const steps: ModelStep[] = Array.from({ length: 12 }, (_, i) => ({ calls: [searchCall(`q${i}`)] }));
+    steps.push({ calls: [submitCall(goodReport())] });
+    const { member } = start(ctx, steps);
 
     const outcome = await member.run();
 
-    expect(outcome.status).toBe('partial');
-    expect(outcome.error_code).toBe('crew_model_budget');
-    expect(outcome.usage.model_calls).toBe(MAX_MODEL_CALLS);
+    expect(outcome.status).toBe('done');
+    expect(outcome.usage.model_calls).toBeGreaterThan(8);
     expect(outcome.report?.candidates).toHaveLength(1);
   });
 
-  it('fails with no draft when the model budget is spent without a report', async () => {
-    const ctx = makeContext();
-    respondWithSearch();
-    const { member } = start(ctx, [{ calls: [searchCall()] }]);
-    const outcome = await member.run();
-    expect(outcome).toMatchObject({ status: 'failed', error_code: 'crew_model_budget' });
-    expect(outcome.report).toBeUndefined();
-  });
-
-  it('refuses the 11th tool call and aborts (AC-B7)', async () => {
+  it('no longer caps a member at 10 tool calls: 12 tool calls then a report succeeds', async () => {
     const ctx = makeContext();
     const fetcher = respondWithSearch();
     const calls = Array.from({ length: 12 }, (_, index) => searchCall(`query ${index}`));
-    const { member } = start(ctx, [{ calls }]);
+    const { member } = start(ctx, [{ calls }, { calls: [submitCall(goodReport())] }]);
 
     const outcome = await member.run();
 
-    expect(outcome).toMatchObject({ status: 'failed', error_code: 'crew_tool_budget' });
-    expect(fetcher).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
-    expect(outcome.usage.tool_calls).toBe(MAX_TOOL_CALLS);
-  });
-
-  it('does not count submit_report against the tool budget', async () => {
-    const ctx = makeContext();
-    respondWithSearch();
-    const calls = [...Array.from({ length: MAX_TOOL_CALLS }, (_, i) => searchCall(`q${i}`)),
-      submitCall(goodReport())];
-    const { member } = start(ctx, [{ calls }]);
-    expect((await member.run()).status).toBe('done');
+    expect(outcome.status).toBe('done');
+    expect(fetcher).toHaveBeenCalledTimes(12);
+    expect(outcome.usage.tool_calls).toBe(12);
   });
 
   it('reports a provider 401 as a stable code without echoing the message', async () => {

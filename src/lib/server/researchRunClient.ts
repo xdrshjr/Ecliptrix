@@ -31,7 +31,8 @@ export class ResearchRunClient {
   private readonly abortHandler: () => void;
 
   constructor(private options: RunOptions) {
-    this.deadline = Date.now() + Math.min(options.remainingMs ?? 7200000, 7200000);
+    // No 2 h cap: a long editing task may research for hours.
+    this.deadline = Date.now() + (options.remainingMs ?? 86_400_000);
     this.abortHandler = () => { void this.close(); };
     options.signal?.addEventListener('abort', this.abortHandler, { once: true });
     if (options.signal?.aborted) this.closed = true;

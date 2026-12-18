@@ -17,8 +17,8 @@ import { localMaterial, RESULT_BYTE_CAP, toolResult } from './webToolAdapter';
  * 结果裁剪、`toolResult` 与素材正则全部复用 `webToolAdapter`，不复制第二份。
  */
 
-/** tier-2 出口的每回合默认上限（设置项 `egress_max_per_turn`，§4.9）。 */
-export const DEFAULT_EGRESS_MAX_PER_TURN = 60;
+/** tier-2 出口的每回合默认上限：不限制。设置项 `egress_max_per_turn` 仍可显式调小。 */
+export const DEFAULT_EGRESS_MAX_PER_TURN = Number.POSITIVE_INFINITY;
 
 /** `bash` 的前端超时余量：后端超时之后再留 5 s 收尾（§6 映射表）。 */
 export const SHELL_TIMEOUT_MARGIN_MS = 5_000;

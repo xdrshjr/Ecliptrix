@@ -106,8 +106,8 @@ function normalizeEgress(raw: unknown): AgentHostEgressCapability {
     // 缺省必须是出厂值而不是 0：`hostToolAdapter` 用 `maxPerTurn` 记账，
     // 0 会让本回合每一次出口调用都判 `egress_budget_exceeded`。
     maxBytes: readNumber(source, 'max_bytes', 8_388_608),
-    maxPerTurn: readNumber(source, 'max_per_turn', 60),
-    maxPerMinute: readNumber(source, 'max_per_minute', 120),
+    maxPerTurn: readNumber(source, 'max_per_turn', 100_000),
+    maxPerMinute: readNumber(source, 'max_per_minute', 6_000),
   };
 }
 

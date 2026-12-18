@@ -90,7 +90,7 @@ const DEFAULTS: ToolkitSettings = {
   analysis_max_output_kb: 64,
   memory_max_entries: 200,
   memory_retention_days: 180,
-  plan_max_steps: 12,
+  plan_max_steps: 20,
   ...CREW_MEMORY_DEFAULTS,
 };
 

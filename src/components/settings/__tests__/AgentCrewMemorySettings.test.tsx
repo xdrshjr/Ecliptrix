@@ -62,11 +62,11 @@ describe('crew / memory settings model', () => {
 
   it.each([
     [{ crew_max_parallel: 4 }, true], [{ crew_max_parallel: 0 }, true],
-    [{ crew_member_timeout_s: 29 }, true], [{ crew_member_timeout_s: 181 }, true],
+    [{ crew_member_timeout_s: 29 }, true], [{ crew_member_timeout_s: 86401 }, true],
     [{ auto_compact_ratio: 0.55 }, true], [{ auto_compact_ratio: 0.95 }, true],
     [{ auto_compact_ratio: Number.NaN }, true],
     [{ crew_max_parallel: 1, crew_member_timeout_s: 30, auto_compact_ratio: 0.6 }, false],
-    [{ crew_max_parallel: 3, crew_member_timeout_s: 180, auto_compact_ratio: 0.9 }, false],
+    [{ crew_max_parallel: 3, crew_member_timeout_s: 86400, auto_compact_ratio: 0.9 }, false],
   ])('range check of %j is %s', (patch, invalid) => {
     expect(hasCrewMemoryRangeError({ ...CREW_MEMORY_DEFAULTS, ...patch })).toBe(invalid);
   });
@@ -91,7 +91,7 @@ describe('Agent capabilities panel — research crew and conversation memory', (
     render(<AgentToolkitSettingsPanel />);
 
     expect((await screen.findByLabelText(copy.crew.maxParallel) as HTMLInputElement).value).toBe('3');
-    expect((screen.getByLabelText(copy.crew.memberTimeout) as HTMLInputElement).value).toBe('90');
+    expect((screen.getByLabelText(copy.crew.memberTimeout) as HTMLInputElement).value).toBe('3600');
     expect(screen.getByRole('switch', { name: copy.memory.autoCompact }).getAttribute('aria-checked')).toBe('true');
     expect((screen.getByLabelText(copy.memory.autoCompactRatio) as HTMLInputElement).value).toBe('0.75');
     expect((screen.getByRole('button', { name: SAVE_LABEL }) as HTMLButtonElement).disabled).toBe(true);

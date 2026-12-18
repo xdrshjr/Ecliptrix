@@ -518,19 +518,30 @@ describe('per-turn egress budget (AC-G22a)', () => {
 
   const diagnosis = { success: true, data: { allowed: true, checks: [] } };
 
-  it(`fails the ${DEFAULT_EGRESS_MAX_PER_TURN + 1}th call and keeps editing tools`, async () => {
-    const { run, urls, context } = setup(diagnosis);
-    for (let index = 0; index < DEFAULT_EGRESS_MAX_PER_TURN; index += 1) {
+  it('has no per-turn egress ceiling by default (DEFAULT_EGRESS_MAX_PER_TURN is unbounded)', async () => {
+    expect(DEFAULT_EGRESS_MAX_PER_TURN).toBe(Number.POSITIVE_INFINITY);
+    const { run, urls } = setup(diagnosis);
+    // 60 次是旧的默认上限；现在默认不设次数上限，第 61 次仍然执行。
+    for (let index = 0; index < 60; index += 1) {
       const details = await run('diagnose_url', { url: `https://e.com/${index}` },
         `call_${index}`);
       expect(details.success).toBe(true);
     }
-    const blocked = await run('diagnose_url', { url: 'https://e.com/x' }, 'call_61');
+    const beyond = await run('diagnose_url', { url: 'https://e.com/x' }, 'call_61');
+    expect(beyond.success).toBe(true);
+    expect(urls).toHaveLength(61);
+  });
+
+  it('still fails the maxPerTurn + 1th call when a ceiling is explicitly configured', async () => {
+    const { run, urls, context } = setup(diagnosis, { hostCapabilities: capability(2) });
+    await run('diagnose_url', { url: 'https://e.com/1' }, 'call_1');
+    await run('diagnose_url', { url: 'https://e.com/2' }, 'call_2');
+    const blocked = await run('diagnose_url', { url: 'https://e.com/x' }, 'call_3');
     expect(blocked).toMatchObject({
       success: false, error_code: 'egress_budget_exceeded',
       error_details: { failure_class: 'transient', retryable: false },
     });
-    expect(urls).toHaveLength(DEFAULT_EGRESS_MAX_PER_TURN);
+    expect(urls).toHaveLength(2);
 
     // 纯剪辑与本机工具不受影响：预算只关出口，不关整轮。
     const [bash] = createHostTools(context);

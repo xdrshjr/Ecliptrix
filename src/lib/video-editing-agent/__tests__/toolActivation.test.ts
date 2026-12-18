@@ -14,7 +14,7 @@ vi.mock('@mariozechner/pi-ai', async importOriginal => {
   return { ...original, streamSimple: vi.fn() };
 });
 
-it('refuses the 81st execution before the tool side effect', async () => {
+it('runs past 80 tool calls — there is no tool-call ceiling', async () => {
   const execute = vi.fn().mockResolvedValue({ content: [], details: { success: true } });
   const registry = new ToolRegistry();
   registry.registerCategory({ id: 'core', name: 'core', description: '', alwaysAvailable: true,
@@ -23,9 +23,9 @@ it('refuses the 81st execution before the tool side effect', async () => {
   state.offer();
   const tool = buildAllAgentTools(registry, state)[0];
   for (let i = 0; i < 80; i++) await tool.execute(String(i), {});
-  const refused = await tool.execute('81', {});
-  expect(execute).toHaveBeenCalledTimes(80);
-  expect(JSON.stringify(refused)).toContain('tool_call_limit');
+  const result = await tool.execute('81', {});
+  expect(execute).toHaveBeenCalledTimes(81);
+  expect(JSON.stringify(result)).not.toContain('tool_call_limit');
 });
 
 function setup() {
@@ -47,19 +47,38 @@ describe('request-scoped tool disclosure', () => {
     expect(state.offer().map(t => t.name)).toEqual(['web_0']);
     expect(state.canExecute('web_0')).toBe(true);
   });
-  it('evicts least recently used tools and rejects invalid loads atomically', () => {
+  it('keeps every loaded tool when there is room and rejects invalid loads atomically', () => {
     const state = setup();
     for (let i = 0; i < 16; i += 4) {
       state.load('web', Array.from({ length: 4 }, (_, j) => `web_${i + j}`));
     }
-    expect(state.offer()).toHaveLength(12);
-    expect(state.canExecute('web_0')).toBe(false);
+    // No 12-tool count ceiling: all 16 stay disclosed.
+    expect(state.offer()).toHaveLength(16);
     expect(() => state.load('web', ['web_0', 'unknown'])).toThrow();
-    expect(state.offer()).toHaveLength(12);
+    expect(state.offer()).toHaveLength(16);
+  });
+
+  it('evicts least recently used tools when the window allowance is tight', () => {
+    const registry = new ToolRegistry();
+    registry.registerCategory({ id: 'big', name: 'Big', description: '',
+      alwaysAvailable: false, tools: Array.from({ length: 16 }, (_, i) => ({
+        name: `big_${i}`, label: '', description: 'x'.repeat(2000),
+        parameters: Type.Object({}), execute: async () => ({ content: [], details: {} }),
+      })) });
+    const state = new ToolActivationState(registry, []);
+    for (let i = 0; i < 16; i += 4) {
+      state.load('big', Array.from({ length: 4 }, (_, j) => `big_${i + j}`));
+    }
+    // Set the allowance to zero: the 8 KiB floor applies, so older tools are
+    // evicted LRU until the selection fits.
+    state.setSchemaBudget(0);
+    state.load('big', ['big_0']);
+    expect(state.offer().length).toBeLessThan(16);
+    expect(state.offer().length).toBeGreaterThan(0);
   });
 });
 
-it('loads tools at the window floor and keeps core schemas under 48 KiB', async () => {
+it('loads tools inside a real window and keeps core schemas under 48 KiB', async () => {
   const payloads: Context[] = [];
   vi.mocked(streamSimple).mockImplementation((model, context, options) => {
     payloads.push(context);
@@ -82,7 +101,7 @@ it('loads tools at the window floor and keeps core schemas under 48 KiB', async 
   const { agent } = createVideoEditingAgent({ llmApiUrl: 'https://example.com',
     llmApiKey: 'fake', llmModel: 'fake', apiBaseUrl: 'http://localhost:3000',
     materials: [], timelineState: createDefaultAgentTimelineState(),
-    conversationHistory: [], contextWindowTokens: 16384 });
+    conversationHistory: [], contextWindowTokens: 128000 });
   await agent.prompt('research');
   const core = payloads[0].tools ?? [];
   expect(core.length).toBeGreaterThan(0);

@@ -13,8 +13,8 @@ agent_vision:
   max_image_bytes: 409600
   max_input_bytes: 8388608
   frame_sample_count: 4
-  daily_call_cap: 120
-  daily_image_cap: 400
+  daily_call_cap: 100000
+  daily_image_cap: 500000
   request_timeout_seconds: 45
   cache_ttl_days: 7
   probe:

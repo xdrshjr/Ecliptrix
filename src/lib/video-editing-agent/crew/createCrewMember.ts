@@ -15,8 +15,11 @@ import {
   createSeenSet, parseDraftReport, recordSeen, verifyReport, type SeenSet,
 } from './verifyReport';
 
-export const MAX_MODEL_CALLS = 8;
-export const MAX_TOOL_CALLS = 10;
+/** No hard ceilings on crew member turns: a long task may take as many
+ *  model/tool calls as it needs. Kept exported as an effectively-unbounded
+ *  value for callers/tests that still import the names. */
+export const MAX_MODEL_CALLS = Number.POSITIVE_INFINITY;
+export const MAX_TOOL_CALLS = Number.POSITIVE_INFINITY;
 const MEMBER_MAX_TOKENS = 2048;
 /** Conservative window for the fast tier, whose real size resolve/fast does not report. */
 const DEFAULT_WINDOW_TOKENS = 32768;

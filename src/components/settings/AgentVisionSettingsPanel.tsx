@@ -62,8 +62,8 @@ const DEFAULTS: VisionSettings = {
   max_image_side_px: 1280,
   max_image_bytes: 409600,
   frame_sample_count: 4,
-  daily_call_cap: 120,
-  daily_image_cap: 400,
+  daily_call_cap: 100000,
+  daily_image_cap: 500000,
   request_timeout_seconds: 45,
   cache_ttl_days: 7,
 };
@@ -78,8 +78,8 @@ const LIMITS: Record<NumericKey, {
   max_image_side_px: { min: 512, max: 1600, label: 'maxImageSidePx' },
   max_image_bytes: { min: 102400, max: 1572864, label: 'maxImageBytes' },
   frame_sample_count: { min: 1, max: 6, label: 'frameSampleCount' },
-  daily_call_cap: { min: 1, max: 2000, label: 'dailyCallCap' },
-  daily_image_cap: { min: 1, max: 5000, label: 'dailyImageCap' },
+  daily_call_cap: { min: 1, max: 1000000, label: 'dailyCallCap' },
+  daily_image_cap: { min: 1, max: 1000000, label: 'dailyImageCap' },
   request_timeout_seconds: {
     min: 10, max: 120, label: 'requestTimeoutSeconds',
   },

@@ -143,12 +143,12 @@ it('AC-A6 取消后不发布 operation，取消前已完成的条目仍为 ready
   expect(context.materials).toHaveLength(0);
 });
 
-it('AC-A7 call id 预算不足时整批拒绝且零网络请求', async () => {
+it('AC-A7 不再有 call id 上限：已用 68 个后仍正常整批下载', async () => {
   const { context, run, stats } = setup(ok);
   context.callBudget.used = 68;
   const details = await run([1, 2, 3, 4, 5, 6].map(n => item(n)));
-  expect(details).toMatchObject({ success: false, error_code: 'research_budget_exhausted' });
-  expect(stats.bodies).toHaveLength(0);
+  expect(details).toMatchObject({ success: true, requested: 6, ready: 6 });
+  expect(stats.bodies).toHaveLength(6);
 });
 
 it.each([

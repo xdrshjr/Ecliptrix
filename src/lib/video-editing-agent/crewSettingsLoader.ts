@@ -26,7 +26,7 @@ export async function loadCrewSettings(apiBaseUrl: string): Promise<CrewSettings
     return {
       enabled: crew.enabled !== false,
       maxParallel: clamp(crew.max_parallel, 1, 3, DEFAULT_CREW_SETTINGS.maxParallel),
-      memberTimeoutSeconds: clamp(crew.member_timeout_s, 30, 180,
+      memberTimeoutSeconds: clamp(crew.member_timeout_s, 30, 86_400,
         DEFAULT_CREW_SETTINGS.memberTimeoutSeconds),
     };
   } catch {

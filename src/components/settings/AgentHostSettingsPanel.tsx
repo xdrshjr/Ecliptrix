@@ -78,8 +78,8 @@ const DEFAULTS: AgentHostSettings = {
   egress_deny_hosts: [],
   egress_allow_ports: [],
   egress_max_bytes: 8388608,
-  egress_max_per_turn: 60,
-  egress_max_per_minute: 120,
+  egress_max_per_turn: 100000,
+  egress_max_per_minute: 6000,
   host_read_roots: [],
   host_write_roots: [],
   audit_log_retention_days: 30,
@@ -114,10 +114,10 @@ const LIMITS: Record<NumericKey, {
     min: 65536, max: 67108864, label: 'egressMaxBytes', hint: 'egressMaxBytesHint',
   },
   egress_max_per_turn: {
-    min: 1, max: 200, label: 'egressMaxPerTurn', hint: 'egressMaxPerTurnHint',
+    min: 1, max: 1000000, label: 'egressMaxPerTurn', hint: 'egressMaxPerTurnHint',
   },
   egress_max_per_minute: {
-    min: 1, max: 600, label: 'egressMaxPerMinute', hint: 'egressMaxPerMinuteHint',
+    min: 1, max: 60000, label: 'egressMaxPerMinute', hint: 'egressMaxPerMinuteHint',
   },
   audit_log_retention_days: {
     min: 1, max: 365, label: 'auditLogRetentionDays',

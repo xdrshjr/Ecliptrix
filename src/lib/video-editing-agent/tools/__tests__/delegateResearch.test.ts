@@ -130,16 +130,14 @@ describe('delegate_research whole-call errors (AC-B8)', () => {
     expect(details.success).toBe(true);
   });
 
-  it('crew_budget_exhausted on the fourth delegation of a turn, and fresh again on a re-run', async () => {
+  it('allows more than three delegations in one turn (no crew_calls ceiling)', async () => {
     stubFetch(() => jsonResponse({ success: false }));
     const { context } = makeContext();
     const { deps, created } = counted();
-    for (let index = 0; index < 3; index++) {
+    for (let index = 0; index < 5; index++) {
       expect((await call(context, { tasks: [okTask] }, deps)).details.success).toBe(true);
     }
-    const fourth = await call(context, { tasks: [okTask] }, deps);
-    expect(fourth.details).toMatchObject({ success: false, error_code: 'crew_budget_exhausted', next_step: NEXT_STEP });
-    expect(created).toHaveBeenCalledTimes(3);
+    expect(created).toHaveBeenCalledTimes(5);
 
     const rerun = makeContext();
     expect((await call(rerun.context, { tasks: [okTask] }, deps)).details.success).toBe(true);
