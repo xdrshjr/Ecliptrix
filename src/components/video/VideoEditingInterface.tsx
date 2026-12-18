@@ -53,6 +53,7 @@ import type { AssistantSurface, ConversationSendContext,
   ConversationUploadToken, ConversationWriteScope, SendMessageResult }
   from './hooks/videoChatSessionModel';
 import { withoutCompaction } from './hooks/conversationCompaction';
+import { pumpSseText } from '@/lib/video-editing-chat/sseTextStream';
 import { useAIMixedEditing } from './hooks/useAIMixedEditing';
 import { generateKeywordsForSegments, deriveLocalKeywordsFromNarration } from './hooks/useScriptGeneration';
 import { generateNarrationVideoScript } from '@/lib/api/narrationVideoScript';
@@ -253,6 +254,15 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
   // isChatLoading 始终初始化为 false —— 这是瞬态运行时状态，不应从持久化状态恢复
   // 因为组件挂载时不可能有活跃的 HTTP 请求
   const [isChatLoading, setIsChatLoading] = useState<boolean>(false);
+  // 组件挂载守卫：scope 失效后 loading 也要复位（否则输入框永久 busy），但卸载后不写 state。
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const setChatLoadingSafe = useCallback((value: boolean) => {
+    if (mountedRef.current) setIsChatLoading(value);
+  }, []);
   const [assistantSurface, setAssistantSurface] = useState<AssistantSurface>(() =>
     content?.uiState?.assistantSurface
     ?? (content?.uiState?.agentMode === false ? 'chat' : 'agent'));
@@ -2072,17 +2082,18 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
       return { accepted: false, reason: 'start_failed' };
     }
     void (async () => {
+    // 创建助手消息占位符；accumulated 提升到 try 外，供 catch 回滚时保留已流出内容。
+    const assistantMessageId = `msg-${Date.now()}-assistant`;
+    const assistantMessage: ChatMessage = {
+      id: assistantMessageId,
+      role: 'assistant',
+      content: '',
+      timestamp: new Date(),
+      isStreaming: true,
+    };
+    let accumulated = '';
+    let abandoned = false;
     try {
-      // 创建助手消息占位符
-      const assistantMessageId = `msg-${Date.now()}-assistant`;
-      const assistantMessage: ChatMessage = {
-        id: assistantMessageId,
-        role: 'assistant',
-        content: '',
-        timestamp: new Date(),
-        isStreaming: true,
-      };
-
       let response: Response;
       try {
         response = await http.stream('/api/video-editing-chat', {
@@ -2101,67 +2112,44 @@ const VideoEditingInterface: React.FC<VideoEditingInterfaceProps> = ({
         throw new Error('No reader available');
       }
 
-      let accumulatedContent = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = new TextDecoder().decode(value);
-        const lines = chunk.split('\n').filter(line => line.trim());
-
-        for (const line of lines) {
-          if (!line.startsWith('data: ')) continue;
-          const data = line.slice(6);
-          if (data === '[DONE]') break;
-
-          try {
-            const parsed = JSON.parse(data);
-            if (parsed.content) {
-              accumulatedContent += parsed.content;
-              const updatedMessages = [
-                ...messagesWithUser,
-                { ...assistantMessage, content: accumulatedContent, isStreaming: true }
-              ];
-              write(updatedMessages);
-            }
-          } catch (e) {
-            console.error('[VideoEditingInterface] 解析SSE数据错误:', e);
-          }
+      await pumpSseText(reader, (pieces) => {
+        accumulated += pieces.join('');
+        const snapshot = [...messagesWithUser,
+          { ...assistantMessage, content: accumulated, isStreaming: true }];
+        if (!write(snapshot)) {
+          abandoned = true;
+          return false;
         }
-      }
+        return true;
+      });
+
+      // scope 已失效：不做后续写入（reader 已在 pumpSseText 的 finally 中取消）。
+      if (abandoned) return;
 
       // 标记流式传输完成
-      const finalMessages = [
-        ...messagesWithUser,
-        { ...assistantMessage, content: accumulatedContent, isStreaming: false }
-      ];
-      write(finalMessages);
+      write([...messagesWithUser,
+        { ...assistantMessage, content: accumulated, isStreaming: false }]);
 
     } catch (error) {
       console.error('[VideoEditingInterface] 聊天消息发送失败:', error);
-      showError(`聊天失败: ${error instanceof Error ? error.message : '未知错误'}`);
-      
-      // 移除助手消息占位符
-      const messagesWithoutAssistant = activeConversation.messages.concat([{
-        id: `msg-${Date.now()}-user`,
-        role: 'user' as const,
-        content: message,
-        timestamp: new Date(),
-      }]);
-      
-      write(messagesWithoutAssistant);
-      
+      showError(t.assistant.chatSendFailed);
+      if (accumulated) {
+        write([...messagesWithUser,
+          { ...assistantMessage, content: accumulated, isStreaming: false }]);
+      } else {
+        write(messagesWithUser);
+      }
+
     } finally {
       chatBusyRef.current = false;
-      if (sessions.isScopeValid(scope)) setIsChatLoading(false);
+      setChatLoadingSafe(false);
     }
     })();
     return { accepted: true };
   }, [canStartRequest, sessions.isScopeValid, sessions.captureWriteScope,
     sessions.writeMessages, contentBridge.getActiveConversationId,
-    contentBridge.getConversation, taskId, showError,
-    agent.agentMode, agent.sendAgentMessage]);
+    contentBridge.getConversation, taskId, showError, t,
+    setChatLoadingSafe, agent.agentMode, agent.sendAgentMessage]);
 
   const handleSurfaceChange = useCallback((next: AssistantSurface) => {
     if (!canStartRequest() || agent.isConversationBusy() ||

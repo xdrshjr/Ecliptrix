@@ -71,7 +71,7 @@ describe('VerticalTaskbar — Bug #6 close-button accessible name', () => {
 
   it('close button is type="button" with aria-hidden svg', () => {
     // close button block
-    const closeBlock = SRC.match(/<button[\s\S]*?className="tab-close"[\s\S]*?<\/button>/);
+    const closeBlock = SRC.match(/<button[\s\S]*?className="tab-close[^"]*"[\s\S]*?<\/button>/);
     expect(closeBlock).not.toBeNull();
     expect(closeBlock![0]).toMatch(/type="button"/);
     expect(closeBlock![0]).toMatch(/aria-hidden="true"/);

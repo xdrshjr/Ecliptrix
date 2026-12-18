@@ -134,6 +134,8 @@ beforeAll(async () => {
     './AgentComposer': { __esModule: true, default: Composer },
     './AssistantSurfaceTabs': { __esModule: true, default: () => null },
     './AssistantWelcome': { __esModule: true, default: () => null },
+    './ChatBubbleList': { __esModule: true, default: () => null },
+    './ChatBubbleList.module.css': { __esModule: true, default: {} },
     './AssistantSurfaceTabs.module.css': { __esModule: true, default: {} },
     './AssistantWelcome.module.css': { __esModule: true, default: {} },
     '@/lib/api/systemSettings': { updateCategorySettings: vi.fn() },

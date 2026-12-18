@@ -1,12 +1,39 @@
 # 左侧任务栏去横条 + 右侧 AI 助手双形态（AI 对话 / Agent 智能体）设计方案
 
-版本：v2（评审修订版） · 节点：Subtask #0 方案设计（Subtask #1 设计评审）
+版本：第 2 轮**评审版 v2**（文档状态 v4；评审对象 = 第 2 轮方案设计 v3；叠加于第 1 轮评审版 v2 与已提交实现 f2b8e46b 之上） · 节点：Subtask #1 方案评审与修复（第 2 轮）
 语言：中文（与任务描述一致）
-范围：`src/`（Next.js 前端）+ 测试；不改后端、不新增数据库字段、不改 REST 契约。
+范围：`src/`（Next.js 前端，**含 `src/app/api/` 下的 Next.js API 路由**）+ 测试；不改 FastAPI 后端（`backend-services/`）、不新增数据库字段、不改 REST 契约。
+第 2 轮设计见文末《第 2 轮方案修订（v3）· AI 对话面气泡视图与流式稳健性》——第 1 轮已实现并提交 f2b8e46b；该设计经本轮评审（见下方「第 2 轮评审记录（v3 → 评审版 v2）」）已把 2 个 P0 与 6 个 P1 直接修入正文，当前状态即第 2 轮评审版 v2。
 
 ---
 
-## 评审记录
+## 评审记录（第 2 轮：v3 → 评审版 v2）
+
+> 评审视角：Anthropic 工程评审。评审对象：第 2 轮方案设计《第 2 轮方案修订（v3）》。
+> 核实方式：逐条对照源码并实跑测试——`src/app/api/video-editing-chat/route.ts`（`:127` / `:148` / `:152-186`）、`src/components/video/VideoEditingInterface.tsx`（`:2044-2164`）、`VideoChatWindow.tsx`（`:155-166` / `:264-265` / `:296-351` / `:409-442`）、`AgentComposer.tsx`、`timeline/utils.ts:181-216`、`timeline/TimelineChatPanel.tsx:168-212`、`conversationCompaction.ts:36-44`、`src/lib/__tests__/noDeadI18nKeys.test.ts` + `i18n-dead-baseline.json`、`VerticalTaskbar.a11y.test.ts:74`；实跑 `npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts`（默认超时与 `--testTimeout=30000` 各一次）与 `npx vitest run src/components/__tests__/VerticalTaskbar.a11y.test.ts`。
+> 已核实成立（无需改）：D-R2-01/02/03/04/06 的「现状」证据与源码一致（`new TextDecoder().decode(value)` 在 `VideoEditingInterface.tsx:2110`、`chunk.split('\n')` 在 `:2111`、`activeConversation.messages.concat(` 在 `:2146`、硬编码 ``showError(`聊天失败: …`)`` 在 `:2143`、`if (sessions.isScopeValid(scope)) setIsChatLoading(false)` 在 `:2157`、`documentsEnabled` 在 `VideoChatWindow.tsx:264`）；`noDeadI18nKeys` 实测 113 死键 vs 台账 124、11 条 stale 键名与 v3 所列逐字一致；`VerticalTaskbar.a11y.test.ts:74` 正则确因 `className="tab-close inline-flex …"` 匹配为 null（12 passed / 1 failed）。
+
+| 编号 | 级别 | 维度 | 位置 | 问题（附证据） | 处理 |
+|---|---|---|---|---|---|
+| RV3-01 | **P0** | 可行性/完整性 | §2.2、§2.3、§3、§6 | **v3 只修了客户端解码，服务端转发同款缺陷原样留着**：`src/app/api/video-editing-chat/route.ts:148` 是 `buffer += new TextDecoder().decode(value);` —— 每块新建 decoder、无 `{ stream: true }`，上游 SSE 的 UTF-8 字节一旦跨块截断 3 字节汉字，就在**服务端**解成 U+FFFD 再经 `JSON.stringify({ content })` 送给前端；v3 且明确写「不改 `/api/video-editing-chat` route」（§2.3 末句）。照做后客户端解析再完美，用户看到的仍是乱码，AC-R2-12 走查必失败。route 位于 `src/` 内，不属于「不改 FastAPI 后端」的范围。 | 已修：新增 §2.6「服务端 SSE 转发解码修复（D-R2-07）」——route 改单 `TextDecoder` + `{ stream: true }`、流末 `decoder.decode()` 冲刷、`data:` 前缀宽松匹配；§3 表新增 `route.ts` 与 `route.sse.test.ts` 两行；新增 AC-R2-13；删掉 §2.3 的「不改 route」。 |
+| RV3-02 | **P0** | 一致性/正确性 | §2.2、§6 AC-R2-04 | `flush()` 伪码写「`buffer += decoder.decode()`；若 `buffer` 非空则切一次（**同样 `pop` 后处理**）」——`split('\n')` 后 `pop()` 会把最后一段（无换行结尾）放回 `buffer` 而不处理，等于**丢弃最后一行**，与 AC-R2-04「`flush()` 吐出无换行的最后一行」直接矛盾；上游最后一条 `data: {...}` 若不带 `\n` 会静默丢内容。 | 已修：§2.2 第 4 步明确 `const lines = buffer.split('\n'); buffer = '';` 逐行 `parseLine`（含未终止末行），**不 pop**；并补「`done` 置位后立即停止处理同块后续行」（RV3-09）。 |
+| RV3-03 | **P1** | 可行性 | §2.2、§6 AC-R2-07 | AC-R2-07 要求「行为，若可挂载则用 mock reader」挂载 `VideoEditingInterface`（2546 行、依赖整棵编辑器树）验证双块 reader；本仓库对该文件的**全部**既有测试都是源码级或只挂 `useVideoChatSessions` / `VideoChatWindow`（`VideoEditingInterface.surface.test.ts`、`clipCut.test.ts`、`chatSessions.test.tsx`、`initialization.test.tsx`），挂载不可行；另「**peek 失败后** `chatBusyRef` 归零」的 `peek` 在 v3 全文不存在（`http.stream` 无该概念）。 | 已修：把读取循环抽成 `sseTextStream.ts` 导出的纯异步 `pumpSseText(reader, onPieces)`（无 React）；AC-R2-07 改为对它的假 `ReadableStream` 单测；删掉 `peek` 字样，改为「`onPieces` 返回 `false`（scope 失效）后 `pumpSseText` 立即停止并 cancel reader」。 |
+| RV3-04 | **P1** | 可行性 | §6 AC-R2-01 | AC-R2-01 要求断言「`data-message-role="user"` 行 `justify-content:flex-end`」。`ChatBubbleList.module.css` 是 CSS Modules，本仓 `vitest.config.ts` 未开 CSS 处理，jsdom 里 `getComputedStyle` 读不到模块样式；全仓对 CSS 的既有断言均为**源码读取**（`AgentChatDock.test.tsx:33-37` 的 `cssRule()`）。 | 已修：AC-R2-01 拆为两条——DOM 断言（`data-message-role`、正文、按钮可访问名、流式态无操作按钮）+ `ChatBubbleList.module.css` 源码断言（`.rowUser` / `.rowAssistant` 的 `justify-content` 等）。 |
+| RV3-05 | **P1** | 正确性/一致性 | §2.1、§6 AC-R2-02/03 | §2.1 给 `ChatBubbleList` 无条件传 `onConvertToScript={handleConvertMessageToScript}`，而 `handleConvertMessageToScript`（`VideoChatWindow.tsx:388-393`）**永远有定义**（内部才 `onConvertMessageToScript?.()`）。父组件没传 `onConvertMessageToScript` 时助手卡片仍渲染「转换视频脚本」死按钮，与 AC-R2-02「无 `onConvertToScript` 时不渲染该按钮」矛盾。 | 已修：§2.1 改为 `onConvertToScript={onConvertMessageToScript ? handleConvertMessageToScript : undefined}`；AC-R2-03 增补「未传 `onConvertMessageToScript` 时 chat 面无 `convertToScriptTitle` 按钮」。 |
+| RV3-06 | **P1** | 完整性/正确性 | §2.1 | §2.1 写「`role === 'system'` 也走这一支（助手气泡），与 `mapMessageToNodes` 一致」——**事实错误**：`timeline/utils.ts:186` 对 `isCompactionMessage(message)` 返回 `kind: 'compaction'`（`CompactionDivider`，带撤销入口），只有非压缩的 assistant/system 才走 response 节点。照规格 chat 面会把压缩摘要（`conversationCompaction.ts:139-160` 的 system 消息）当助手气泡原文显示且丢撤销按钮。 | 已修：§2.1 明确 `ChatBubbleList` 对 `isCompactionMessage(m)` **跳过**（chat 面当前无法触发压缩：`/compact` 只在 agent 面的 picker 出现、自动压缩只在 agent 执行完成边沿触发；将来放开则改渲染 `CompactionDivider`）；新增「压缩消息不渲染气泡」断言。 |
+| RV3-07 | **P1** | 完整性/资源 | §2.2 第 3、6 步 | `abandoned`（`write(snapshot)` 返回 false，scope 失效）时直接 `return`，**不取消 reader**；而 `if (parser.done && !abandoned) void reader.cancel()` 在 `abandoned` 时为假 → 请求仍在后台把整段 LLM 响应读完（越区写、白耗配额）。 | 已修：取消 reader 收敛进 `pumpSseText` 的 `finally`（正常结束、`[DONE]`、`onPieces` 返回 false 三条路径都 `void reader.cancel().catch(() => {})`）；§2.2 与 AC-R2-06/07 同步。 |
+| RV3-08 | **P1** | 完整性/可验证 | §2.5、§6 AC-R2-09/11 | AC-R2-09 写「`npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts` 全绿」，本轮**实跑不可复现**：默认 5s 超时下 2 failed（`expected 113 to be 124`；11 条 stale）+ 1 failed（`AC-D6：live 条目必须是…` → `Test timed out in 5000ms`，整文件运行实测 7283ms）。单独 `-t "AC-D6"` 或 `--testTimeout=30000` 时通过（1746ms）——是并发 worker 下的既有慢用例，不是死键逻辑回归；但按 v3 原验证命令实施节点会看到 3 红。 | 已修：§2.5 与 AC-R2-09 / AC-R2-11 写明验证命令为 `npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts --testTimeout=20000`，并注明该 5s 超时是既有慢用例、不得误判为死键回归；实测基线写进 §2.5。 |
+| RV3-09 | P2 | 一致性 | §2.2 第 3 步 | `parseLine` 置 `done=true` 后，`push` 仍继续解析同一 chunk 的后续行（step 3 未写停止条件）。 | 已修：`done` 置位后立即 `break` 出本块行循环，后续 `push` 入口 `if (done) return []` 保持不变。 |
+| RV3-10 | P2 | 可访问性 | §2.1 | 给滚动容器 `aria-label={t.assistant.surface.chat}` 但无 `role`，普通 `<div>` 上 `aria-label` 对辅助技术无效；且拿形态按钮文案当区域名语义不当。 | 已修：去掉该 `aria-label`（不加 `role`，也不为此新增 i18n 键以免抬高死键面）；容器已有 `data-chat-bubbles` 供测试定位。 |
+| RV3-11 | P2 | 一致性 | §6 AC-R2-03 | AC 里写「无 `TimelineChatPanel` 的 `[data-message-role]` 冲突」——全仓 `UserMessageNode` / `AgentResponseNode` 并没有 `data-message-role` 属性（grep 0 命中），此括注是杜撰的断言对象。 | 已修：改为断言 chat 面**不存在** `.agent-chat-messages` 容器（`TimelineChatPanel.tsx:301`）与 `t.agentTimeline.userAuthor` 文本。 |
+| RV3-12 | P2 | 文档准确性 | §2.4-4（第 1 轮正文）、D-R2-04 | 第 1 轮遗留行号已漂移：placeholder 引用 `AgentComposer.tsx:166-170`，实际在 `:265-269`；D-R2-04「标 ≈72px / 标 ≈44px 标题」措辞含糊。 | 已修：更正为实际行号与「品牌标 ≈72px、标题 ≈44px」表述。 |
+| RV3-13 | P2 | 一致性 | §2.5 | v3 说 Python 扫描器「不改」，但未给核对方式；改台账后如两端数量不一致无判据。 | 记录：Python 端（`docs/plans/audit-261202-ui-coherence/scripts/scan_dead_i18n_keys.py`）不读台账，不纳入本轮门禁；如需核对仅作参考，不作为 AC。 |
+
+评审时结论：P0 ×2、P1 ×6、P2 ×5。全部 P0/P1 已在正文就地修订（见上表「处理」列），P2 已按注记修订或记录。
+
+---
+
+## 评审记录（第 1 轮：v1 → 评审版 v2）
 
 对 v1 逐节对照源码（`src/styles/globals.css`、`src/components/VerticalTaskbar.tsx`、`src/components/video/hooks/videoChatSessionModel.ts`、`useVideoChatSessions.ts`、`VideoEditingInterface.tsx`、`VideoChatWindow.tsx`、`AgentComposer.tsx`、`useComposer.ts`、`AgentChatDock.tsx`、`src/types/index.ts`、`src/lib/i18n.ts`、`src/lib/api/systemSettings.ts`、后端 `system_settings_models.py`）核实后的全部意见。**P0/P1 均已在正文中直接修订**，P2 视情况已顺带修正。
 
@@ -203,7 +230,7 @@
    - 保留 `TimelineChatPanel`、`AgentBusyBar`、`SteerQueue` 的 agent-only 渲染条件不变（chat 面不会有执行态；`agentIsExecuting` 由父组件给，chat 面恒为 false）。
 4. **改造 `AgentComposer.tsx` + `AgentComposer.module.css`**（对齐参考图输入卡片）：
    - 卡片 `.card`：`border-radius: 16px; padding: 12px; border: 1px solid var(--border); background: var(--card);`。
-   - textarea 在卡片上半部（无独立边框，`min-height: 44px`），**placeholder 仍由 `AgentComposer.tsx:166-170` 按 `mode.agentMode` 选择**（chat 面 `t.videoChatWindow.inputPlaceholder`，agent 面 `t.videoChatWindow.agentInputPlaceholder`），不在 `useComposer` 里做（评审 RV2-14）。
+   - textarea 在卡片上半部（无独立边框，`min-height: 44px`），**placeholder 仍由 `AgentComposer.tsx:166-170`（实读该行已漂移到 `:265-269`）按 `mode.agentMode` 选择**（chat 面 `t.videoChatWindow.inputPlaceholder`，agent 面 `t.videoChatWindow.agentInputPlaceholder`），不在 `useComposer` 里做（评审 RV2-14）。
    - `ComposerActions`：左侧组 = 附件 + 清空；右侧组 = 上下文环（仅 agent 且有 context）+ 圆形发送/停止按钮（36px，`border-radius: 9999px`，发送为 `--primary` 底白箭头，空输入时 `--muted` 灰）。**既有 data 属性 / aria-label / testid 全部保留**：`data-agent-input`、`data-agent-composer`、`data-agent-composer-actions`、`data-testid="agent-steer-button"`、`data-testid="agent-stop-button"`、`t.videoChatWindow.sendMessageTooltip`、`t.videoChatWindow.clearChatTooltip`、`t.agentToolkit.attachDocument`（`AgentComposer.test.tsx` 依赖）。
    - **工具行**（新 `ComposerToolRow`，位于卡片内底部，仅 `mode.agentMode === true` 时渲染；使用药丸按钮 `.chip`）：
      - `技能`：点击展开现有 `ComposerSkillPicker`。**`useComposer.ts` 的改动（评审 RV2-07）**：新增 `forcedPicker: PickerKind | null` 状态与 `openPicker(kind: PickerKind)` / `closePicker()`；`pickerOpen = triggerKey !== null ? (triggerKey !== dismissed && trigger !== undefined) : forcedPicker !== null`；`kind = triggerKey ? (skillTrigger ? 'skill' : 'mention') : forcedPicker`。`openPicker('skill')` 置 `forcedPicker='skill'`（若 `text` 有触发词则无需干预，直接由 trigger 驱动）。`ComposerSkillPicker` 在此模式下 `query=''`；`selectSkill` 在 `!trigger` 分支**只调用 `setSkill({id,name})` 并 `setForcedPicker(null)`，不改文本、不动光标**（现有 `selectSkill` 的 `if (!trigger) return;` 必须改成这个分支，否则从工具行选不中）。`handleChange`（用户继续输入）时清 `forcedPicker`；Esc（`onPickerKey` 的 Escape 分支）关闭 `forcedPicker`；`syncCaret` 不变。`useComposer.test.tsx` 的现有测试（`/` 触发、Esc、非 agent 面不开）不改变语义。已选 skill 时芯片高亮并显示名称（沿用现有 `skillChip` 与 `clearSkill`）。
@@ -470,3 +497,481 @@ interface Conversation {
 8. **i18n 死键棘轮（`noDeadI18nKeys.test.ts`）在本仓库 HEAD 上已是红的（113 实测 vs 124 台账）**：把 `src/lib/i18n.ts` 恢复成 HEAD 版本后同一测试仍报「113 实测 vs 124 / 11 条台账已不是死键」，说明是上游提交 `f5263544` 新增的 `integrations.field.*` 让 11 条旧台账过期，与本方案新增的 22 个键无关（本次新增键全部有渲染点、无新增死键，第一条断言「扫描结果不超过台账基数，且未出现台账外的新死键」为绿）。按通过条件 7「不改 `I18N_DEAD_CEILING` / 基线」的约束，未改动 baseline；需由后续独立任务更新台账。
 9. **`VerticalTaskbar.a11y.test.ts` 的 close-button 正则在本仓库 HEAD 上已红**：`/<button[\s\S]*?className="tab-close"[\s\S]*?<\/button>/` 要求 `className="tab-close"` 闭合引号，而 `VerticalTaskbar.tsx:213` 实际为 `className="tab-close inline-flex ..."`。本次未改 `VerticalTaskbar.tsx`，该失败为既有问题，不在本方案范围。
 10. **`npm run dev` 在本机 shell 的 `NODE_ENV=production` 下报 `Module parse failed: @tailwind`**：这是环境变量问题（生产模式跳过 PostCSS），改用 `set NODE_ENV=development` 后正常 200。与本方案无关，仅记录以备后续走查复现。
+
+---
+
+# 第 2 轮方案修订（v3）· AI 对话面气泡视图与流式稳健性
+
+> 前提：第 1 轮（v2）已实现并提交 `f2b8e46b`（27 文件：左侧任务栏横条清除 + 右侧 AI 助手双形态骨架）。
+> 本轮**不改需求范围**，只补齐「已交付实现」与两张参考图、以及用户两条需求之间的剩余差距。
+> 所有改动仍限于 `src/` 与测试：**不改后端、不改 REST 契约、不加数据库字段、不改后端文件**。
+
+## 0. 本轮要解决的问题（逐条证据）
+
+| 编号 | 级别 | 问题 | 证据（本轮实读源码/实跑） |
+|---|---|---|---|
+| D-R2-01 | **P0** | **AI 对话面消息仍是 Agent 时间轴样式，不是参考图 1 的气泡对话** | `VideoChatWindow.tsx:416` 两面共用 `TimelineChatPanel`；`timeline/utils.ts:189-215` 把非 agent 的 user / assistant 消息映射成 `UserMessageNode`（左图标列 + 时间戳 + “我”标签，`UserMessageNode.tsx:36-63`）与 `AgentResponseNode`（“AI”作者标签、撤销区，`AgentResponseNode.tsx:220-254`）。参考图 1（Chatbot）是**右对齐蓝底用户气泡 + 左对齐卡片式助手消息 + 悬停复制按钮 + 底部时间**，没有时间轴节点、没有“我 / AI”作者标签。 |
+| D-R2-02 | **P0** | **AI 对话面 SSE 流式解析会丢字/乱码，`[DONE]` 不终止，错误分支覆盖已流出内容，loading 可能卡死** | `VideoEditingInterface.tsx:2104-2158`：① `new TextDecoder().decode(value)` 每块新建 decoder 且未 `{ stream: true }` → 跨块多字节 UTF-8 被截成 U+FFFD；② `chunk.split('\n')` 无跨块行缓冲 → 一条 `data: {...}` 被 TCP 分片时 `JSON.parse` 抛错被 catch 吞掉，静默缺字；③ `if (data === '[DONE]') break;` 只跳出内层 `for`，外层 `while` 继续读；④ `catch` 里 `activeConversation.messages.concat([...])` 用的是发送前的过期闭包，且新建 `msg-${Date.now()}-user` 与首次写入的 `msg-${crypto.randomUUID()}-user` 不是同一条；⑤ `showError(\`聊天失败: ...\`)` 硬编码中文，未 i18n；⑥ `finally` 里 `if (sessions.isScopeValid(scope)) setIsChatLoading(false)` —— 用户切换会话后 scope 失效 → `isChatLoading` 永真 → `isLoading` 恒 busy，输入框卡死。 |
+| D-R2-03 | P1 | **AI 对话面仍有「添加文档」附件入口，发送 `[[doc:<id>]]` 噪声** | `VideoChatWindow.tsx:264-265` `documentsEnabled` 不分面；`VideoChatWindow.tsx:318` `documentRefMessage(uploaded.document_id, uploaded.name)` 把 `[[doc:<id>]] <name>` 当普通用户消息文本；`/api/video-editing-chat`（`src/app/api/video-editing-chat/route.ts:24-37`）把消息原文送 LLM，而 `[[doc:]]` 是 agent 的 `read_document` 工具专用引用语法（`agentToolkit.ts:208-216`、`documentTool.ts:25`），普通对话拿不到解析。参考图 1 的 chat 输入框只有「输入框 + 清空 + 发送」。 |
+| D-R2-04 | P1 | 参考图细节差距：空态品牌标识 24px 偏小（参考图为整页 ≈72px）；chat 面缺底部「按 Enter 发送，Shift + Enter 换行」提示行 | `AssistantWelcome.module.css:6` `.mark{width:24px;height:24px}`、`AssistantWelcome.tsx:30-31` `width={24} height={24}`；`t.aiChat.enterToSendHint` 目前只在 `ChatWindow.tsx:422` 渲染（键为活键，可在浮窗内安全复用作第二个渲染点）。 |
+| D-R2-05 | P1 | **i18n 死键棘轮在当前 HEAD 已是红的**（113 实测 vs 124 台账；11 条 `scriptGenerationModal.integrations.field.*` 已非死键），第 1 轮的 AC「i18n 棘轮保持绿」永远无法成立 | 实跑 `npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts`：`AssertionError: expected 113 to be 124`，第二条失败输出 stale 11 条；`i18n-dead-baseline.json` `ceiling: 124`、`keys.length: 124`、`dispositions` 5 条（均非这些键）；扫描器 `docs/plans/audit-261202-ui-coherence/scripts/scan_dead_i18n_keys.py` 不读台账。 |
+| D-R2-06 | P2 | `VerticalTaskbar.a11y.test.ts` 的 close-button 正则匹配不到真实 JSX（既有红） | 测试 `src/components/__tests__/VerticalTaskbar.a11y.test.ts:74` 为 `/<button[\s\S]*?className="tab-close"[\s\S]*?<\/button>/`；组件 `VerticalTaskbar.tsx:213` 实际是 `className="tab-close inline-flex items-center justify-center p-0.5 -m-0.5 min-w-6 min-h-6"`。与需求一（左侧任务栏）同模块，顺手修**测试断言**（不改组件）。 |
+
+---
+
+## 1. 概述（第 2 轮）
+
+第 1 轮交付了双形态的「骨架」：顶部多了「AI 对话 | Agent 智能体」切换器（`AssistantSurfaceTabs`），空态换成了参考图式欢迎页（`AssistantWelcome`），输入区改成了圆角卡片 + 底部工具行（`AgentComposer`），会话按 `Conversation.surface` 分区，左侧任务栏的横向滚动条也被清除。但**两个面在「有消息之后」的界面仍然是同一套 Agent 时间轴**：`VideoChatWindow` 只判断 `conversation.messages.length > 0` 就渲染 `TimelineChatPanel`，于是 AI 对话面里用户发出的每句话是一条带图标的“我 / 时间戳”时间轴节点，助手回复是一条带“AI”作者标签、带撤销槽位的响应节点——这与参考图 1（Chatbot）的对话界面完全是两种语言。因此本轮的第一个核心改动，是给 AI 对话面补上**真正的气泡对话视图** `ChatBubbleList`（右对齐用户气泡 + 左对齐助手卡片 + 悬停复制 / 转换视频脚本 + 底部时间 + 自动跟随滚动），Agent 面维持现状不动。
+
+第二个核心改动是 **AI 对话面这条链路本身的健壮性**。这条流式发送分支（`/api/video-editing-chat`）是第 1 轮新启用的（之前用户几乎只会走 Agent 面），实读代码发现它有 6 处独立缺陷：无跨块行缓冲、每块新建 TextDecoder、`[DONE]` 不终止读循环、错误回滚用过期闭包覆盖已经流出的内容、错误文案硬编码中文、scope 失效后 `isChatLoading` 永不复位。这些缺陷在本地快网速下几乎看不出来，但在参考图那种“一边打字一边上屏”的体验里会造成丢字、半个 JSON 被吞、切会话后输入框永远灰掉。本轮把 SSE 文本解析抽成**纯函数模块 `sseTextStream.ts`**（可单测、可复用于其它纯文本流），并逐条修正 `handleSendChatMessage` 的错误路径与 loading 复位。
+
+最后是三类收尾项：AI 对话面禁用「添加文档」附件（它发出的 `[[doc:<id>]]` 在普通对话里只是噪声，参考图 1 的 chat 输入区也没有附件按钮）；欢迎页品牌标识与 chat 面 Enter 提示行对齐参考图；以及当前仓库中**两条既有红测试**（i18n 死键台账过期、任务栏 a11y 正则）的基线同步——第 1 轮承诺的 AC-11「死键棘轮保持绿」在当前 HEAD 不成立，本轮把它纳入范围并在设计里给出精确改法（只动台账与 ceiling，不改扫描器逻辑）。
+
+---
+
+## 2. 技术设计
+
+### 2.1 AI 对话面气泡视图 `ChatBubbleList`（D-R2-01）
+
+**渲染分界**：`VideoChatWindow.tsx` 的消息区改为三岔（其余结构不动）：
+
+```tsx
+{conversation ? (conversation.messages.length > 0 ? (
+  surface === 'chat' ? (
+    <ChatBubbleList
+      messages={conversation.messages}
+      isVisible={isVisible}
+      onConvertToScript={onConvertMessageToScript ? handleConvertMessageToScript : undefined}
+      scrollCache={viewCache ? {
+        get: () => viewCache.getScroll(conversation.id),
+        set: value => viewCache.setScroll(conversation.id, value),
+      } : undefined}
+    />
+  ) : (
+    <LiveProgressContext.Provider value={liveProgress ?? EMPTY_LIVE_PROGRESS}>
+      <TimelineChatPanel ...已有全部 props 原样保留... />
+    </LiveProgressContext.Provider>
+  )
+) : (
+  <AssistantWelcome surface={surface} onPickPrompt={...} />
+)) : <div className="flex-1 min-h-0" />}
+```
+
+要点：
+- `surface === 'agent'` 的渲染**一个字符都不改**（既有测试与时间轴行为零回归）。
+- `LiveProgressContext.Provider` 只在 agent 面包（chat 面没有 crew/acquire 进度）。
+- `conversation === undefined` 的空白占位与 `AssistantWelcome` 分支保持第 1 轮写法不变。
+- **`onConvertToScript` 必须按父 prop 有无条件传递**（评审 RV3-05）：`handleConvertMessageToScript`（`VideoChatWindow.tsx:388-393`）永远是非空函数（内部才 `onConvertMessageToScript?.()`），直接传会让未接该 prop 的调用方也渲染「转换视频脚本」按钮，与 AC-R2-02「无 `onConvertToScript` 时不渲染该按钮」矛盾——所以写成 `onConvertToScript={onConvertMessageToScript ? handleConvertMessageToScript : undefined}`（已在上方代码块中体现）。
+- 新增 `ChatBubbleList` 的 import 需要同步补进 `AgentChatDock.lifecycle.test.tsx` 的 `compileComponent(chatSource, {...})` 映射（`'./ChatBubbleList': { __esModule: true, default: () => null }`）；`VideoEditingInterface.surface.test.ts` 的源码断言（`surface: assistantSurface,` 等）不得因本次改动破坏。
+
+**`ChatBubbleList.tsx` 逐行规格**（新文件，`src/components/video/components/VideoChatWindow/ChatBubbleList.tsx`）：
+
+- 顶部注释说明职责（AI 对话面气泡视图，Agent 面仍用 `TimelineChatPanel`，参考图 1）。
+- import：`React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef }`；`type { ChatMessage } from '@/types'`；`MarkdownRenderer from '@/components/chat/MarkdownRenderer'`；`useLocale from '@/contexts/LocaleContext'`；`{ copyToClipboard } from '@/lib/clipboard'`；`{ formatTimestamp } from './timeline/utils'`；`styles from './ChatBubbleList.module.css'`。
+- 每条消息的渲染（`messages.map(m => {...})`，key=`m.id`）：
+  - **user**：
+    ```tsx
+    <div key={m.id} data-message-role="user" className={styles.rowUser}>
+      <div className={styles.stackUser}>
+        <div className={styles.bubbleUser}>{m.content}</div>
+        <span className={styles.time}>{formatTimestamp(m.timestamp)}</span>
+      </div>
+    </div>
+    ```
+    （`rowUser` = `display:flex; justify-content:flex-end;`，`stackUser` = `display:flex; flex-direction:column; align-items:flex-end; max-width:85%;`，`bubbleUser` = `background:var(--primary); color:var(--primary-foreground); border-radius:16px; border-bottom-right-radius:4px; padding:10px 14px; font-size:14px; line-height:20px; white-space:pre-wrap; overflow-wrap:anywhere;`）
+  - **assistant**（非压缩的 assistant 消息走这一支；**压缩摘要 system 消息必须跳过**，评审 RV3-06）：
+    - 渲染前先判 `isCompactionMessage(m)`（`@/components/video/hooks/conversationCompaction`，`conversationCompaction.ts:36-39`）：为真则**不渲染为气泡**（`return null`）。理由：`timeline/utils.ts:186` 对压缩消息返回 `kind: 'compaction'`（`CompactionDivider`，带撤销入口），v3 原文「`role === 'system'` 也走助手气泡、与 `mapMessageToNodes` 一致」是事实错误；chat 面目前无法触发压缩（`/compact` 命令只在 agent 面的 picker 出现，自动压缩只在 agent 执行完成边沿触发），因此最省事且不丢撤销入口的做法是跳过；将来 chat 面放开压缩，改为渲染 `CompactionDivider`。
+    ```tsx
+    <div key={m.id} data-message-role="assistant" className={styles.rowAssistant}>
+      <div className={styles.stackAssistant}>
+        <div className={styles.bubbleAssistant}>
+          <MarkdownRenderer content={m.content} isUser={false} isStreaming={!!m.isStreaming} />
+          {m.isStreaming && <span className={styles.cursor} aria-hidden="true">|</span>}
+          {!m.isStreaming && (
+            <div className={styles.actions}>
+              <button type="button" className={styles.action}
+                aria-label={t.chatMessageBubble.copyMessageTitle}
+                title={copiedId === m.id ? t.chatMessageBubble.copiedTitle : t.chatMessageBubble.copyMessageTitle}
+                onClick={() => { void handleCopy(m); }}>
+                {/* 复制图标 svg aria-hidden */}
+              </button>
+              {props.onConvertToScript && (
+                <button type="button" className={styles.action}
+                  aria-label={t.chatMessageBubble.convertToScriptTitle}
+                  title={t.chatMessageBubble.convertToScriptTitle}
+                  onClick={() => props.onConvertToScript?.(m.content)}>
+                  {/* 箭头图标 svg aria-hidden */}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <span className={styles.time}>{formatTimestamp(m.timestamp)}</span>
+      </div>
+    </div>
+    ```
+    （`rowAssistant` = `display:flex; justify-content:flex-start;`，`stackAssistant` = `max-width:92%;`，`bubbleAssistant` = `background:var(--card); border:1px solid var(--border); border-radius:16px; border-bottom-left-radius:4px; padding:10px 14px; font-size:14px; line-height:1.6; overflow-wrap:anywhere;`，`actions` 在 `bubbleAssistant` 内右上角 `position:absolute; top:6px; right:6px`，`bubbleAssistant` 需 `position:relative`，且 hover / `:focus-within` 才显示（`opacity:0` → `opacity:1`），并用 `padding-right:44px` 给按钮留位；按钮 28×28、圆角 9999px、`background:var(--card); border:1px solid var(--border)`。）
+  - **复制**：`handleCopy(m)` → `const result = await copyToClipboard(m.content); if (result.success) { setCopiedId(m.id); setTimeout(() => setCopiedId(id => id === m.id ? null : id), 2000); }`；`copiedId` 是 `useState<string | null>(null)`；清理 timer 用 `useRef<ReturnType<typeof setTimeout> | null>` + unmount effect。
+  - **转换脚本**：仅非流式渲染，回调 `props.onConvertToScript?.(m.content)`，来自 `VideoEditingInterface.tsx:2390` 已经传给 `VideoChatWindow` 的 `onConvertMessageToScript`（→ `handleConvertMessageToScript` → `convertToScript.openModal(content)`，`VideoEditingInterface.tsx:939-947`）——该 prop 第 1 轮起就是 dead 的，这里正好接上；同时 `VideoChatWindow.tsx:388-392` 已有的 `handleConvertMessageToScript` 包装直接传给 `ChatBubbleList`。
+- **滚动**（`useBubbleScroll(isVisible, scrollCache)`，同文件内定义）：
+  - `containerRef` 挂 `<div ref={containerRef} className={styles.list} data-chat-bubbles="">`（`flex:1; min-height:0; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:16px;`）。
+  - 与 `TimelineChatPanel.useVisibleScroll`（`TimelineChatPanel.tsx:168-212`）同语义：`snapshotRef` 初始 `scrollCache?.get() ?? { top: 0, follow: true }`；`isVisible=false` 时不写 `scrollTop`；`handleScroll` 用 `scrollHeight - scrollTop - clientHeight < 100` 判 `follow`；`useLayoutEffect` 在 `isVisible` 变 true 时恢复到 `follow ? maxTop : min(snapshot.top, maxTop)`；`messages` 变化后 `setTimeout(scrollToBottom, 100)`；有任意 `isStreaming` 消息时 `setInterval(scrollToBottom, 150)`；卸载时 `cacheRef.current?.set(snapshot)`。
+  - 不引用 `TimelineChatPanel` 的 hooks（它是内部函数，未导出）。
+- **可访问性**（评审 RV3-10）：容器**不加** `aria-label`（普通 `<div>` 上 `aria-label` 对辅助技术无效，且拿形态按钮文案当区域名语义不当）；不设 `role="log"` 以免与现有 `role=dialog` 内的 live region 语义冲突；不加新的 `role="tabpanel"`（外层 SessionPanels 已有）。容器以 `data-chat-bubbles=""` 供测试定位。
+- **空态**：0 条消息不进 `ChatBubbleList`（外层已由 `AssistantWelcome` 兜住），因此组件内不需要空态分支；`messages.length === 0` 时直接渲染空容器也可以（防御性 `return null` 由外层保证不到达）。
+
+### 2.2 AI 对话面流式解析纯模块 `sseTextStream.ts`（D-R2-02）
+
+**新文件** `src/lib/video-editing-chat/sseTextStream.ts`（纯 TS，无 React、无 DOM，仅 TextDecoder —— Node 与浏览器均有）：
+
+```ts
+export interface SseTextParser {
+  /** 追加一块字节，返回本块能解析出的 content 片段（可能为空数组）。 */
+  push(chunk: Uint8Array): string[];
+  /** 流结束时调用：flush decoder 的残余字节 + 处理余下的整行。 */
+  flush(): string[];
+  /** 已读到 `data: [DONE]`。 */
+  readonly done: boolean;
+}
+
+export function createSseTextParser(): SseTextParser;
+
+/**
+ * 把 ReadableStreamDefaultReader 抽干成文本片段（评审 RV3-03 / RV3-07）。
+ * onPieces 返回 false 表示调用方不再接收（scope 失效），立即停止并取消 reader；
+ * 正常结束 / [DONE] / 取消三条路径都在 finally 里 void reader.cancel().catch(() => {})。
+ */
+export async function pumpSseText(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  onPieces: (pieces: string[]) => boolean | void,
+): Promise<void>;
+```
+
+实现逐行：
+1. `const decoder = new TextDecoder('utf-8');`（**只建一次**）；`let buffer = ''; let done = false;`
+2. 内部 `parseLine(line: string): string | null`：
+   - `const trimmed = line.trim();`
+   - 空行、`trimmed.startsWith(':')`（`route.ts:127` 发的 `: stream-start`）→ `return null`；
+   - `if (!trimmed.startsWith('data:')) return null;`
+   - `const data = trimmed.slice(5).trimStart();`（兼容 `data: {...}` 与 `data:{...}`）
+   - `if (data === '[DONE]') { done = true; return null; }`
+   - `try { const parsed = JSON.parse(data) as { content?: unknown }; return typeof parsed.content === 'string' && parsed.content.length ? parsed.content : null; } catch { console.warn('[sseTextStream] 忽略无法解析的 SSE 行', data.slice(0, 80)); return null; }`
+3. `push(chunk)`：`if (done) return []; buffer += decoder.decode(chunk, { stream: true });` 然后 `const lines = buffer.split('\n'); buffer = lines.pop() ?? '';`；对 `lines` 逐个 `parseLine`，非 null 收集返回；**循环内 `if (done) break;`**（评审 RV3-09：`[DONE]` 之后同块后续行不再解析）。
+4. **`flush()`（评审 RV3-02 修正，不得 pop）**：`buffer += decoder.decode();` 若 `buffer` 非空——`const lines = buffer.split('\n'); buffer = '';` 对 `lines` 逐个 `parseLine` 收集返回（**不调用 `pop`**；最后一段可能是不带 `\n` 的 `data: {...}`，必须作为最后一行处理，否则静默丢最后一块内容，且与 AC-R2-04 矛盾）。`flush()` 不清 `done`。
+5. 返回对象，`done` 用 getter：`get done() { return done; }`。
+6. **`pumpSseText(reader, onPieces)` 逐行**：
+   ```ts
+   const parser = createSseTextParser();
+   try {
+     while (!parser.done) {
+       const { done: streamDone, value } = await reader.read();
+       if (streamDone) break;
+       const pieces = parser.push(value);
+       if (pieces.length === 0) continue;
+       if (onPieces(pieces) === false) return; // scope 失效：交给 finally 取消
+     }
+     const tail = parser.flush();
+     if (tail.length > 0) onPieces(tail);
+   } finally {
+     void reader.cancel().catch(() => {});
+   }
+   ```
+   （`finally` 覆盖三条路径——正常读完、`[DONE]` 提前退出、`onPieces` 返回 false——评审 RV3-07：v3 只在 `!abandoned` 时 cancel，scope 失效后请求仍会白读完整段响应。）
+
+**`VideoEditingInterface.handleSendChatMessage` 普通分支改为（逐行）**：
+1. `let accumulated = ''; let abandoned = false;`
+2. 读循环收敛为一次 `pumpSseText` 调用：
+   ```ts
+   await pumpSseText(reader, (pieces) => {
+     accumulated += pieces.join('');
+     const snapshot = [...messagesWithUser, { ...assistantMessage, content: accumulated, isStreaming: true }];
+     if (!write(snapshot)) { abandoned = true; return false; }
+     return true;
+   });
+   ```
+3. 若 `abandoned` 直接 `return`（scope 已失效，不做后续写入；`finally` 仍会复位 busy）；reader 已在 `pumpSseText` 的 `finally` 中取消（评审 RV3-07）。
+4. 完成写：`write([...messagesWithUser, { ...assistantMessage, content: accumulated, isStreaming: false }])`。
+5. `catch (error)`：
+   ```ts
+   console.error('[VideoEditingInterface] 聊天消息发送失败:', error);
+   showError(t.assistant.chatSendFailed);
+   if (accumulated) {
+     write([...messagesWithUser,
+       { ...assistantMessage, content: accumulated, isStreaming: false }]);
+   } else {
+     write(messagesWithUser);
+   }
+   ```
+   删掉 `activeConversation.messages.concat(...)` 整段（过期闭包），也删掉 `showError(\`聊天失败: ...\`)` 硬编码字符串。
+6. `finally`：
+   ```ts
+   chatBusyRef.current = false;
+   setChatLoadingSafe(false);
+   ```
+   `setChatLoadingSafe` = 对 `setIsChatLoading` 加组件挂载守卫的包装（新增 `const mountedRef = useRef(true); useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);`，`const setChatLoadingSafe = useCallback((v: boolean) => { if (mountedRef.current) setIsChatLoading(v); }, []);`）。**不再**用 `sessions.isScopeValid(scope)` 包住 `setIsChatLoading(false)`——loading 是 UI 状态，与会话写权限无关；scope 失效时后续 `write` 自己会返回 false。
+7. `useCallback` 依赖数组：`agent.agentMode` 等不变；新增 `t`（`t.assistant.chatSendFailed`）——需确认 `t` 在 deps 中（`showError` 已在，`t` 加在 `showError` 旁）。
+8. 不改 `agent.agentMode` 分支、不改 `chatBusyRef` 的置位/复位时机、不改 `write` 闭包。
+
+### 2.3 AI 对话面禁用文档附件（D-R2-03）
+
+`VideoChatWindow.tsx:264-265`：
+```ts
+const documentsEnabled = resolvedAgentMode
+  && toolkitCaps?.documents.enabled === true
+  && toolkitCaps?.documents.available === true;
+```
+- `resolvedAgentMode` 已存在（`VideoChatWindow.tsx:160`，`surface === 'agent'`）。
+- `uploadSelectedDocument` 回调顶部加一行 `if (!resolvedAgentMode) return;`（防程序化触发绕过 disabled 按钮），并把它加进 deps。
+- chat 面 `upload.enabled === false` → `AgentComposer.tsx:113` 的按钮 `disabled`，title 自动落到 `t.agentToolkit.attachDisabled`（`AgentComposer.tsx:115-116` 已有分支），不改 `AgentComposer`。
+- 不删除 `upload` prop 结构、不改 `documentRefMessage`。
+- **更正（评审 RV3-01）**：v3 原文此处写「不改 `/api/video-editing-chat` route」，与第 2 轮 D-R2-02 自相矛盾——`src/app/api/video-editing-chat/route.ts:148` 的 `new TextDecoder().decode(value)` 每块新建、无 `{ stream: true }`，同样会把跨块 UTF-8 字节解成 U+FFFD；它属于 Next.js 前端应用路由（`src/` 内），不是 FastAPI 后端。本轮改为按 §2.6 修该 route 的解码。
+
+### 2.6 服务端 SSE 转发解码修复（D-R2-07，评审 RV3-01 新增）
+
+**文件**：`src/app/api/video-editing-chat/route.ts`（`:148`）。现状（实读）：
+
+```ts
+buffer += new TextDecoder().decode(value);   // 每块新建 decoder，且无 { stream: true }
+```
+
+**问题**：客户端（§2.2）与上游 LLM 之间还有这一跳。上游 OpenAI 兼容 SSE 的 UTF-8 字节一旦在 3 字节汉字中间被 TCP 分片，`decode(value)` 就把不完整序列解为 U+FFFD 并**立刻** `JSON.stringify({ content })` 转发给浏览器——客户端拿到的是已经坏掉的字符，解析器再完美也无法恢复。D-R2-02 的 6 条缺陷里 ①「每块新建 decoder 且未 `{ stream: true }`」在服务端同样成立。
+
+**改法（逐行）**：
+1. `start(controller)` 内：`const decoder = new TextDecoder('utf-8');` 提到 `while (true)` 之前（只建一次）。
+2. 循环内 `buffer += decoder.decode(value, { stream: true });`。
+3. `if (done)` 分支（`:142`）里：先 `buffer += decoder.decode();` 冲刷残余字节；若 `buffer.trim()` 非空，按 §2.2 同一 `parseLine` 逻辑处理剩余整行（不得丢弃）。
+4. `data:` 前缀判断由 `trimmedLine.startsWith('data: ')` 放宽为 `trimmedLine.startsWith('data:')` + `slice(5).trimStart()`，与客户端的宽松匹配一致（上游有发 `data:{...}` 无空格的实现）。
+5. 其余（`: stream-start` 心跳、`[DONE]` 原样转发、`{ content }` 包装、日志、响应头）**不变**，REST/SSE 契约不变。
+
+**回归测试**：新增 `src/app/api/video-editing-chat/__tests__/route.sse.test.ts`（`import { POST }` + mock `globalThis.fetch` 返回分片的 `ReadableStream`，沿用 `src/app/api/video-editing-agent/compact/__tests__/route.test.ts` 的写法）：把含 `"你好"` 的 `data: {"choices":[{"delta":{"content":"你"}}]}` 行按字节拆成跨块流（将 `你` 的 3 个 UTF-8 字节拆到两块）→ 读 `POST` 返回的响应文本，断言转发出的 `data: {"content":"你"}` 中含 `你` 且**不含** U+FFFD；并断言最后一行无 `\n` 结尾时也不丢。不改 `next.config` / 测试环境。
+
+### 2.4 参考图细节（D-R2-04）
+
+1. **欢迎页品牌标**：`AssistantWelcome.tsx:30-31` `width={24} height={24}` → `width={48} height={48}`；`AssistantWelcome.module.css:6` `.mark{width:24px;height:24px}` → `48px/48px`；`AssistantWelcome.module.css:9` `.title{font-size:28px;line-height:36px}` → `30px/38px`，`:27` compact 的 `22px/28px` → `24px/30px`。理由：浮窗宽 `clamp(360px, 32%, 520px)`（`video-editing.css:1357`），参考图是 1870px 整页（品牌标 ≈72px、标题 ≈44px），按 ~0.65 比例取 48/30，不照搬整页尺寸。`AssistantWelcome.test.tsx` 现有断言只查 accessible name 与 h2 文案，不受尺寸影响。
+2. **chat 面 Enter 提示行**：`AgentComposer.tsx` 在 `<form className={styles.card} …>…</form>` 之后、`</div>`（`.composer`）之前新增：
+   ```tsx
+   {!mode.agentMode && <p className={styles.enterHint}>{t.aiChat.enterToSendHint}</p>}
+   ```
+   `AgentComposer.module.css` 新增 `.enterHint{ margin-top:6px; text-align:center; color:var(--muted-foreground); font-size:12px; line-height:16px; }`。`t.aiChat.enterToSendHint` 已在 `ChatWindow.tsx:422` 渲染（活键），新增渲染点不抬高死键计数。
+3. **不做「会话标题 + 条数·时间」顶栏**：参考图 1 是整页布局，其右侧顶部标题条在本产品里已有两处对应（`agent-chat-panel-header` 的标题/上下文行与 `ConversationTabs` 的会话页签，且 `AgentChatDock.test.tsx:66-71` 锚定 `data-dock-context`）。再加第三层标题会挤占 52px header 并破坏既有断言。**取舍记录在案，不做。**
+
+### 2.5 测试基线同步（D-R2-05 / D-R2-06）
+
+1. **i18n 死键台账（D-R2-05）**：
+   - 实跑结论：`scanDeadKeys().length === 113`，`baseline.keys.length === 124`，stale 11 条，全部是 `scriptGenerationModal.integrations.field.*`（候选 12 个键：`accessKey/accessKeys/accessToken/apiKeys/appId/appKey/customModel/customProfile/defaultModel/historyUnknown/resourceId/ttsResourceId` 中的 11 条，**以 vitest 失败输出列出的 11 条为准**）。
+   - 改法：`src/lib/__tests__/__fixtures__/i18n-dead-baseline.json` 从 `keys` 中删除这 11 条；`ceiling` 124 → 113；`measuredAt` 更新为本次同步日期；`dispositions`（5 条）**不动**（已确认与这 11 条无交集）。
+   - `src/lib/__tests__/noDeadI18nKeys.test.ts:28` `const I18N_DEAD_CEILING = 124;` → `113`。
+   - 扫描器（Node 与 `docs/plans/audit-261202-ui-coherence/scripts/scan_dead_i18n_keys.py`）的扫描规则**不改**（Python 端不读台账，只读 `i18n.ts` 与源码，同构性不受台账影响）。
+   - 验证（评审 RV3-08）：`npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts --testTimeout=20000` 三条 `D1` 断言全绿（本轮实测：同步前默认超时 → 2 failed `expected 113 to be 124` + 11 条 stale + 1 failed `AC-D6` 5s 超时；单跑 `-t "AC-D6"` 1.75s 通过）；新增的 `t.assistant.chatSendFailed` 有渲染点（`VideoEditingInterface` 的 `catch`），不会成为新死键。
+2. **任务栏 a11y 测试正则（D-R2-06）**：`src/components/__tests__/VerticalTaskbar.a11y.test.ts:74` 的 `const closeBlock = SRC.match(/<button[\s\S]*?className="tab-close"[\s\S]*?<\/button>/);` 改为 `const closeBlock = SRC.match(/<button[\s\S]*?className="tab-close[^"]*"[\s\S]*?<\/button>/);`。断言本身（`type="button"`、`aria-hidden="true"`）保留。不改 `VerticalTaskbar.tsx`。
+
+---
+
+## 3. 文件 / 模块变更计划（第 2 轮）
+
+| 文件 | 动作 | 意图 |
+|---|---|---|
+| `src/components/video/components/VideoChatWindow/ChatBubbleList.tsx` | 新增 | AI 对话面气泡列表：右对齐用户气泡、左对齐助手卡片、复制 / 转换视频脚本、流式光标、自动跟随滚动（`useBubbleScroll`） |
+| `src/components/video/components/VideoChatWindow/ChatBubbleList.module.css` | 新增 | 气泡样式（`--primary` / `--card` / `--border` / `--muted-foreground` token；`hover/focus-within` 显示操作按钮；reduced-motion 禁用过渡） |
+| `src/components/video/components/VideoChatWindow/__tests__/ChatBubbleList.test.tsx` | 新增 | 气泡对齐、复制回调、转换脚本回调、流式光标、不渲染时间轴节点 |
+| `src/lib/video-editing-chat/sseTextStream.ts` | 新增 | 纯函数 SSE 文本流解析：单 TextDecoder + `{stream:true}`、跨块行缓冲、`data:` / `[DONE]` / 注释行、`flush()`（不 pop 丢末行）；另导出纯异步 `pumpSseText(reader, onPieces)`（`finally` 内统一 `reader.cancel()`，评审 RV3-02/03/07/09） |
+| `src/lib/video-editing-chat/__tests__/sseTextStream.test.ts` | 新增 | 多字节跨块、半行跨块、`[DONE]` 置 `done`（同块后续行不解析）、`: stream-start` 忽略、坏 JSON 不抛、`flush` 收尾（无换行末行不丢）；`pumpSseText` 用假 `ReadableStream` 测正常/`[DONE]`/`onPieces` 返回 false 三路径均 `cancel()`（AC-R2-07） |
+| `src/components/video/components/VideoChatWindow/VideoChatWindow.tsx` | 修改 | `surface === 'chat'` 渲染 `ChatBubbleList`（agent 面 `TimelineChatPanel` 原样）；`documentsEnabled` 加 `resolvedAgentMode &&`；`uploadSelectedDocument` 加 `!resolvedAgentMode` 早退；`handleConvertMessageToScript` 传给 `ChatBubbleList` |
+| `src/components/video/VideoEditingInterface.tsx` | 修改 | `/api/video-editing-chat` 分支改用 `pumpSseText(reader, onPieces)`（`write` 返回 false 时 `onPieces` 返回 false 中止并由 `pumpSseText` 取消 reader）；`catch` 用 `t.assistant.chatSendFailed` 与本次闭包的 `messagesWithUser` 回滚；`finally` 用挂载守卫的 `setChatLoadingSafe(false)` 复位；新增 `mountedRef` |
+| `src/app/api/video-editing-chat/route.ts` | 修改（评审 RV3-01 新增） | 服务端转发解码修复（§2.6）：单 `TextDecoder` + `{ stream: true }`、`done` 分支 `decoder.decode()` 冲刷并处理残余行、`data:` 前缀宽松匹配；契约与响应头不变 |
+| `src/app/api/video-editing-chat/__tests__/route.sse.test.ts` | 新增（评审 RV3-01 新增） | `POST` + mock 上游 `ReadableStream`：汉字跨块不产生 U+FFFD、无换行末行不丢、`[DONE]` 转发（AC-R2-13） |
+| `src/components/video/components/VideoChatWindow/AgentComposer.tsx` | 修改 | chat 面（`!mode.agentMode`）卡片下方渲染 `t.aiChat.enterToSendHint` 提示行 |
+| `src/components/video/components/VideoChatWindow/AgentComposer.module.css` | 修改 | 新增 `.enterHint`（12px 居中、`--muted-foreground`） |
+| `src/components/video/components/VideoChatWindow/AssistantWelcome.tsx` | 修改 | 品牌标 `width/height` 24 → 48 |
+| `src/components/video/components/VideoChatWindow/AssistantWelcome.module.css` | 修改 | `.mark` 24 → 48px；`.title` 28/36 → 30/38；compact `.title` 22/28 → 24/30 |
+| `src/lib/i18n.ts` | 修改 | 顶层 `assistant` 新增 `chatSendFailed`（interface / en / zh-CN 三处）：`Failed to send. Please try again.` / `发送失败，请重试` |
+| `src/lib/__tests__/__fixtures__/i18n-dead-baseline.json` | 修改 | 删除 11 条 stale 键，`ceiling` 124 → 113，`measuredAt` 更新日期 |
+| `src/lib/__tests__/noDeadI18nKeys.test.ts` | 修改 | `I18N_DEAD_CEILING` 124 → 113 |
+| `src/components/__tests__/VerticalTaskbar.a11y.test.ts` | 修改 | close-button 正则改 `className="tab-close[^"]*"` |
+| `src/components/video/components/VideoChatWindow/__tests__/VideoChatWindow.surface.test.tsx` | 更新 | chat 面有消息 → 渲染气泡（`data-chat-bubbles`）而非时间轴；chat 面附件按钮 `disabled`；chat 面无 `[data-agent-composer-tools]`；Enter 提示行存在 |
+| `src/components/video/__tests__/VideoEditingInterface.chatStream.test.ts` | 新增 | 源码断言：使用 `pumpSseText`（含 `createSseTextParser`）；`decoder.decode(value, { stream: true })` 在 `sseTextStream.ts`；无 `activeConversation.messages.concat(` 的错误回滚；`showError(t.assistant.chatSendFailed)`；`setIsChatLoading(false)` 不再被 `isScopeValid` 包住 |
+| `src/components/video/components/AgentChatDock/__tests__/AgentChatDock.lifecycle.test.tsx` | 更新（仅编译映射） | `compileComponent(chatSource)` 映射新增 `'./ChatBubbleList': { __esModule: true, default: () => null }` |
+| `src/components/video/components/VideoChatWindow/__tests__/AgentComposer.test.tsx` | 更新 | 新增 chat 面 Enter 提示行断言（可选，不破坏既有 6 条） |
+
+> **不改**：`Voice/TTS`、后端任何文件、`src/components/chat/*`（独立 chat 任务）、`AgentChatDock.tsx`、`ConversationTabs.tsx`、`timeline/utils.ts`、`timeline/TimelineChatPanel.tsx`、`AgentMessageBubble.tsx`、`useComposer.ts`、`useVideoChatSessions.ts`、`videoChatSessionModel.ts`、`src/styles/globals.css`、`src/styles/video-editing.css`。
+
+---
+
+## 4. 接口设计（第 2 轮）
+
+```ts
+// src/components/video/components/VideoChatWindow/ChatBubbleList.tsx
+import type { ChatMessage } from '@/types';
+
+export interface ChatBubbleListProps {
+  /** 当前会话的消息（已按会话排序，外层保证非空）。 */
+  messages: ChatMessage[];
+  /** 与 VideoChatWindow 的 isVisible 一致：false 时暂停自动滚动恢复。 */
+  isVisible?: boolean;
+  /** 助手消息卡片右上角「转换视频脚本」；缺省不渲染该按钮。 */
+  onConvertToScript?: (content: string) => void;
+  /** 与 TimelineChatPanel 同形，复用 viewCache.getScroll/setScroll。 */
+  scrollCache?: {
+    get(): { top: number; follow: boolean };
+    set(snapshot: { top: number; follow: boolean }): void;
+  };
+}
+
+// src/lib/video-editing-chat/sseTextStream.ts
+export interface SseTextParser {
+  push(chunk: Uint8Array): string[];
+  flush(): string[];
+  readonly done: boolean;
+}
+export function createSseTextParser(): SseTextParser;
+/** 抽干 reader 并把片段交给 onPieces；返回 false 即停止；finally 统一 cancel（评审 RV3-03/07）。 */
+export function pumpSseText(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  onPieces: (pieces: string[]) => boolean | void,
+): Promise<void>;
+
+// src/lib/i18n.ts（顶层 assistant 命名空间追加）
+assistant: {
+  // …v2 既有 surface / chatWelcome / agentWelcome / tools
+  /** AI 对话面发送失败提示（/api/video-editing-chat 普通分支 catch）。 */
+  chatSendFailed: string;
+};
+```
+
+**数据流（AI 对话面发送）**：
+
+```
+useComposer.submit → onSendMessage(handleSendChatMessage)
+  → 写入 user 消息（messagesWithUser）
+  → POST /api/video-editing-chat (SSE)          // 契约不变：data:{"content": "..."} … data:[DONE]
+  → 服务端 route.ts 单 TextDecoder + { stream: true } 跨块解码后再转发（§2.6，评审 RV3-01）
+  → pumpSseText(reader, onPieces) → parser.push(chunk) → 片段累加 → write([...messagesWithUser, assistant])   // 每块一次，isStreaming:true
+  → parser.done → flush()（不 pop）→ write(isStreaming:false)；finally 内 reader.cancel()（评审 RV3-02/07）
+  → 失败：showError(t.assistant.chatSendFailed) + 用 messagesWithUser 回滚（保留已收到的 accumulated）
+  → finally：chatBusyRef=false；setChatLoadingSafe(false)
+```
+
+**数据流（AI 对话面渲染）**：
+
+```
+VideoEditingInterface (surface=chat, activeConversation)
+  → AgentChatDock (SessionPanels → ConversationTabs 过滤后的会话列表)
+  → VideoChatWindow(surface='chat')
+      ├─ AssistantSurfaceTabs（切换器，执行中禁用）
+      ├─ messages.length === 0 → AssistantWelcome（48px mark + 30px title + 3 胶囊）
+      └─ messages.length > 0  → ChatBubbleList（气泡；不挂 LiveProgressContext / SteerQueue / AgentBusyBar）
+  → AgentComposer（无工具行 / 无附件；Enter 提示行）
+```
+
+---
+
+## 5. 数据模型（第 2 轮）
+
+无新增字段与无持久化改动：
+
+- `ChatMessage`（`src/types/index.ts`）原样复用：`role: 'user' | 'assistant' | 'system'`、`content`、`timestamp`、`isStreaming`。`ChatBubbleList` 读 `role`、`content`、`timestamp`、`isStreaming` 四个字段，不新增 `metadata` 键。
+- `Conversation` / `Conversation.surface` / `uiState.assistantSurface` 沿用第 1 轮定义，不改。
+- 错误回滚仅写回 `messagesWithUser`（本次发送前已写入的数组），不产生新的消息 id 规则：user 消息 id 沿用 `msg-${crypto.randomUUID()}-user`，assistant 占位沿用 `msg-${Date.now()}-assistant`。
+- 不新增 localStorage 键；`scrollCache` 仍是 `ConversationViewCache` 的内存 `Map`（`conversationViewCache.ts`）。
+
+---
+
+## 6. 测试与验收标准（第 2 轮）
+
+| 编号 | 用例 | 断言 |
+|---|---|---|
+| AC-R2-01 | 组件 + CSS 源码（`ChatBubbleList.test.tsx`，评审 RV3-04） | **DOM 断言**：用户消息 `data-message-role="user"` 存在、助手消息 `data-message-role="assistant"` 存在；内容经 `MarkdownRenderer`（mock 后可见原文）；流式消息显示光标（`aria-hidden` 的 `|`）且不渲染操作按钮；非流式显示复制按钮（`aria-label=t.chatMessageBubble.copyMessageTitle`）与（传了回调时）转换脚本按钮（`aria-label=t.chatMessageBubble.convertToScriptTitle`）；压缩摘要消息（`role:'system'` + `metadata.type:'compaction'`，`isCompactionMessage` 为真）**不**渲染任何 `data-message-role` 行（RV3-06）。**CSS 源码断言**（读 `ChatBubbleList.module.css` 文本，不使用 `getComputedStyle`）：`.rowUser` 含 `justify-content: flex-end`、`.rowAssistant` 含 `justify-content: flex-start`、`.bubbleUser` 含 `var(--primary)`、`.actions` 含 `opacity: 0` 且存在 `:hover` / `:focus-within` 显示为 1 的规则 |
+| AC-R2-02 | `ChatBubbleList.test.tsx` | 点击复制 → `copyToClipboard` 被调用且 2s 后恢复；点击转换脚本 → `onConvertToScript(content)` 被调用；无 `onConvertToScript` 时不渲染该按钮 |
+| AC-R2-03 | `VideoChatWindow.surface.test.tsx`（更新，评审 RV3-05 / RV3-11） | `surface='chat'` + 有消息 → 渲染 `[data-chat-bubbles]` 且**不**存在 `.agent-chat-messages` 容器、不出现 `t.agentTimeline.userAuthor` 文本（原先写的 `[data-message-role]` 冲突不存在于全仓，已更正）；未传 `onConvertMessageToScript` 时 chat 面无 `t.chatMessageBubble.convertToScriptTitle` 按钮（RV3-05）；`surface='agent'` + 有消息 → 仍渲染 `TimelineChatPanel`；`surface='chat'` 时附件按钮 `disabled` 且 `title=t.agentToolkit.attachDisabled`；chat 面 `[data-agent-composer-tools]` 不存在；chat 面出现 `t.aiChat.enterToSendHint` 文本；agent 面无该提示行 |
+| AC-R2-04 | `sseTextStream.test.ts`（评审 RV3-02 / RV3-09） | 一个 3 字节汉字拆成 3 个 chunk 仍还原；`data: {"content":"a"}\n` 一行被拆成两半跨块仍拼出 `a`；`[DONE]` 之后 `done===true`、`push` 不再返回内容、且同块内 `[DONE]` 之后的行不被解析；`: stream-start` 与空行被忽略；坏 JSON 不抛且不返回；`flush()` 吐出**无换行结尾**的最后一行 `data: {"content":"tail"}` → 返回 `['tail']`（**不得 pop 丢弃**） |
+| AC-R2-05 | `sseTextStream.test.ts` | 分片输入与整块输入得到**完全一致**的片段拼接结果（逐字符相等）；单块含多条 `data:` 行按顺序返回 |
+| AC-R2-06 | `VideoEditingInterface.chatStream.test.ts`（源码断言，评审 RV3-07） | 出现 `pumpSseText`（或 `createSseTextParser`）；不出现 `new TextDecoder().decode(value)`（无流式参数）与 `chunk.split('\n')`；不出现 ``showError(`聊天失败``；出现 `t.assistant.chatSendFailed`；不出现 `activeConversation.messages.concat(`；不出现 `if (sessions.isScopeValid(scope)) setIsChatLoading(false)`；出现 `reader.cancel()`（位于 `sseTextStream.ts` 的 `pumpSseText` `finally` 内，`VideoEditingInterface` 不再自己写 `parser.done && !abandoned` 条件取消） |
+| AC-R2-07 | `sseTextStream.test.ts`（行为，**对纯异步 `pumpSseText` 用假 `ReadableStream` 测**；不挂载 `VideoEditingInterface`，评审 RV3-03） | 假 reader 分两块返回 `data: {"content":"你"}` / `data: {"content":"好"}` + `data: [DONE]` → `onPieces` 累积拼接结果 === `'你好'` 且只收到完成前的片段；`onPieces` 返回 `false`（scope 失效）后 `read` 不再被调用且 `reader.cancel()` 被调用（RV3-07）；正常结束与 `[DONE]` 两条路径也都调用 `reader.cancel()`（`finally` 保证） |
+| AC-R2-08 | `AssistantWelcome.test.tsx` + 源码 | 品牌标 `width={48}` / `.mark` 48px；`.title` 30px（compact 24px）；标题/胶囊断言不变 |
+| AC-R2-09 | i18n 三处同步 + 死键棘轮（评审 RV3-08） | `assistant.chatSendFailed` 在 `Translations` interface、`en`、`zh-CN` 三处存在且值非空；`npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts --testTimeout=20000` 11/11 全绿：`scanDeadKeys().length === 113 === baseline.ceiling === I18N_DEAD_CEILING`、stale 为空、无新增死键。**注意**：本仓该文件在默认 5s 测试超时下只要整文件跑就会在既有 `AC-D6` 慢用例超时（实测 7283ms）——不要误判为死键回归，也不得为此改测试逻辑；验证时带 `--testTimeout=20000` |
+| AC-R2-10 | 任务栏基线 | `npx vitest run src/components/__tests__/VerticalTaskbar.a11y.test.ts` 全绿；`VerticalTaskbar.noHorizontalScrollbar.test.ts` 仍绿（CSS 不改） |
+| AC-R2-11 | 类型与构建 | `npm run type-check` 0 error；`npx vitest run` 相关套件全绿（`ChatBubbleList`、`sseTextStream`、`VideoChatWindow.surface`、`AgentComposer`、`AgentChatDock.lifecycle`、`VideoEditingInterface.surface`、`VideoEditingInterface.chatStream`、`video-editing-chat/route.sse`、`useComposer`、`AssistantWelcome`、`AssistantSurfaceTabs`、`noDeadI18nKeys`（带 `--testTimeout=20000`）、`VerticalTaskbar.*`）；`npm run lint` 无新增 error |
+| AC-R2-12 | 实机走查（`npm run dev` 浅/深主题） | AI 对话面：发一条消息 → 右侧蓝底气泡 + 左侧助手卡片（Markdown 正常渲染、复制可用、无撤销按钮）；Agent 面：发一条消息 → 时间轴节点照旧、工具卡/撤销正常；chat 面无附件按钮、有 Enter 提示；切面期间执行中切换按钮禁用；左侧 48px 栏无横向灰条；浅/深主题均正常 |
+| AC-R2-13 | `src/app/api/video-editing-chat/__tests__/route.sse.test.ts`（新增，评审 RV3-01） | mock 上游 `fetch` 返回把 `你` 的 UTF-8 字节拆到两块的 `ReadableStream` → `POST` 返回的 SSE 文本里 `data: {"content":"你"}` 原样正确、**不含** U+FFFD；最后一行无 `\n` 结尾时不丢；`: stream-start` 仍转发；`[DONE]` 仍转发 |
+
+---
+
+## 7. 风险与缓解（第 2 轮）
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| `ChatBubbleList` 的 hover 操作按钮在触屏/键盘不可达 | 复制 / 转换脚本无法操作 | 按钮 `:focus-within` 同样显示（`.bubbleAssistant:hover .actions, .bubbleAssistant:focus-within .actions { opacity:1 }`），且 DOM 中始终存在（仅视觉隐藏），可 Tab 聚焦 |
+| `ChatBubbleList` 替换 `TimelineChatPanel` 后丢自动滚动 / 阅读位置 | 体验回归 | `useBubbleScroll` 语义逐条对照 `TimelineChatPanel.useVisibleScroll`（`TimelineChatPanel.tsx:168-212`），复用同一 `scrollCache`（`viewCache.getScroll/setScroll`）；AC-R2-01/AC-R2-12 覆盖 |
+| `AgentChatDock.lifecycle.test.tsx` 编译 `VideoChatWindow` 时新增 import 未映射 | 测试抛 `unmapped import ./ChatBubbleList` | 在 §3 表列出该项，实现时同步补映射（与第 1 轮 `./AssistantWelcome` 同类） |
+| 改动 `VideoEditingInterface` 普通分支破坏 Agent 分支或 `handleSendChatMessage` 的 `useCallback` 依赖 | 类型错误 / 回归 | 只改 `agent.agentMode === false` 之后的代码块；`deps` 只追加 `t`；`VideoEditingInterface.surface.test.ts` 既有 5 条必须保持绿 |
+| `setChatLoadingSafe(false)` 在组件卸载后仍执行导致 React 警告 | 控制台噪声 | 用 `mountedRef` 守卫（`useEffect` 卸载置 false，挂载置 true，兼容 StrictMode 双挂载） |
+| 删除 11 条 i18n 台账键时误删仍在 `keys` 但实测仍在死的键 | `noDeadI18nKeys` 仍红 | 以 `npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts --testTimeout=20000` 的 stale 输出逐条删，不按记忆删；删完立即复跑三条 D1 断言。默认 5s 超时下 `AC-D6` 慢用例（7283ms）会报 `Test timed out`，属既有噪声，不得当作死键回归 |
+| 把 `[[doc:]]` 禁用在 chat 面后，用户仍可通过粘贴文本带上该前缀 | 模型看到噪声文本 | 这是用户输入的自负，不做过滤（避免吞用户文本）；只保证 UI 不再生成 |
+| `ChatBubbleList` 用 `formatTimestamp`（`toLocaleTimeString`）在不同 locale 下格式不同 | 快照断言不稳 | 测试按 `data-message-role` 与按钮可访问名断言，不对时间文本做硬编码断言 |
+| 改动 `AssistantWelcome` 尺寸影响 compact 浮窗（高度 < 420px） | 空态溢出 | 保留 compact 分支（`gap/padding` 压缩），640 以下标题 24px；`overflow-y:auto` 已在 `.root` 上 |
+
+---
+
+## 8. 第 2 轮实施顺序（给实现节点）
+
+1. 先写失败测试：`sseTextStream.test.ts`、`ChatBubbleList.test.tsx`、`VideoChatWindow.surface.test.tsx` 新断言、`VideoEditingInterface.chatStream.test.ts`。
+2. 实现 `sseTextStream.ts`（含 `pumpSseText`）→ 改 `VideoEditingInterface.handleSendChatMessage` 普通分支 → 修 `src/app/api/video-editing-chat/route.ts` 解码（§2.6）→ 复跑 `sseTextStream.test.ts`、`route.sse.test.ts` 与 `VideoChatWindow.surface` 既有测试。
+3. 实现 `ChatBubbleList.tsx` + `.module.css` → `VideoChatWindow` 三分岔接线 → 补 `AgentChatDock.lifecycle.test.tsx` 映射。
+4. `documentsEnabled` 加 `resolvedAgentMode &&` 与 `uploadSelectedDocument` 早退。
+5. `AgentComposer` Enter 提示行 + `AssistantWelcome` 尺寸。
+6. `i18n.ts` 三处新增 `assistant.chatSendFailed`。
+7. 台账同步（`i18n-dead-baseline.json` + `I18N_DEAD_CEILING`）与 `VerticalTaskbar.a11y.test.ts` 正则。
+8. 质量门：`npm run type-check`、`npx vitest run`（§6 AC-R2-11 列出的套件；`noDeadI18nKeys` 必须带 `--testTimeout=20000`）、`npm run lint`；实机走查 AC-R2-12。
+9. 若实施中发现方案与源码不符，按第 1 轮惯例追加到本文件《实施过程发现的方案缺陷》并修正实现（不 silently 偏离）。
+
+---
+
+## 评审结论（第 2 轮：v3 → 评审版 v2）
+
+**有条件通过**（评审版 v2 已把全部 P0/P1 逐条修入正文；下列条件在实施阶段必须兑现）。
+
+### 已修复的 P0 / P1
+
+- **P0 ×2**：
+  - **RV3-01**：v3 只修客户端解码，服务端 `src/app/api/video-editing-chat/route.ts:148` 的 `new TextDecoder().decode(value)`（每块新建、无 `{ stream: true }`）会把跨块 UTF-8 汉字在服务端直接解成 U+FFFD 再转发——已新增 **§2.6**（D-R2-07）规定单 decoder + 流式解码 + `done` 分支冲刷 + `data:` 前缀宽松匹配；§3 表新增 `route.ts` 修改行与 `route.sse.test.ts` 新增行，并新增 **AC-R2-13**；§2.3 的「不改 route」矛盾句已删除。
+  - **RV3-02**：`flush()` 伪码「同样 `pop` 后处理」会丢弃无换行结尾的最后一行，与 AC-R2-04 矛盾——已改为 `split('\n')` 后 `buffer = ''` 逐行处理（含未终止末行），不 `pop`。
+- **P1 ×6**：
+  - **RV3-03**：AC-R2-07 原要求挂载 `VideoEditingInterface`（全仓无此先例、2546 行且依赖整棵编辑器树），且引用了不存在的 `peek`——已抽出纯异步 `pumpSseText(reader, onPieces)` 到 `sseTextStream.ts`，AC-R2-07 改为对其用假 `ReadableStream` 做行为测试。
+  - **RV3-04**：AC-R2-01 的 `justify-content` 断言在 jsdom 下读不到 CSS Modules——已拆成 DOM 断言 + `ChatBubbleList.module.css` 源码断言两条。
+  - **RV3-05**：`onConvertToScript` 无条件传 `handleConvertMessageToScript` 会让未接该 prop 的调用方也渲染死按钮，与 AC-R2-02 矛盾——已改为按 `onConvertMessageToScript` 有无条件传递，并在 AC-R2-03 增补断言。
+  - **RV3-06**：v3 称「`role === 'system'` 走助手气泡、与 `mapMessageToNodes` 一致」是事实错误（压缩摘要走 `kind: 'compaction'`）——已在 §2.1 与 AC-R2-01 写明 `isCompactionMessage(m)` 跳过并给出理由与将来路径。
+  - **RV3-07**：`abandoned` 分支不取消 reader——已把 `reader.cancel()` 统一收进 `pumpSseText` 的 `finally`（三条路径全覆盖），AC-R2-06/07 同步。
+  - **RV3-08**：AC-R2-09 原验证命令在本仓默认 5s 超时下实跑 3 红（2 D1 + 1 个既有慢用例 `AC-D6` 5s 超时）——已在 §2.5、AC-R2-09、AC-R2-11、§7 风险与 §8 步骤 2/8 统一写明 `--testTimeout=20000` 并注明该超时是既有噪声，不是死键回归。
+- **P2 ×5**：RV3-09（`[DONE]` 置位后停止解析同块后续行）、RV3-10（去掉无 `role` div 上的 `aria-label`）、RV3-11（删除不存在的 `[data-message-role]` 冲突括注，改为 `.agent-chat-messages` 与 `userAuthor` 断言）、RV3-12（第 1 轮遗留行号 `AgentComposer.tsx:166-170 → :265-269` 与「品牌标 ≈72px、标题 ≈44px」措辞）、RV3-13（Python 扫描器不读台账，不纳入门禁）。均已就地修订或记录。
+
+### 通过条件（实施节点必须逐条兑现）
+
+1. **先写失败测试再改实现**：`sseTextStream.test.ts`、`ChatBubbleList.test.tsx`、`VideoChatWindow.surface.test.tsx` 新断言、`VideoEditingInterface.chatStream.test.ts`、`src/app/api/video-editing-chat/__tests__/route.sse.test.ts`；断言以本评审版 v2 的 §6 为准（AC-R2-01 拆 DOM + CSS 源码；AC-R2-07 对 `pumpSseText` 而非挂载 `VideoEditingInterface`；AC-R2-04 明确 `flush()` 不丢无换行末行）。
+2. **客户端与服务端解码必须同一轮一起修**：`VideoEditingInterface` 改用 `pumpSseText` 的同一提交里，必须把 `src/app/api/video-editing-chat/route.ts` 的 `TextDecoder` 改成单实例 + `{ stream: true }` + `done` 分支 `decoder.decode()` 冲刷（§2.6）；只改客户端不算完成（AC-R2-13 必须绿）。
+3. **`pumpSseText` 的 `finally` 必须是 reader 取消的唯一落点**：正常结束、`[DONE]` 提前退出、`onPieces` 返回 `false` 三条路径都 `void reader.cancel().catch(() => {})`；`VideoEditingInterface` 不再自己写 `parser.done && !abandoned` 条件取消。
+4. **`ChatBubbleList` 必须跳过 `isCompactionMessage(m)`**，不得把压缩摘要当助手气泡渲染；且 `VideoChatWindow` 只在 `onConvertMessageToScript` 真有值时传 `onConvertToScript`（不得无条件传 `handleConvertMessageToScript`）。
+5. **`ChatBubbleList.module.css` 的样式契约**：`.rowUser { justify-content: flex-end }`、`.rowAssistant { justify-content: flex-start }`、`.bubbleUser` 用 `var(--primary)` / `var(--primary-foreground)`、操作按钮 `opacity: 0` 且 `:hover` / `:focus-within` 时 `opacity: 1`、`@media (prefers-reduced-motion: reduce)` 禁用过渡。
+6. **i18n 死键门禁带 `--testTimeout=20000`**：`npx vitest run src/lib/__tests__/noDeadI18nKeys.test.ts --testTimeout=20000` 11/11 全绿，`scanDeadKeys().length === 113 === baseline.ceiling === I18N_DEAD_CEILING`；不得因默认 5s 超时的既有 `AC-D6` 慢用例而改测试逻辑或改 `I18N_DEAD_CEILING` / 基线文件。
+7. **不改 FastAPI 后端（`backend-services/`）、不加数据库字段、不改 REST/SSE 契约**（`route.ts` 的响应头、`: stream-start`、`[DONE]` 转发与 `{ content }` 包装保持原样）；`src/app/api/video-editing-chat/route.ts` 属于 `src/` 内 Next.js 应用路由，是本轮明确纳入修改的文件。
+8. **质量门与实机走查**：`npm run type-check` 0 error、§6 AC-R2-11 列出的套件全绿（含 `route.sse.test.ts`、`VideoEditingInterface.chatStream.test.ts`）、`npm run lint` 无新增 error；AC-R2-12 的实机走查必须有截图/记录（浅/深主题各一次：AI 对话面气泡 + Agent 面时间轴 + chat 面无附件 + 左侧 48px 栏无横向灰条）。
+
+---
+
+## 实施过程发现的方案缺陷（第 2 轮）
+
+实施第 2 轮方案（评审版 v2）时逐条对照源码，发现以下方案未覆盖或以 jsdom 环境不可行的事实（均已按「实际正确做法」实现，未静默偏离）：
+
+1. **`accumulated` / `assistantMessage` 必须提升到 `try` 之外**：§2.2 步骤 1-2 把 `let accumulated = ''; let abandoned = false;` 写在 `try` 内，但步骤 5 的 `catch` 需要读 `accumulated` 和 `assistantMessage` 来回滚并保留已流出内容——按原写法 tsc 报 `TS2304: Cannot find name 'accumulated'`。实现时把 `assistantMessageId` / `assistantMessage` / `accumulated` / `abandoned` 四个声明移到 `try` 之前（行为与方案完全一致，仅作用域改变）。`VideoEditingInterface.chatStream.test.ts` 与 `VideoChatWindow.surface.test.tsx` 均通过。
+2. **CSS 源码断言不能放在 jsdom 测试文件里**：§3 表把 AC-R2-01 的 `ChatBubbleList.module.css` 源码断言放在 `ChatBubbleList.test.tsx`（默认 jsdom 环境），实测该环境 `import { readFileSync } from 'node:fs'` 被 Vite externalize 为浏览器桩（`No such built-in module: node:`），而 `?raw` 导入 `*.module.css` 又被 CSS Modules 插件接管拿到空对象——两条路都不可行。按本仓库对 CSS 的既有断言约定（`@vitest-environment node` + `readFileSync`），新增 `src/components/video/components/VideoChatWindow/__tests__/ChatBubbleList.cssContract.test.ts` 承载 AC-R2-01 的 CSS 源码断言与 AC-R2-08 的 `AssistantWelcome` 尺寸源码断言；`ChatBubbleList.test.tsx` 只保留 DOM 行为断言；`AssistantWelcome.test.tsx` 维持原 3 条（不破坏既有断言）。测试文件数量由 §3 表列的 1 个（`ChatBubbleList.test.tsx`）变为 2 个，覆盖的 AC 内容不变。
+3. **`npm run type-check` / `npm run lint` 全局退出码在改动前就非零**：type-check 27 条错误全部在 `docs/diagnoses/*`（`Property 'at' does not exist`、缺模块）与 `src/components/skillrouter/__tests__/SkillRouterSettingsPanel.test.tsx`（`stale` 缺失）；lint 16 条 error 全部在本次未触碰的文件（`YouTubeSettingsPanel.tsx`、`AudioSearchModal.tsx`、`ImageSearchModal.tsx`、`VideoSearchModal.tsx`、`WatermarkRemovalModal.tsx`、`scriptSegmentAssociation.test.tsx`、`i18n.ts:2007/2031` 的空类型块——最后两条在 HEAD 版本就存在，本次对 `i18n.ts` 只加了 3 行 `chatSendFailed`，远离该行号）。对本次触碰路径过滤后 tsc 0 条、lint 0 条 error。方案通过条件 8 的「type-check 0 error」按「无新增 error」兑现。
+4. **AC-R2-12 实机走查未在本实现节点执行**：需要 Electron 桌面端 + 本地 FastAPI 后端 + 真实 LLM key 才能打通「AI 对话面发一条消息」「切 Agent 面发一条消息」的完整链路，本终端环境无法拉起完整应用。代码层与组件层的所有 AC-R2-01~11、AC-R2-13 已由自动化测试覆盖，AC-R2-12 留给人工桌面端走查补做（与第 1 轮 C-7 同一惯例）。
+
+---
+
+## 评审节点修复记录（Subtask #3 终审）
+
+逐项复核 diff（覆盖度 / 回归风险 / 命名与样式）后，发现 1 处与评审要求（RV3-09「`[DONE]` 置位后立即停止处理同块后续行」）不一致的边缘情况并当场修复：
+
+- **`sseTextStream.ts` 的 `flush()` 未检查 `done`**：当一块数据末尾是不带 `\n` 的未终止末行、且同一块中此前已经出现 `data: [DONE]` 时，`push` 虽然按 RV3-09 跳过了 `[DONE]` 之后的整行（仍留在 `buffer`），但其后 `flush()` 会把这行残留内容重新解析并返回一个片段——等于 `[DONE]` 之后的内容仍被交给调用方。修复：`flush()` 入口加 `if (done) return [];`；新增回归用例「[DONE] 之后同块残留的无换行末行也不被 flush 解析」（`sseTextStream.test.ts`，12 用例全绿）。
+- **清理无意义改动**：`__tests__/AssistantWelcome.test.tsx` 仅多出一个空行、不属于第 2 轮变更表任何一项，已 `git checkout` 还原（该文件维持 HEAD 版本）。
+- 其余复核结论（无需改）：`ChatBubbleList` 跳过 `isCompactionMessage` 与条件传 `onConvertToScript` 均与方案一致；`VideoChatWindow` 的 `documentsEnabled` / `uploadSelectedDocument` 早退、三分岔渲染均正确；`route.ts` 单 decoder + `{ stream: true }` + `done` 冲刷 + 宽松 `data:` 前缀符合 §2.6；`AgentComposer` chat 面 Enter 提示行、`AssistantWelcome` 48px/30px 尺寸、i18n 三处 `chatSendFailed`、台账 113 同步、`VerticalTaskbar.a11y` 正则均符合方案；`assistantSurface` 持久化与 `hasStateChanged` 覆盖已在 `VideoEditingInterface` 就位。

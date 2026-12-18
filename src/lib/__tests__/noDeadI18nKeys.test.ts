@@ -25,7 +25,7 @@ const I18N_PATH = resolve(ROOT, 'src/lib/i18n.ts');
 const SOURCE_ROOTS = ['src/components', 'src/app', 'src/hooks', 'src/lib'];
 
 /** 只许降，不许升。降值必须同时更新 `i18n-dead-baseline.json` 的 keys。 */
-const I18N_DEAD_CEILING = 124;
+const I18N_DEAD_CEILING = 113;
 
 export interface DeadKey {
   key: string;

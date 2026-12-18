@@ -28,6 +28,7 @@ import type { ConversationViewCache } from './conversationViewCache';
 import AgentComposer, { type ComposerTeamState } from './AgentComposer';
 import AssistantSurfaceTabs from './AssistantSurfaceTabs';
 import AssistantWelcome from './AssistantWelcome';
+import ChatBubbleList from './ChatBubbleList';
 import { updateCategorySettings } from '@/lib/api/systemSettings';
 import type { UseAgentSteeringReturn } from '@/components/video/hooks/useAgentSteering';
 import type {
@@ -261,7 +262,9 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
     return () => { cancelled = true; };
   }, []);
 
-  const documentsEnabled = toolkitCaps?.documents.enabled === true
+  // AI 对话面不发 [[doc:<id>]]（普通聊天拿不到解析，属噪声；参考图 1 无附件按钮）。
+  const documentsEnabled = resolvedAgentMode
+    && toolkitCaps?.documents.enabled === true
     && toolkitCaps?.documents.available === true;
   const documentAccept = (toolkitCaps?.documents.formats ?? [])
     .join(',');
@@ -295,6 +298,7 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
 
   const uploadSelectedDocument = useCallback(
     async (file: File | undefined) => {
+      if (!resolvedAgentMode) return;
       if (!file || uploadRef.current || isLoading || agentIsExecuting ||
           contextMemory?.isCompacting) return;
       setUploadError(null);
@@ -345,9 +349,9 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
         }
       }
     },
-    [isLoading, agentIsExecuting, contextMemory?.isCompacting, maxFileMb,
-      onSendMessage, t, createUploadToken, onUploadBusyChange, isScopeValid,
-      viewCache, setComposerText],
+    [resolvedAgentMode, isLoading, agentIsExecuting, contextMemory?.isCompacting,
+      maxFileMb, onSendMessage, t, createUploadToken, onUploadBusyChange,
+      isScopeValid, viewCache, setComposerText],
   );
 
   const handleClearChat = useCallback(() => {
@@ -412,6 +416,18 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
         onChange={onSurfaceChange} disabled={surfaceSwitchDisabled} />}
       {/* 空会话显示欢迎页（对齐参考图）；会话未就绪时保留空白占位。 */}
       {conversation ? (conversation.messages.length > 0 ? (
+        surface === 'chat' ? (
+          <ChatBubbleList
+            messages={conversation.messages}
+            isVisible={isVisible}
+            onConvertToScript={onConvertMessageToScript
+              ? handleConvertMessageToScript : undefined}
+            scrollCache={viewCache ? {
+              get: () => viewCache.getScroll(conversation.id),
+              set: value => viewCache.setScroll(conversation.id, value),
+            } : undefined}
+          />
+        ) : (
         <LiveProgressContext.Provider value={liveProgress ?? EMPTY_LIVE_PROGRESS}>
         <TimelineChatPanel
           onUndoCompaction={contextMemory?.undoCompaction}
@@ -433,6 +449,7 @@ const VideoChatWindow: React.FC<VideoChatWindowProps> = ({
           } : undefined}
         />
         </LiveProgressContext.Provider>
+        )
       ) : (
         <AssistantWelcome surface={surface}
           onPickPrompt={text => {

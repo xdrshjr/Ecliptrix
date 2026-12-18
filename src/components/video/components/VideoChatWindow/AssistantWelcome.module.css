@@ -3,10 +3,10 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 12px; padding: 24px 20px; text-align: center; overflow-y: auto;
 }
-.mark { width: 24px; height: 24px; object-fit: contain; }
+.mark { width: 48px; height: 48px; object-fit: contain; }
 .title {
   margin: 0; color: var(--foreground);
-  font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em;
+  font-size: 30px; line-height: 38px; font-weight: 600; letter-spacing: -0.01em;
 }
 .subtitle {
   margin: 0; max-width: 30em; color: var(--muted-foreground);
@@ -24,5 +24,5 @@
 @media (prefers-reduced-motion: reduce) {
   .prompt { transition: none; }
 }
-:global([data-compact="true"]) .title { font-size: 22px; line-height: 28px; }
+:global([data-compact="true"]) .title { font-size: 24px; line-height: 30px; }
 :global([data-compact="true"]) .root { gap: 8px; padding: 16px 12px; }

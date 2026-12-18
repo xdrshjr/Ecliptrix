@@ -1,0 +1,64 @@
+/* AI 对话面气泡视图（ChatBubbleList）。参考图 1：右对齐用户气泡 + 左对齐助手卡片。 */
+
+.list {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px; display: flex; flex-direction: column; gap: 16px;
+}
+
+.rowUser { display: flex; justify-content: flex-end; }
+.rowAssistant { display: flex; justify-content: flex-start; }
+
+.stackUser {
+  display: flex; flex-direction: column; align-items: flex-end;
+  gap: 4px; max-width: 85%; min-width: 0;
+}
+.stackAssistant {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 4px; max-width: 92%; min-width: 0;
+}
+
+.bubbleUser {
+  background: var(--primary); color: var(--primary-foreground);
+  border-radius: 16px; border-bottom-right-radius: 4px;
+  padding: 10px 14px; font-size: 14px; line-height: 20px;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.bubbleAssistant {
+  position: relative; background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; border-bottom-left-radius: 4px;
+  padding: 10px 44px 10px 14px; font-size: 14px; line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.time { color: var(--muted-foreground); font-size: 11px; line-height: 14px; }
+
+.cursor {
+  display: inline-block; margin-left: 2px;
+  color: var(--primary); animation: bubbleBlink 1s steps(2, start) infinite;
+}
+
+.actions {
+  position: absolute; top: 6px; right: 6px;
+  display: flex; align-items: center; gap: 4px;
+  opacity: 0; transition: opacity 120ms;
+}
+.bubbleAssistant:hover .actions,
+.bubbleAssistant:focus-within .actions { opacity: 1; }
+
+.action {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--border); border-radius: 9999px;
+  background: var(--card); color: var(--muted-foreground);
+  cursor: pointer; transition: background-color 120ms, color 120ms;
+}
+.action:hover { background: var(--accent); color: var(--foreground); }
+.action:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@keyframes bubbleBlink { to { visibility: hidden; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .actions, .action { transition: none; }
+  .cursor { animation: none; }
+}

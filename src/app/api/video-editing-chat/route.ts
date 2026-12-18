@@ -136,54 +136,65 @@ export async function POST(request: NextRequest) {
           let totalChunks = 0;
           let lastChunkTime = Date.now();
           const startTime = Date.now();
+          // 只建一次 decoder：跨块的多字节 UTF-8 才能被正确拼回（§2.6，评审 RV3-01）。
+          const decoder = new TextDecoder('utf-8');
+
+          const processLine = (line: string) => {
+            const trimmedLine = line.trim();
+            // `data:` 前缀宽松匹配（兼容上游 `data:{...}` 无空格，与客户端一致）。
+            if (!trimmedLine || !trimmedLine.startsWith('data:')) return;
+
+            const data = trimmedLine.slice(5).trimStart();
+            if (data === '[DONE]') {
+              controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
+              console.log(`[Video Editing Chat API] Task ${taskId} - 收到完成信号 [DONE]`);
+              return;
+            }
+
+            try {
+              const parsed = JSON.parse(data);
+              const content = parsed.choices?.[0]?.delta?.content;
+
+              if (content) {
+                totalChunks++;
+                const currentTime = Date.now();
+                const timeSinceLastChunk = currentTime - lastChunkTime;
+                lastChunkTime = currentTime;
+
+                const responseData = { content };
+                controller.enqueue(
+                  encoder.encode(`data: ${JSON.stringify(responseData)}\n\n`)
+                );
+
+                // 每10个数据块记录一次详细日志，避免日志过多
+                if (totalChunks % 10 === 0 || totalChunks <= 3) {
+                  console.log(`[Video Editing Chat API] Task ${taskId} - 已发送第 ${totalChunks} 个数据块 (间隔 ${timeSinceLastChunk}ms, 内容长度: ${content.length})`);
+                }
+              }
+            } catch (e) {
+              console.error(`[Video Editing Chat API] Task ${taskId} - SSE 数据解析错误:`, e);
+            }
+          };
 
           while (true) {
             const { done, value } = await reader.read();
             if (done) {
+              // 冲刷 decoder 残余字节并处理余下整行（不得丢弃无换行结尾的末行）。
+              buffer += decoder.decode();
+              if (buffer.trim()) {
+                for (const line of buffer.split('\n')) processLine(line);
+                buffer = '';
+              }
               const totalTime = Date.now() - startTime;
               console.log(`[Video Editing Chat API] Task ${taskId} - 流式传输完成，总计 ${totalChunks} 个数据块，耗时 ${totalTime}ms，平均 ${totalChunks > 0 ? Math.round(totalTime / totalChunks) : 0}ms/块`);
               break;
             }
 
-            buffer += new TextDecoder().decode(value);
+            buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split('\n');
             buffer = lines.pop() || '';
 
-            for (const line of lines) {
-              const trimmedLine = line.trim();
-              if (!trimmedLine || !trimmedLine.startsWith('data: ')) continue;
-
-              const data = trimmedLine.slice(6);
-              if (data === '[DONE]') {
-                controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
-                console.log(`[Video Editing Chat API] Task ${taskId} - 收到完成信号 [DONE]`);
-                continue;
-              }
-
-              try {
-                const parsed = JSON.parse(data);
-                const content = parsed.choices?.[0]?.delta?.content;
-
-                if (content) {
-                  totalChunks++;
-                  const currentTime = Date.now();
-                  const timeSinceLastChunk = currentTime - lastChunkTime;
-                  lastChunkTime = currentTime;
-
-                  const responseData = { content };
-                  controller.enqueue(
-                    encoder.encode(`data: ${JSON.stringify(responseData)}\n\n`)
-                  );
-
-                  // 每10个数据块记录一次详细日志，避免日志过多
-                  if (totalChunks % 10 === 0 || totalChunks <= 3) {
-                    console.log(`[Video Editing Chat API] Task ${taskId} - 已发送第 ${totalChunks} 个数据块 (间隔 ${timeSinceLastChunk}ms, 内容长度: ${content.length})`);
-                  }
-                }
-              } catch (e) {
-                console.error(`[Video Editing Chat API] Task ${taskId} - SSE 数据解析错误:`, e);
-              }
-            }
+            for (const line of lines) processLine(line);
           }
 
           logResponse(taskId, true);

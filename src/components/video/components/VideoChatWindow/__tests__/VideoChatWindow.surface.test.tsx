@@ -83,3 +83,65 @@ describe('VideoChatWindow — 双形态空态与切换器', () => {
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 });
+
+describe('VideoChatWindow — AI 对话面气泡视图与附件禁用 (AC-R2-03)', () => {
+  const copy = translations['zh-CN'];
+  const at = new Date(0);
+  const withMessages: Conversation = {
+    id: 'c', title: 't', createdAt: at, updatedAt: at,
+    messages: [
+      { id: 'u1', role: 'user', content: '你好', timestamp: at },
+      { id: 'a1', role: 'assistant', content: '你好呀', timestamp: at },
+    ],
+  };
+
+  it('chat 面有消息 → 渲染气泡 data-chat-bubbles，不渲染时间轴节点', () => {
+    const { container } = renderWindow({
+      conversation: withMessages, surface: 'chat', agentMode: false,
+      onSurfaceChange: vi.fn(),
+    });
+    expect(container.querySelector('[data-chat-bubbles]')).not.toBeNull();
+    expect(container.querySelector('.agent-chat-messages')).toBeNull();
+    expect(container.textContent).not.toContain(copy.agentTimeline.userAuthor);
+  });
+
+  it('未传 onConvertMessageToScript 时 chat 面无转换脚本按钮；传了才有', () => {
+    renderWindow({ conversation: withMessages, surface: 'chat', agentMode: false });
+    expect(screen.queryByRole('button', {
+      name: copy.chatMessageBubble.convertToScriptTitle,
+    })).toBeNull();
+    cleanup();
+    renderWindow({ conversation: withMessages, surface: 'chat', agentMode: false,
+      onConvertMessageToScript: vi.fn() });
+    expect(screen.getByRole('button', {
+      name: copy.chatMessageBubble.convertToScriptTitle,
+    })).toBeTruthy();
+  });
+
+  it('agent 面有消息 → 仍渲染 TimelineChatPanel（不渲染 data-chat-bubbles）', () => {
+    const { container } = renderWindow({
+      conversation: withMessages, surface: 'agent', agentMode: true,
+    });
+    expect(container.querySelector('[data-chat-bubbles]')).toBeNull();
+    expect(container.querySelector('.agent-chat-messages')).not.toBeNull();
+  });
+
+  it('chat 面附件按钮 disabled，且 title 为 attachDisabled', () => {
+    renderWindow({ surface: 'chat', agentMode: false });
+    const attach = screen.getByRole('button', {
+      name: copy.agentToolkit.attachDocument,
+    });
+    expect(attach).toBeDisabled();
+    expect(attach.getAttribute('title')).toBe(copy.agentToolkit.attachDisabled);
+  });
+
+  it('chat 面无 [data-agent-composer-tools]，有 Enter 提示；agent 面反之', () => {
+    renderWindow({ surface: 'chat', agentMode: false });
+    expect(document.querySelector('[data-agent-composer-tools]')).toBeNull();
+    expect(screen.getByText(copy.aiChat.enterToSendHint)).toBeTruthy();
+    cleanup();
+    renderWindow({ surface: 'agent', agentMode: true });
+    expect(document.querySelector('[data-agent-composer-tools]')).not.toBeNull();
+    expect(screen.queryByText(copy.aiChat.enterToSendHint)).toBeNull();
+  });
+});

@@ -4092,6 +4092,8 @@ export interface Translations {
   };
   /** 右侧 AI 助手双形态（AI 对话 / Agent 智能体）文案。 */
   assistant: {
+    /** AI 对话面发送失败提示（/api/video-editing-chat 普通分支 catch）。 */
+    chatSendFailed: string;
     surface: { chat: string; agent: string; label: string };
     chatWelcome: {
       title: string; subtitle: string; prompt1: string; prompt2: string; prompt3: string;
@@ -8781,6 +8783,7 @@ export const translations: Record<string, Translations> = {
       },
     },
     assistant: {
+      chatSendFailed: 'Failed to send. Please try again.',
       surface: { chat: 'AI Chat', agent: 'Agent', label: 'Assistant mode' },
       chatWelcome: {
         title: 'What would you like to talk about?',
@@ -13519,6 +13522,7 @@ export const translations: Record<string, Translations> = {
       },
     },
     assistant: {
+      chatSendFailed: '发送失败，请重试',
       surface: { chat: 'AI 对话', agent: 'Agent 智能体', label: '助手形态' },
       chatWelcome: {
         title: '今天想聊什么？',

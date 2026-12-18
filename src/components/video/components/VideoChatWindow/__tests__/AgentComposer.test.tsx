@@ -117,4 +117,12 @@ describe('统一输入卡片', () => {
     expect(screen.getByRole('button', { name: copy.skills })).toBeTruthy();
     expect(screen.getByRole('switch')).toBeTruthy();
   });
+  it('chat 面卡片下方显示 Enter 提示行；agent 面不显示', () => {
+    const hint = translations['zh-CN'].aiChat.enterToSendHint;
+    render(<Harness agentMode={false} />);
+    expect(screen.getByText(hint)).toBeTruthy();
+    cleanup();
+    render(<Harness agentMode />);
+    expect(screen.queryByText(hint)).toBeNull();
+  });
 });

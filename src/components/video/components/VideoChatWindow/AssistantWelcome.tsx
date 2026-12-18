@@ -28,7 +28,7 @@ export default function AssistantWelcome({
   const prompts = [copy.prompt1, copy.prompt2, copy.prompt3];
   return <div className={styles.root}>
     <Image className={styles.mark} src="/brand/ecliptrix-mark.png"
-      width={24} height={24} alt="" aria-hidden="true" />
+      width={48} height={48} alt="" aria-hidden="true" />
     <h2 className={styles.title}>{copy.title}</h2>
     <p className={styles.subtitle}>{copy.subtitle}</p>
     <div className={styles.prompts}>

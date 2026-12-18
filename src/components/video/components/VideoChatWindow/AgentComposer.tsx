@@ -320,6 +320,7 @@ export default function AgentComposer(props: AgentComposerProps) {
         <ComposerActions {...props} context={context} />
         {mode.agentMode && <ComposerToolRow {...props} context={context} />}
       </form>
+      {!mode.agentMode && <p className={styles.enterHint}>{t.aiChat.enterToSendHint}</p>}
       {composer.escArmed && <p role="status" className={styles.hint}>
         {t.agentCollab.escToStop}
       </p>}

@@ -1,20 +1,8 @@
 {
-  "measuredAt": "2026-12-06",
+  "measuredAt": "2026-12-18",
   "method": "translated-twice + no-literal-reference + namespace-not-computed + alias-index (D3)",
-  "ceiling": 124,
+  "ceiling": 113,
   "keys": [
-    {
-      "key": "accessKey",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "accessKeys",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "accessToken",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
     {
       "key": "addFramesToPackInFlight",
       "namespace": "materialsPanel"
@@ -38,18 +26,6 @@
     {
       "key": "analyzingIntent",
       "namespace": "scriptGenerationModal.chatMessageBubble"
-    },
-    {
-      "key": "apiKeys",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "appId",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "appKey",
-      "namespace": "scriptGenerationModal.integrations.field"
     },
     {
       "key": "audioInfoLabel",
@@ -106,18 +82,6 @@
     {
       "key": "createWorkflowFirst",
       "namespace": "scriptGenerationModal.aiChat.chatTypeModal"
-    },
-    {
-      "key": "customModel",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "customProfile",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
-      "key": "defaultModel",
-      "namespace": "scriptGenerationModal.integrations.field"
     },
     {
       "key": "durationFilterLabel",
@@ -364,10 +328,6 @@
       "namespace": "materialsPanel"
     },
     {
-      "key": "resourceId",
-      "namespace": "scriptGenerationModal.integrations.field"
-    },
-    {
       "key": "resultsCount",
       "namespace": "scriptGenerationModal.audioSearchModal"
     },
@@ -466,10 +426,6 @@
     {
       "key": "thinkingInProgress",
       "namespace": "scriptGenerationModal.videoChatWindow"
-    },
-    {
-      "key": "ttsResourceId",
-      "namespace": "scriptGenerationModal.integrations.field"
     },
     {
       "key": "useDesktop",

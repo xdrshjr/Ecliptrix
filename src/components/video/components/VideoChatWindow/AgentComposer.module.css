@@ -15,6 +15,10 @@
   background: var(--card); transition: border-color 150ms;
 }
 .card:focus-within { border-color: var(--primary); }
+.enterHint {
+  margin: 6px 0 0; text-align: center;
+  color: var(--muted-foreground); font-size: 12px; line-height: 16px;
+}
 .textArea {
   display: block; width: 100%; min-height: 44px; max-height: 120px;
   padding: 0 2px; border: 0; border-radius: 0; background: transparent;
