@@ -20,7 +20,7 @@ from app.models import (
 )
 from app.services.local_media_resolver import audio_generated_dir
 from app.services.skillrouter.tts_adapter import cap_tts_concurrency
-from app.services.tts_service import TTSService
+from app.services.tts_service import NARRATION_TAIL_PAD_SECONDS, TTSService
 from app.services.tts_errors import (
     TTSServiceError, make_tts_error, safe_identifier,
 )
@@ -414,6 +414,21 @@ class SentenceTTSService:
         else:
             result = self._concatenate_audio_files_ffmpeg(successful_results, output_filename)
         
+        # 段级旁白尾部静音：整段拼完后追加一次（逐句不加），字幕时间点不动。
+        if result.get("output_path") and NARRATION_TAIL_PAD_SECONDS > 0:
+            if self.tts_service._append_tail_silence(
+                result["output_path"], NARRATION_TAIL_PAD_SECONDS
+            ):
+                result["file_size"] = os.path.getsize(result["output_path"])
+                probed = self.tts_service._get_audio_duration_with_ffmpeg(
+                    result["output_path"]
+                )
+                result["total_duration"] = (
+                    probed if probed is not None
+                    else round(result["total_duration"]
+                               + NARRATION_TAIL_PAD_SECONDS, 3)
+                )
+
         # 直接使用本地URL（文件已保存在 static/audio/generated/ 目录，通过 FastAPI 静态文件挂载提供服务）
         audio_url = f"/api/audio/generated/{output_filename}"
         

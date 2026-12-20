@@ -35,6 +35,11 @@ logger = get_logger(__name__)
 # 是否启用模拟模式（仅用于开发测试，生产环境应设为False）
 MOCK_MODE = getattr(settings, 'tts_mock_mode', False)
 
+# 段级旁白尾部静音垫（秒）：旁白说完后到下一段画面/旁白之间留出呼吸间隔，
+# 避免最后一个字刚出口就被下一段切走。只作用于段级 TTS（convert_text_to_speech）；
+# 逐句合成 convert_text_to_speech_local 默认 0，整段在 sentence_tts_service 拼接后加一次。
+NARRATION_TAIL_PAD_SECONDS = 0.35
+
 
 def cleanup_failed_audio(output_path: str) -> None:
     """仅由拥有本次输出文件的调用者调用，不覆盖首要异常。"""
@@ -309,6 +314,33 @@ class TTSService:
             logger.warning('音频时长探测失败，使用估算时长')
             return None
 
+    def _append_tail_silence(self, audio_path: str, seconds: float) -> bool:
+        """给段级旁白音频末尾追加静音尾垫（原地替换，时长含尾垫）。
+
+        ffmpeg 不可用、MOCK_MODE 或 seconds<=0 时跳过并返回 False，不阻断 TTS。
+        """
+        ffmpeg = self._get_ffmpeg_path()
+        if seconds <= 0 or MOCK_MODE or not ffmpeg:
+            return False
+        temp_path = audio_path + '.pad.mp3'
+        try:
+            subprocess.run(
+                [ffmpeg, '-y', '-i', audio_path,
+                 '-af', f'apad=pad_dur={seconds}',
+                 '-c:a', 'libmp3lame', '-q:a', '4', temp_path],
+                capture_output=True, check=True, timeout=60,
+            )
+            os.replace(temp_path, audio_path)
+            return True
+        except (subprocess.SubprocessError, OSError):
+            logger.warning('语音尾部静音垫追加失败，保留原音频')
+            try:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+            except OSError:
+                pass
+            return False
+
     def _estimate_audio_duration(self, text_length: int, speed_ratio: float = 1.0) -> float:
         """
         估算音频时长（备用方案）
@@ -352,7 +384,8 @@ class TTSService:
     ) -> Dict[str, Any]:
         # 保留既有位置参数；可选持久循环只供工作线程内的存储桥接。
         options = dict(voice_type=voice_type, speed_ratio=speed_ratio,
-                       segment_id=segment_id, task_id=task_id)
+                       segment_id=segment_id, task_id=task_id,
+                       tail_pad=NARRATION_TAIL_PAD_SECONDS)
         result = self._convert_audio(text, options, retries=3)
         return self._store_audio_result(result, storage_loop)
 
@@ -363,9 +396,10 @@ class TTSService:
         segment_id: Optional[str] = None, task_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         # 句子服务负责外层调度与重试，保持兼容签名且此处仅合成一次。
+        # 逐句不加尾垫（tail_pad=0），整段在 sentence_tts_service 拼接后统一加一次。
         options = dict(voice_type=voice_type, speed_ratio=speed_ratio,
                        segment_id=segment_id, task_id=task_id,
-                       output_path=output_path)
+                       output_path=output_path, tail_pad=0.0)
         result = self._convert_audio(text, options, retries=1)
         result.pop('_attempts', None)
         result['local_only'] = True
@@ -391,6 +425,9 @@ class TTSService:
         attempts = self._synthesize_with_retries(text, output_path,
                                                 options, retries)
         try:
+            tail_pad = options.get('tail_pad') or 0
+            if tail_pad > 0:
+                self._append_tail_silence(output_path, tail_pad)
             file_size = os.path.getsize(output_path)
             with open(output_path, 'rb') as audio:
                 if file_size == 0 or not audio.read(1):

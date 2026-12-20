@@ -27,8 +27,8 @@ const SIZE_MAP: Record<string, string> = {
 
 const parameters = Type.Object({
   prompt: Type.String({ description: 'Image description (supports Chinese and English)' }),
-  width: Type.Optional(Type.Number({ description: 'Image width in pixels; omit to let the provider pick its default size' })),
-  height: Type.Optional(Type.Number({ description: 'Image height in pixels; omit to let the provider pick its default size' })),
+  width: Type.Optional(Type.Number({ description: 'Width px; omit = provider default' })),
+  height: Type.Optional(Type.Number({ description: 'Height px; omit = provider default' })),
   count: Type.Optional(Type.Number({ description: 'Number of images to generate (1-4, default: 1)' })),
   style: Type.Optional(Type.String({ description: 'Style hint to append to the prompt' })),
   autoAddToTimeline: Type.Optional(

@@ -356,7 +356,7 @@ export function formatCoreToolkit(
   lines.push('## 核心工作流工具');
   lines.push('');
   lines.push(
-    '以下工具已经默认注册在 Agent 工具集中。**任何一轮对话**你都可以直接调用，不需要先调用 explore_tools。'
+    '以下工具已默认注册，**任何一轮**都可直接调用，无需先 explore_tools。'
   );
 
   for (const name of CORE_TOOLKIT_TOOL_NAMES) {
@@ -769,9 +769,10 @@ ${sourcingRule}
 
   const hardConstraints = `## ⚠️ 强制约束：视频轨道时长规则
 - **[HARD CONSTRAINT] 视频轨道必须是最长的轨道**：视频末端 >= 音频/字幕末端。
-- 明确时长只能由用户修改：按 TTS 实测在目标内调脚本、语速、镜头和字幕，不留尾；audio_gap 仅查独立音轨，原声/留白可说明，不为消警告延长总长。
+- 明确时长只能由用户修改：按 TTS 实测（已含尾垫）在目标内调脚本、语速、镜头和字幕；不为消警告延长总长。
 - 多个视频片段首尾相连，不留空隙。
-- 所有轨道编辑后调用 get_timeline 查 constraintCheck，确认约束满足。
+- **旁白切换留缓冲**：旁白 TTS 时长已含 0.35s 尾静音；画面按旁白时长(≥)裁剪，勿裁到语音终点或再加尾垫；固定总时长时尾垫先从预算扣。
+- 轨道编辑后查 get_timeline 的 constraintCheck。
 
 ## ⚠️ 强制约束：同轨不可重叠（反思-修复闭环）
 - **[HARD CONSTRAINT] 同一轨道任意两个片段的区间不得重叠**。

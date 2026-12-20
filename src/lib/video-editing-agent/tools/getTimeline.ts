@@ -53,7 +53,7 @@ export function createGetTimelineTool(context: ToolContext): AgentTool<typeof pa
     label: 'Get Timeline',
     description:
       'Get the current timeline state including all tracks, clips, and their properties (IDs, timing, volume). Returns the clip and track IDs needed by other tools (trim_clip, delete_clip, move_clip, resize_clip, add_to_track). ' +
-      'Each track reports locked / muted / visible. Each clip reports kind (video, image, audio or subtitle), plus text (subtitles), audioDetached, transitionIn / transitionOut, cameraMotion (presetId/mode/intensity/easing, plus startOffset/duration window and optional keyframes) and opacity when set. ' +
+      'Each track reports locked / muted / visible. Each clip reports kind (video, image, audio or subtitle), plus text (subtitles), audioDetached, transitionIn / transitionOut, cameraMotion (presetId/mode/intensity/easing, startOffset/duration, keyframes) and opacity when set. ' +
       'overlapCheck marks overlaps auto_fix_overlaps cannot repair (subtitle or locked tracks) with autoFixable=false.',
     parameters,
 

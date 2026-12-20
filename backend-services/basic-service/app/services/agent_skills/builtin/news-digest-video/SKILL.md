@@ -16,7 +16,7 @@ requires: [web]
    - 候选带 `unsupported_reason`（HLS/DASH/DRM）的视频存不下来：改用该页的真实图片。
    - 只有浏览器整段不可用、被登录墙挡住、或原页确实没有图时，才退到 `fetch_web_image` / `download_web_media`，并给 `fallback_reason`。
    - 授权不明的网络素材必须提醒用户。
-6. 上轨：配图是静图，先 `use_skill('still-to-clip')` 把它们转成视频镜头；再用 `add_to_track` 把视频画面与旁白放上轨道，最后 `check_timeline` 修复阻断项。
+6. 上轨：配图是静图，先 `use_skill('still-to-clip')` 把它们转成视频镜头；再用 `add_to_track` 把视频画面与旁白放上轨道（旁白时长已含约 0.35s 尾静音，画面按旁白返回时长裁剪，别裁到语音结束点、别再加尾垫），最后 `check_timeline` 修复阻断项。
 7. 来源：调用 `build_credits` 生成来源与授权清单，并告诉用户清单位置。
 
 注意：联网能力未开启时，如实告诉用户并改用本地素材与用户提供的稿子；不要编造来源。若最终仍用了库存图替代原页素材，在收尾消息里明确说明「哪几条是原页素材、哪几条是库存替代」。

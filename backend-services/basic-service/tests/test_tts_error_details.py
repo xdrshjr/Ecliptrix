@@ -585,3 +585,65 @@ def test_sync_tts_storage_does_not_enqueue_on_a_temporary_loop(
     assert result['audio_url'] == '/api/storage/files/audio/test.mp3'
     assert not queue._tasks
     assert loops == []
+
+
+def _make_mp3(path, seconds=0.5):
+    """用 ffmpeg 生成一个纯音 mp3，保证测试不依赖外部音频文件。"""
+    import shutil
+    import subprocess
+    ffmpeg = shutil.which('ffmpeg')
+    if not ffmpeg:
+        pytest.skip('ffmpeg not on PATH')
+    subprocess.run(
+        [ffmpeg, '-y', '-f', 'lavfi', '-i',
+         f'sine=frequency=440:duration={seconds}', '-c:a', 'libmp3lame',
+         '-q:a', '4', str(path)],
+        capture_output=True, check=True)
+
+
+def test_segment_tts_tail_silence_increases_duration(synthesis, monkeypatch):
+    """段级 TTS 默认尾垫 0.35s：_append_tail_silence 后时长增量 ≈ 0.35。
+
+    夹具把 _get_audio_duration_with_ffmpeg 猴补成常量，所以这里直接用真实
+    ffprobe 测时长，不走被 mock 的方法。
+    """
+    import shutil
+    import subprocess
+    service, _ = synthesis
+    if not (shutil.which('ffmpeg') and shutil.which('ffprobe')):
+        pytest.skip('ffmpeg/ffprobe not on PATH')
+    target = Path(service.audio_dir) / 'tail-pad.mp3'
+    _make_mp3(target, 0.5)
+
+    def probe(path):
+        out = subprocess.run(
+            ['ffprobe', '-v', 'quiet', '-show_entries',
+             'format=duration', '-of', 'csv=p=0', str(path)],
+            capture_output=True, text=True, check=True)
+        return float(out.stdout.strip())
+
+    before = probe(target)
+    monkeypatch.setattr(service, '_get_ffmpeg_path', Mock(return_value='ffmpeg'))
+    added = service._append_tail_silence(str(target), 0.35)
+    assert added is True
+    after = probe(target)
+    assert 0.30 <= (after - before) <= 0.40
+
+
+def test_tail_silence_skipped_when_ffmpeg_unavailable(synthesis):
+    """ffmpeg 不可用时不改音频字节（夹具已把 _get_ffmpeg_path 设为 None）。"""
+    service, _ = synthesis
+    target = Path(service.audio_dir) / 'no-ffmpeg.mp3'
+    target.write_bytes(b'keep-raw-bytes')
+    assert service._append_tail_silence(str(target), 0.35) is False
+    assert target.read_bytes() == b'keep-raw-bytes'
+
+
+def test_tail_silence_skipped_in_mock_mode(synthesis, monkeypatch):
+    """MOCK_MODE 下不追加尾垫。"""
+    service, _ = synthesis
+    monkeypatch.setattr(service_module, 'MOCK_MODE', True)
+    target = Path(service.audio_dir) / 'mock.mp3'
+    target.write_bytes(b'keep-raw-bytes')
+    assert service._append_tail_silence(str(target), 0.35) is False
+    assert target.read_bytes() == b'keep-raw-bytes'
