@@ -66,29 +66,6 @@ import { trapTabKey } from '@/components/ui/focusTrap';
 import { canApplyCameraMotion } from '../playback/camera/eligibility';
 import type { CameraMotion } from '../playback/camera';
 
-// ---------------------------------------------------------------------------
-// Inline throttle (avoids lodash dependency)
-// ---------------------------------------------------------------------------
-function throttle<T extends (...args: any[]) => void>(fn: T, ms: number): T {
-  let lastCall = 0;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  return ((...args: any[]) => {
-    const now = Date.now();
-    const remaining = ms - (now - lastCall);
-    if (remaining <= 0) {
-      if (timer) { clearTimeout(timer); timer = null; }
-      lastCall = now;
-      fn(...args);
-    } else if (!timer) {
-      timer = setTimeout(() => {
-        lastCall = Date.now();
-        timer = null;
-        fn(...args);
-      }, remaining);
-    }
-  }) as T;
-}
-
 /** Store → the legacy `TimelineState` shape the owner's callbacks consume. */
 function toTimelineState(state: TimelineStore): TimelineState {
   return {
@@ -350,9 +327,11 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
   // ---------------------------------------------------------------------------
   // Store selectors
   // ---------------------------------------------------------------------------
-  const { isDragging, isResizing, isInteracting } = useTimelineStore(
-    useShallow((state) => ({ isDragging: state.isDragging, isResizing: state.isResizing, isInteracting: state.isInteracting })),
-  );
+  // Only `isInteracting` drives panel-level work (the global pointer listeners
+  // and the shortcut gate). `isDragging` / `isResizing` were never read here,
+  // and subscribing to them re-rendered the whole panel each time a gesture
+  // crossed the drag threshold (the panel-side counterpart of B1b).
+  const isInteracting = useTimelineStore((state) => state.isInteracting);
   const externalEditLock = useTimelineStore((state) => state.externalEditLock);
   // audit #21: how many clips actually sit on the timeline right now.
   const clipCount = useTimelineStore((state) =>
@@ -492,6 +471,16 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
   // ---------------------------------------------------------------------------
   useEffect(() => {
     const unsub = useTimelineStore.subscribe((state) => {
+      // A1: while a gesture is in flight — press to release, including the
+      // pre-threshold detecting phase and the commit phase — nothing the owner
+      // needs has changed yet: the drag preview is view state, and the commit
+      // that does write `tracks` runs while `isInteracting` is still true.
+      // Serializing the whole timeline on every pointer move just to compare it
+      // with the last emit cost ~2.5 ms + 0.4 MB per move at 400 clips (GC
+      // pauses included). The single `isInteracting: false` set after the commit
+      // (COMMIT_COMPLETE → idle) runs the real compare against the final tracks,
+      // so no shape change is ever lost.
+      if (state.isInteracting) return;
       // Build a TimelineState-shaped object for legacy callbacks
       const ts = toTimelineState(state);
       // Suppress emits whose timeline-shape is byte-identical to the last
@@ -560,7 +549,7 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
   }, [externalTimelineState, externalTimelineUpdateId, resyncOwnerFromStore, showError, showWarning, t]);
 
   // ---------------------------------------------------------------------------
-  // Global pointer event listeners for drag (throttled at 16ms)
+  // Global pointer event listeners for drag (rAF-coalesced, latest position wins)
   // ---------------------------------------------------------------------------
   // Initial pointer-down position (and lane scroll) for the delta calculation
   const dragStartXRef = useRef(0);
@@ -608,7 +597,31 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
         targetTrackId: trackIdAt(clientX, clientY),
       });
     };
-    const handlePointerMove = throttle((e: PointerEvent) => sendMove(e.clientX, e.clientY), 16);
+    // C1: coalesce pointer moves onto the next animation frame, always sending
+    // the LATEST position. The old fixed-interval throttle delivered the FIRST
+    // event of each window, so the preview sat one window (~16 ms) behind the
+    // cursor even when every frame rendered on time.
+    let pendingFrame: number | null = null;
+    let pendingPointer: { clientX: number; clientY: number } | null = null;
+    const cancelPendingMove = () => {
+      if (pendingFrame !== null) {
+        cancelAnimationFrame(pendingFrame);
+        pendingFrame = null;
+      }
+      pendingPointer = null;
+    };
+    const handlePointerMove = (e: PointerEvent) => {
+      lastPointer = { clientX: e.clientX, clientY: e.clientY };
+      pendingPointer = lastPointer;
+      if (pendingFrame === null) {
+        pendingFrame = requestAnimationFrame(() => {
+          pendingFrame = null;
+          const pointer = pendingPointer;
+          pendingPointer = null;
+          if (pointer) sendMove(pointer.clientX, pointer.clientY);
+        });
+      }
+    };
     // A scroll under a still pointer re-sends the move so the clip follows the cursor.
     const handleLaneScroll = () => {
       // Vertical scrolling of the lane list moves the rows under a still
@@ -618,16 +631,39 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (scrollOffsetSincePress() !== 0) sendMove(e.clientX, e.clientY);
+      // A queued frame would land AFTER the release and could nudge the next
+      // gesture.
+      cancelPendingMove();
+      const releasedTrackId = trackIdAt(e.clientX, e.clientY);
+      const state = useTimelineStore.getState();
+      // C2: apply the release point as the final POINTER_MOVE so the commit
+      // lands where the pointer really let go instead of at the last preview
+      // slot (the "jumps a step on release" feel). Only once the gesture has
+      // passed the threshold (isDragging || isResizing, NOT isInteracting):
+      // a move sent while still `detecting` would turn a plain click into a
+      // drag. Outside any lane the previous target is kept, because the
+      // machine's null fallback is the source track — that would turn a
+      // cross-track drop released just outside a lane into a same-track one.
+      if (state.isDragging || state.isResizing) {
+        const currentTarget = state._dragActor?.getSnapshot().context.targetTrackId ?? null;
+        useTimelineStore.getState().updateDrag({
+          type: 'POINTER_MOVE',
+          clientX: e.clientX,
+          clientY: e.clientY,
+          deltaX: e.clientX - dragStartXRef.current + scrollOffsetSincePress(),
+          deltaY: e.clientY - dragStartYRef.current,
+          targetTrackId: releasedTrackId ?? currentTarget,
+        });
+      }
       // Fix D: re-hit-test the track under the release point so the commit
-      // targets where the user actually let go, not the last (throttled and
-      // possibly stale) POINTER_MOVE target (analysis §3.3). Null when released
-      // outside any lane — the machine then keeps the last move target.
+      // targets where the user actually let go, not the last (possibly stale)
+      // POINTER_MOVE target (analysis §3.3). Null when released outside any
+      // lane — the machine then keeps the last move target.
       useTimelineStore.getState().endDrag({
         type: 'POINTER_UP',
         clientX: e.clientX,
         clientY: e.clientY,
-        targetTrackId: trackIdAt(e.clientX, e.clientY),
+        targetTrackId: releasedTrackId,
       });
     };
 
@@ -652,6 +688,7 @@ const TimelinePanel = React.forwardRef<TimelinePanelHandle, TimelinePanelProps>(
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      cancelPendingMove();
       laneEl?.removeEventListener('scroll', handleLaneScroll);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);

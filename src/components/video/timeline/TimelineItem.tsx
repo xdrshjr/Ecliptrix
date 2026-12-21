@@ -244,18 +244,24 @@ const TimelineItem: React.FC<TimelineItemProps> = ({
   // ---------------------------------------------------------------------------
 
   const isSelected = useTimelineStore(s => s.selectedItems.includes(item.id));
-  const isDragging = useTimelineStore(s => s.isDragging);
-  const isResizing = useTimelineStore(s => s.isResizing);
   // From press to release, including the pre-threshold detecting phase.
   const isInteracting = useTimelineStore(s => s.isInteracting);
+  // B1b: per-item drag/resize — a global `isDragging` subscription re-rendered
+  // every clip on the track the moment ANY clip crossed the drag threshold.
+  // "this clip is being dragged" is exactly `isDragging && dragPreview?.itemId === item.id`.
+  const isThisItemDragging = useTimelineStore(s => s.isDragging && s.dragPreview?.itemId === item.id);
+  const isThisItemResizing = useTimelineStore(s => s.isResizing && s.dragPreview?.itemId === item.id);
   const dragPreview = useTimelineStore(s =>
     s.dragPreview?.itemId === item.id ? s.dragPreview : null,
   );
   // True when THIS item is the swap target the drag preview is parked on.
   const isSwapTarget = useTimelineStore(s => s.swapTargetItemId === item.id);
-  // True when any swap target is active (regardless of which item); used by
-  // the dragged item itself to fade out so the target is more readable.
-  const hasActiveSwapTarget = useTimelineStore(s => s.swapTargetItemId !== null);
+  // B1: the fade only applies to the dragged item, so only it subscribes to
+  // "a swap target exists". Before, all N clips watched the boolean, and each
+  // flip while crossing a neighbour's middle band re-rendered the whole track.
+  const hasActiveSwapTarget = useTimelineStore(s =>
+    s.dragPreview?.itemId === item.id && s.swapTargetItemId !== null,
+  );
   const editingSubtitleId = useTimelineStore(s => s.editingSubtitleId);
   const zoomLevel = useTimelineStore(s => s.zoomLevel);
   // Active editing tool — when 'cut', a click splits this clip at the cursor.
@@ -299,9 +305,6 @@ const TimelineItem: React.FC<TimelineItemProps> = ({
   const effectiveDuration = dragPreview ? dragPreview.duration : item.duration;
   const left = effectiveStartTime * pixelsPerSecond;
   const width = effectiveDuration * pixelsPerSecond;
-
-  const isThisItemDragging = isDragging && dragPreview !== null;
-  const isThisItemResizing = isResizing && dragPreview !== null;
 
   // ---------------------------------------------------------------------------
   // Filmstrip (spec 03 §2.4): zoom-aware multi-frame tiling for video clips.
