@@ -41,8 +41,9 @@ FFmpeg 导出成片。
 
 它以单个 Electron 桌面应用的形式交付：主进程拉起本地 FastAPI 后端（SQLite）与
 Next.js 15 standalone 服务，两者只监听 `127.0.0.1`，窗口加载本地页面。数据库、
-素材库、生成的音频和工程文件都留在你自己的磁盘上。没有账号、没有登录、没有订阅、
-也没有需要部署的服务器 —— 启动即进入剪辑工作区。
+素材库、生成的音频和工程文件都留在你自己的磁盘上。默认没有账号、没有登录、没有订阅、
+也没有需要部署的服务器 —— 启动即进入剪辑工作区（本地单机模式）；如需账号登录，
+可在 `desktop-config.json` 中设置 `auth.accountServerUrl` 接入可选的账号服务器。
 
 它**不是**托管型 SaaS，也**不是**云端渲染器。它是一个采用 ISC 许可证的开源方案，
 面向希望素材、脚本和模型密钥都留在自己手里的创作者。
@@ -55,7 +56,7 @@ Next.js 15 standalone 服务，两者只监听 `127.0.0.1`，窗口加载本地�
 | **形态** | Windows 10/11 x64 桌面安装包（NSIS，`electron-builder`） |
 | **运行结构** | Electron 33 外壳 + Next.js 15 渲染进程 + 本地 FastAPI 服务 |
 | **数据位置** | 本地 SQLite 文件 + 本地文件系统（`%APPDATA%\Ecliptrix`）；不上传给我们 |
-| **账号体系** | 无。单一本地使用者，无登录、无 RBAC |
+| **账号体系** | 默认本地单机模式（无登录、无 RBAC）；可选账号服务器（`auth.accountServerUrl`） |
 | **模型接入** | 任意 OpenAI 兼容 LLM 端点（Qwen、Claude、GPT、GLM、DeepSeek 等），按功能槽位独立配置 |
 | **媒体引擎** | FFmpeg + OpenCV，纯 CPU —— 不需要显卡 |
 | **界面语言** | 中文 + English |

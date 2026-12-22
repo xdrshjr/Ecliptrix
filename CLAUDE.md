@@ -318,8 +318,8 @@ Three invariants — breaking one is a defect, not a refactor:
 
 ```bash
 # from desktop/
-npm run test:auth                     # 7 suites / 134 checks, pure node, no Electron
-node scripts/auth-smoke.js            # 20 end-to-end assertions against a fake account server
+npm run test:auth                     # 7 suites / 143 checks, pure node, no Electron
+node scripts/auth-smoke.js            # 22 end-to-end assertions against a fake account server
 ECLIPTRIX_AUTH_GATE=off npm run dev   # emergency valve: gate disabled, red strip
 ```
 

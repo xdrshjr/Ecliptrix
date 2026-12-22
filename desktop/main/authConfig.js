@@ -158,6 +158,44 @@ function resolveServerUrl({ auth, env, isDev }) {
 }
 
 /**
+ * Was a non-empty URL rejected by `normaliseServerUrl` (http on a remote host,
+ * unparseable value, ...)? A rejection is a configuration error and must stay
+ * visible to the policy layer: "no URL configured" is local mode, "a URL was
+ * given but is unusable" is not.
+ *
+ * @param {{ auth: object, env: Record<string, string|undefined>, isDev: boolean }} input
+ * @returns {boolean}
+ */
+function isServerUrlRejected({ auth, env, isDev }) {
+  const configured = normaliseServerUrl(String((auth && auth.accountServerUrl) || '').trim(), isDev)
+  const overrideRaw = String((env && env.ACCOUNT_SERVER_URL) || '').trim()
+  const overridden = overrideRaw ? normaliseServerUrl(overrideRaw, isDev) : ''
+  return configured === null || overridden === null
+}
+
+/**
+ * Compose the environment the identity gate reads.
+ *
+ * Inherited `process.env` (an operator's explicit `ECLIPTRIX_AUTH_GATE=off`
+ * emergency valve or `ACCOUNT_SERVER_URL`) wins over the bundled
+ * `userData/.env` snapshot; the snapshot still fills any key the inherited
+ * environment leaves unset. Dev only reads the inherited environment so a
+ * packaged `.env` cannot flip the gate on in `desktop/ npm run dev`.
+ *
+ * @param {{ processEnv?: Record<string, string|undefined>, userEnv?: Record<string, string|undefined>, isDev?: boolean }} input
+ * @returns {Record<string, string|undefined>}
+ */
+function mergeGateEnv({ processEnv, userEnv, isDev }) {
+  const inherited = processEnv || {}
+  if (isDev) return { ...inherited }
+  const merged = { ...(userEnv || {}) }
+  for (const [key, value] of Object.entries(inherited)) {
+    if (value !== undefined) merged[key] = value
+  }
+  return merged
+}
+
+/**
  * Build the `AuthConfig` consumed by the policy, store, client and controller.
  *
  * @param {{
@@ -186,11 +224,12 @@ function readAuthConfig(input) {
   const auth = rootConfig.auth && typeof rootConfig.auth === 'object' ? rootConfig.auth : {}
   const environment = env || {}
   const serverUrl = resolveServerUrl({ auth, env: environment, isDev })
+  const serverUrlRejected = isServerUrlRejected({ auth, env: environment, isDev })
 
-  if (auth.accountServerUrl && serverUrl === DEFAULT_SERVER_URL && logger) {
+  if (serverUrlRejected && logger) {
     logger.warn(
       'auth',
-      'auth.accountServerUrl rejected (need https://, or http:// on loopback/dev) — treated as unconfigured',
+      'account server URL rejected (need https://, or http:// on loopback/dev) — configuration error',
     )
   }
 
@@ -201,6 +240,7 @@ function readAuthConfig(input) {
 
   return {
     serverUrl,
+    serverUrlRejected,
     graceDays: clampInt(graceSource, DEFAULT_GRACE_DAYS, MIN_GRACE_DAYS, MAX_GRACE_DAYS),
     loginTimeoutMs: DEFAULT_LOGIN_TIMEOUT_MS,
     probeTimeoutMs: DEFAULT_PROBE_TIMEOUT_MS,
@@ -221,6 +261,7 @@ module.exports = {
   deriveDeviceKey,
   resolveGate,
   isGateDisabledByEnv,
+  mergeGateEnv,
   normaliseServerUrl,
   normaliseLocalAdmin,
   clampInt,

@@ -23,7 +23,7 @@ import { parseApiTimestamp } from '@/lib/apiTime';
 export type AuthState = 'booting' | 'unauthenticated' | 'authenticated' | 'blocked';
 
 /** How the current identity was established. */
-export type AuthSource = 'server' | 'offline-cache' | 'local-root' | 'gate-disabled';
+export type AuthSource = 'server' | 'offline-cache' | 'local-root' | 'gate-disabled' | 'local-mode';
 
 /** Why the renderer is showing a login screen / blocker instead of the app. */
 export type AuthReason =

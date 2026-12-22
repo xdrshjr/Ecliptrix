@@ -18,7 +18,7 @@ const { APP_ICON_PATH, resolveAppUserModelId } = require('./appIcon')
 const { registerWindowControlIpc } = require('./windowControls')
 const { resolveBrowserHostCwd } = require('./browserHostPaths')
 const { probeSystemProxy } = require('./proxyProbe')
-const { readAuthConfig } = require('./authConfig')
+const { readAuthConfig, mergeGateEnv } = require('./authConfig')
 const { createSessionStore } = require('./authSessionStore')
 const { createAccountClient } = require('./authHttp')
 const { createAuthController } = require('./authController')
@@ -276,8 +276,10 @@ function startIdentityGate({ config, attemptsPath }) {
     broadcast: broadcastAuthStatus,
     openExternal: (url) => shell.openExternal(url),
   })
-  if (!authConfig.serverUrl) {
-    state.logger.warn('auth', 'auth.accountServerUrl is empty — the gate will report server-not-configured (break-glass login still works)')
+  if (!authConfig.serverUrl && authConfig.serverUrlRejected) {
+    state.logger.warn('auth', 'account server URL rejected — the gate will report server-not-configured (break-glass login still works)')
+  } else if (!authConfig.serverUrl) {
+    state.logger.info('auth', 'auth.accountServerUrl is empty — running in local mode (single-user, no account server)')
   }
   if (!authConfig.gateEnabled) {
     state.logger.warn('auth', 'identity gate disabled (dev default or ECLIPTRIX_AUTH_GATE=off) — every user is let through')
@@ -294,14 +296,16 @@ function startIdentityGate({ config, attemptsPath }) {
  *
  * Packaged builds merge the `userData/.env` snapshot, which is what makes
  * `ACCOUNT_SERVER_URL` an *optional* override and keeps `desktop-config.json`
- * authoritative (P0-1). Dev reads only the inherited environment so a packaged
- * `.env` in the developer's %APPDATA% cannot flip `ECLIPTRIX_AUTH_GATE` on.
+ * authoritative (P0-1). Inherited `process.env` wins over the bundled snapshot
+ * (an operator's explicit `ECLIPTRIX_AUTH_GATE=off` or `ACCOUNT_SERVER_URL` must
+ * not be overridden by the shipped template). Dev reads only the inherited
+ * environment so a packaged `.env` in the developer's %APPDATA% cannot flip
+ * `ECLIPTRIX_AUTH_GATE` on.
  *
  * @returns {Record<string, string|undefined>}
  */
 function gateEnv() {
-  if (isDev) return { ...process.env }
-  return { ...process.env, ...(state.userEnv || {}) }
+  return mergeGateEnv({ processEnv: process.env, userEnv: state.userEnv, isDev })
 }
 
 /**

@@ -44,9 +44,11 @@ timeline — then exports the finished cut with FFmpeg.
 It ships as a single Electron desktop app: the main process launches a local FastAPI
 backend (SQLite) and a Next.js 15 standalone server, both bound to `127.0.0.1`, and
 the window loads that local page. The database, the media library, the generated
-audio and the project files all stay on your disk. There is no account, no login,
-no subscription and no server to deploy — the app opens straight into the editing
-workspace.
+audio and the project files all stay on your disk. By default there is no account,
+no login, no subscription and no server to deploy: the app opens straight into the
+editing workspace in local single-user mode. An optional account server (the bundled
+`webserver/`) can be connected by setting `auth.accountServerUrl` in
+`desktop-config.json`.
 
 It is **not** a hosted SaaS and it is **not** a cloud renderer. It is an open-source
 (ISC) alternative to closed AI video editors for people who want their footage,
@@ -60,7 +62,7 @@ scripts and model keys to remain theirs.
 | **Form factor** | Windows 10/11 x64 desktop app (NSIS installer, `electron-builder`) |
 | **Runs on** | Electron 33 shell + Next.js 15 renderer + local FastAPI service |
 | **Data location** | Local SQLite file + local filesystem (`%APPDATA%\Ecliptrix`); nothing uploaded to us |
-| **Accounts** | None. Single local owner, no login, no RBAC |
+| **Accounts** | Local single-user mode by default (no login, no RBAC). Optional account server via `auth.accountServerUrl` |
 | **AI models** | Any OpenAI-compatible LLM endpoint (Qwen, Claude, GPT, GLM, DeepSeek, …) in separate slots |
 | **Media engine** | FFmpeg + OpenCV, CPU only — no GPU required |
 | **Languages** | English + Chinese UI |

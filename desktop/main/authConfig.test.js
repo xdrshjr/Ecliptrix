@@ -9,6 +9,7 @@ const {
   deriveDeviceKey,
   resolveGate,
   isGateDisabledByEnv,
+  mergeGateEnv,
   DEFAULT_GRACE_DAYS,
 } = require('./authConfig')
 
@@ -41,6 +42,7 @@ async function run() {
   test('defaults: no server url, 7 grace days, gate on when packaged', () => {
     const config = build()
     assert.strictEqual(config.serverUrl, '')
+    assert.strictEqual(config.serverUrlRejected, false)
     assert.strictEqual(config.graceDays, DEFAULT_GRACE_DAYS)
     assert.strictEqual(config.gateEnabled, true)
     assert.strictEqual(config.appVersion, '1.0.1')
@@ -86,6 +88,119 @@ async function run() {
   test('plain http is rejected for a remote host', () => {
     const config = build({ config: { auth: { accountServerUrl: 'http://id.ecliptrix.app' } } })
     assert.strictEqual(config.serverUrl, '')
+    assert.strictEqual(config.serverUrlRejected, true)
+  })
+
+  test('a rejected env override still marks serverUrlRejected while a valid config stays effective', () => {
+    const config = build({
+      config: { auth: { accountServerUrl: 'https://id.ecliptrix.app' } },
+      env: { ACCOUNT_SERVER_URL: 'http://remote.example.com' },
+    })
+    assert.strictEqual(config.serverUrl, 'https://id.ecliptrix.app')
+    assert.strictEqual(config.serverUrlRejected, true)
+  })
+
+  test('an empty config with a rejected env override is rejected, not unconfigured', () => {
+    const config = build({ env: { ACCOUNT_SERVER_URL: 'not-a-url' } })
+    assert.strictEqual(config.serverUrl, '')
+    assert.strictEqual(config.serverUrlRejected, true)
+  })
+
+  test('mergeGateEnv: inherited process.env wins over the bundled .env snapshot', () => {
+    const merged = mergeGateEnv({
+      processEnv: { ECLIPTRIX_AUTH_GATE: 'off', ACCOUNT_SERVER_URL: 'https://from-host.example.com' },
+      userEnv: { ECLIPTRIX_AUTH_GATE: 'on', ACCOUNT_SERVER_URL: '', LLM_API_KEY: 'from-template' },
+      isDev: false,
+    })
+    assert.strictEqual(merged.ECLIPTRIX_AUTH_GATE, 'off')
+    assert.strictEqual(merged.ACCOUNT_SERVER_URL, 'https://from-host.example.com')
+    assert.strictEqual(merged.LLM_API_KEY, 'from-template', 'the snapshot still fills unset keys')
+    assert.strictEqual(merged.UNSET_KEY, undefined)
+  })
+
+  test('mergeGateEnv: the snapshot applies when the inherited env leaves the key unset', () => {
+    const merged = mergeGateEnv({
+      processEnv: {},
+      userEnv: { ECLIPTRIX_AUTH_GATE: 'on', ACCOUNT_SERVER_URL: '' },
+      isDev: false,
+    })
+    assert.strictEqual(merged.ECLIPTRIX_AUTH_GATE, 'on')
+    assert.strictEqual(merged.ACCOUNT_SERVER_URL, '')
+  })
+
+  test('mergeGateEnv: dev reads only the inherited environment', () => {
+    const merged = mergeGateEnv({
+      processEnv: {},
+      userEnv: { ECLIPTRIX_AUTH_GATE: 'on' },
+      isDev: true,
+    })
+    assert.strictEqual(merged.ECLIPTRIX_AUTH_GATE, undefined)
+  })
+
+  test('fresh userData first launch → authenticated / local-mode (never blocked)', () => {
+    const os = require('os')
+    const path = require('path')
+    const fs = require('fs')
+    const { initUserData } = require('./config')
+    const { decideStartup } = require('./authPolicy')
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ecliptrix-fresh-'))
+    try {
+      const { config: rootConfig } = initUserData({
+        userDataPath: tmp,
+        appVersion: '1.0.1',
+        envTemplatePath: path.resolve(__dirname, '../scripts/env.template.desktop'),
+      })
+      const authConfig = readAuthConfig({
+        config: rootConfig,
+        env: mergeGateEnv({ processEnv: {}, userEnv: {}, isDev: false }),
+        isDev: false,
+        userDataPath: tmp,
+        hostname: 'FRESH-HOST',
+        appVersion: '1.0.1',
+      })
+      assert.strictEqual(authConfig.serverUrl, '')
+      assert.strictEqual(authConfig.serverUrlRejected, false)
+      const decision = decideStartup({ session: null, now: Date.now(), config: authConfig, heartbeat: null })
+      assert.strictEqual(decision.state, 'authenticated')
+      assert.strictEqual(decision.source, 'local-mode')
+      assert.notStrictEqual(decision.state, 'blocked')
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  test('half-written auth object (upgrade) → authenticated / local-mode, not blocked', () => {
+    const os = require('os')
+    const path = require('path')
+    const fs = require('fs')
+    const { initUserData } = require('./config')
+    const { decideStartup } = require('./authPolicy')
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ecliptrix-upgrade-'))
+    try {
+      fs.writeFileSync(
+        path.join(tmp, 'desktop-config.json'),
+        JSON.stringify({ schemaVersion: 1, auth: { offlineGraceDays: 3 } }),
+      )
+      const { config: rootConfig } = initUserData({
+        userDataPath: tmp,
+        appVersion: '1.0.1',
+        envTemplatePath: path.resolve(__dirname, '../scripts/env.template.desktop'),
+      })
+      const authConfig = readAuthConfig({
+        config: rootConfig,
+        env: {},
+        isDev: false,
+        userDataPath: tmp,
+        hostname: 'UPGRADE-HOST',
+        appVersion: '1.0.1',
+      })
+      assert.strictEqual(authConfig.serverUrlRejected, false)
+      const decision = decideStartup({ session: null, now: Date.now(), config: authConfig, heartbeat: null })
+      assert.strictEqual(decision.state, 'authenticated')
+      assert.strictEqual(decision.source, 'local-mode')
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
   })
 
   test('plain http is accepted for loopback', () => {

@@ -79,17 +79,36 @@ async function run() {
     assert.strictEqual(result.reason, null)
   })
 
-  test('row 2: no server url → blocked / server-not-configured (v2 row)', () => {
+  test('row 2a: no server url and not rejected → authenticated / local-mode', () => {
     const result = decideStartup({
       session: session(),
       now: NOW,
-      config: config({ serverUrl: '' }),
+      config: config({ serverUrl: '', serverUrlRejected: false }),
+      heartbeat: { status: 'network' },
+    })
+    assert.strictEqual(result.state, 'authenticated')
+    assert.strictEqual(result.source, 'local-mode')
+    assert.strictEqual(result.reason, null)
+    assert.strictEqual(clearsSession(result.reason), false, 'session file is kept')
+  })
+
+  test('row 2b: a rejected server url → blocked / server-not-configured', () => {
+    const result = decideStartup({
+      session: session(),
+      now: NOW,
+      config: config({ serverUrl: '', serverUrlRejected: true }),
       heartbeat: { status: 'network' },
     })
     assert.strictEqual(result.state, 'blocked')
     assert.strictEqual(result.source, null)
     assert.strictEqual(result.reason, 'server-not-configured')
     assert.strictEqual(clearsSession(result.reason), false, 'session file is kept')
+  })
+
+  test('row 2c: a missing config object fails closed (wiring bug, not local mode)', () => {
+    const result = decideStartup({ session: session(), now: NOW, config: null, heartbeat: null })
+    assert.strictEqual(result.state, 'blocked')
+    assert.strictEqual(result.reason, 'server-not-configured')
   })
 
   test('row 3: no session → unauthenticated / no-session', () => {

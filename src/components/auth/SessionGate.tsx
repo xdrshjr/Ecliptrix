@@ -39,6 +39,10 @@ function useGateNotices(): Notice[] {
     notices.push({ tone: 'danger', text: t.auth.gateDisabled.badge });
   } else if (status.source === 'gate-disabled') {
     notices.push({ tone: 'warning', text: t.auth.dev.badge });
+  } else if (status.source === 'local-mode') {
+    // No account server configured: the single-user local mode is the normal
+    // packaged default, so this is an amber info strip, never a red one.
+    notices.push({ tone: 'warning', text: t.auth.localMode.badge });
   }
   return notices;
 }

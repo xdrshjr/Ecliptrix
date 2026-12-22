@@ -33,11 +33,13 @@ const {
 //     session of the user (R2).
 
 const LOCAL_ADMIN_USER_ID = 'local-admin'
+const LOCAL_OWNER_USER_ID = 'local-owner'
 const SOURCE = {
   SERVER: 'server',
   OFFLINE_CACHE: 'offline-cache',
   LOCAL_ROOT: 'local-root',
   GATE_DISABLED: 'gate-disabled',
+  LOCAL_MODE: 'local-mode',
 }
 
 /**
@@ -291,7 +293,28 @@ function createAuthController(deps) {
         status: 'active',
         planTag: 'local',
         mustChangePassword: false,
+        // SessionUser.emailVerified is a required boolean; a local user has no
+        // address to verify and must never render the "unverified" warning.
+        emailVerified: true,
         role: { key: 'owner', name: '本地管理员' },
+        permissions: ['*'],
+      }
+    }
+    // Local single-user mode (no account server configured): the app belongs to
+    // the local owner, so the account capsule still has a user to show.
+    if (state.state === 'authenticated' && state.source === SOURCE.LOCAL_MODE) {
+      return {
+        id: LOCAL_OWNER_USER_ID,
+        email: '',
+        username: config.localAdmin.username,
+        displayName: '本地用户',
+        avatarUrl: null,
+        status: 'active',
+        planTag: 'local',
+        mustChangePassword: false,
+        // No address exists in local mode: never show the "unverified" hint.
+        emailVerified: true,
+        role: { key: 'owner', name: '本地用户' },
         permissions: ['*'],
       }
     }
@@ -373,8 +396,12 @@ function createAuthController(deps) {
     state.reason = decision.reason === 'session-revoked' && pendingRevokeReason
       ? pendingRevokeReason
       : decision.reason
+    // Only a real account-server session can force a password change: local
+    // mode, break-glass and gate-disabled have no server to send it to, so a
+    // stale cached session flag would trap the user in a dead-end dialog.
+    const serverSession = state.source === SOURCE.SERVER || state.source === SOURCE.OFFLINE_CACHE
     state.mustChangePassword = Boolean(decision.mustChangePassword)
-      || Boolean(decision.state === 'authenticated' && state.session
+      || Boolean(decision.state === 'authenticated' && serverSession && state.session
         && state.session.user && state.session.user.mustChangePassword)
     if (clearsSession(decision.reason)) clearSession()
     if (decision.state !== 'authenticated') cancelTimer()
@@ -580,6 +607,9 @@ function createAuthController(deps) {
   function schedule() {
     cancelTimer()
     if (state.state !== 'authenticated' || state.localRoot || !state.session) return
+    // Local mode (no account server configured) has no base URL to heartbeat:
+    // arming the timer would poll fetch('/api/v1/...') every 60 s forever.
+    if (!config.serverUrl) return
     const { action, delayMs } = nextTimerDelay(state.session, now(), config)
     timer = setTimeout(() => runTimer(action), delayMs)
     // Never hold a plain-Node process open on the gate's timer (tests, smoke).
@@ -707,7 +737,8 @@ function createAuthController(deps) {
       }
       state.session = session
       state.serverMeta = await loadServerMeta()
-      const heartbeat = session ? await probeHeartbeat(state.session) : null
+      // No account server configured (local mode): never touch the network.
+      const heartbeat = session && config.serverUrl ? await probeHeartbeat(state.session) : null
       applyDecision(decideStartup({
         session: state.session,
         now: now(),
@@ -815,7 +846,7 @@ function createAuthController(deps) {
   async function logout() {
     if (state.localRoot) {
       state.localRoot = null
-      applyDecision({ state: 'unauthenticated', source: null, reason: null })
+      applyDecision(decideStartup({ session: null, now: now(), config, heartbeat: null }))
       return emitChanged(true)
     }
     const session = state.session
@@ -827,7 +858,7 @@ function createAuthController(deps) {
       }
     }
     clearSession()
-    applyDecision({ state: 'unauthenticated', source: null, reason: null })
+    applyDecision(decideStartup({ session: null, now: now(), config, heartbeat: null }))
     return emitChanged(true)
   }
 
@@ -1125,6 +1156,9 @@ function createAuthController(deps) {
       if (state.state !== 'authenticated' || state.localRoot || !state.session) {
         return buildStatus()
       }
+      // Local mode has no account server: never touch the network (same guard
+      // as schedule()/start()).
+      if (!config.serverUrl) return buildStatus()
       const lastVerifiedAt = toMillis(state.session.lastVerifiedAt)
       if (lastVerifiedAt !== null && now() - lastVerifiedAt < config.heartbeatIntervalMs) {
         return buildStatus()

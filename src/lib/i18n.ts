@@ -4176,6 +4176,12 @@ export interface Translations {
     passwordStrength: { weak: string; fair: string; strong: string; excellent: string };
     maintenance: { title: string; download: string };
     gateDisabled: { badge: string; title: string; devBadge: string };
+    /**
+     * Local single-user mode: no account server configured (fresh install or
+     * an installation whose desktop-config.json has an empty accountServerUrl).
+     * The app runs normally; this is an amber info strip, not an error.
+     */
+    localMode: { badge: string; note: string; hint: string };
     session: { plaintext: string };
     dev: { badge: string };
     /**
@@ -8919,6 +8925,11 @@ export const translations: Record<string, Translations> = {
         title: 'Local only',
         devBadge: 'DEV',
       },
+      localMode: {
+        badge: 'Local mode — no account server configured',
+        note: 'Running without an account server: single local user, no sign-in.',
+        hint: 'To enable account sign-in, set auth.accountServerUrl in desktop-config.json (or ACCOUNT_SERVER_URL) and restart.',
+      },
       session: { plaintext: 'This device cannot encrypt the session file; tokens are stored in plain text — do not use it on a shared machine.' },
       dev: { badge: 'Development mode: identity gate disabled' },
       deleted: {
@@ -13658,6 +13669,11 @@ export const translations: Record<string, Translations> = {
         badge: '身份闸门已关闭（ECLIPTRIX_AUTH_GATE=off）',
         title: '仅限本机使用',
         devBadge: 'DEV',
+      },
+      localMode: {
+        badge: '本地模式：未配置账号服务器',
+        note: '当前未配置账号服务器：本地单用户使用，无需登录。',
+        hint: '如需启用账号登录，请在 desktop-config.json 的 auth.accountServerUrl（或 ACCOUNT_SERVER_URL）中填入服务器地址后重启。',
       },
       session: { plaintext: '本机无法加密会话文件，登录凭证以明文保存；请勿在共用电脑上使用。' },
       dev: { badge: '开发模式：身份闸门未启用' },

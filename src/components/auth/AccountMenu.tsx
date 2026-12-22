@@ -128,6 +128,7 @@ function AccountSourceNote({ isLocalRoot, source }: { isLocalRoot: boolean; sour
       <p className="mt-0.5 text-[10px] text-muted-foreground">{t.auth.local.sessionNote}</p>
     );
   }
+  // local-mode 的说明在下拉正文里（note + hint），这里不再重复一行。
   if (source !== 'gate-disabled') return null;
 
   return (
@@ -294,7 +295,7 @@ export default function AccountMenu() {
           className="absolute right-0 top-full mt-1 w-72 rounded-lg border border-border bg-popover py-1 shadow-lg z-[10001]"
         >
           <div className="px-3 py-2 border-b border-border">
-            <p className="truncate text-xs text-popover-foreground">{user?.email ?? displayName}</p>
+            <p className="truncate text-xs text-popover-foreground">{user?.email || displayName}</p>
             {/* The only persistent session surface, so it is also the only place an
                 unverified address is visible without opening the account centre. */}
             {user && !user.emailVerified && !isLocalRoot && (
@@ -316,7 +317,16 @@ export default function AccountMenu() {
             )}
           </div>
 
-          {showDevices ? (
+          {status.source === 'local-mode' ? (
+            <div className="py-1">
+              <p className="px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                {t.auth.localMode.note}
+              </p>
+              <p className="px-3 pb-2 text-[11px] leading-relaxed text-muted-foreground">
+                {t.auth.localMode.hint}
+              </p>
+            </div>
+          ) : showDevices ? (
             <div>
               <p className="px-3 pt-2 text-[10px] uppercase tracking-wide text-muted-foreground">
                 {t.auth.devices.title}

@@ -549,8 +549,50 @@ async function main() {
       }),
     })
     await unconfigured.start()
-    check('13. empty ACCOUNT_SERVER_URL → blocked / server-not-configured', () => {
+    check('13. empty ACCOUNT_SERVER_URL → authenticated / local-mode', () => {
       const status = unconfigured.status()
+      assert.strictEqual(status.state, 'authenticated')
+      assert.strictEqual(status.source, 'local-mode')
+      assert.strictEqual(status.reason, null)
+      assert.strictEqual(status.user && status.user.role.key, 'owner')
+    })
+
+    // Local mode has no account server: a cached session that still carries
+    // mustChangePassword must NOT force the non-dismissable dialog.
+    store.write({ ...stale, lastVerifiedAt: clock.now, user: { ...stale.user, mustChangePassword: true } })
+    const localWithStale = makeController({
+      config: readAuthConfig({
+        config: { auth: { accountServerUrl: '' } },
+        env: {},
+        isDev: false,
+        userDataPath,
+        hostname: 'SMOKE-HOST',
+        appVersion: '1.0.1',
+      }),
+    })
+    await localWithStale.start()
+    check('13c. local mode ignores a stale mustChangePassword flag', () => {
+      const status = localWithStale.status()
+      assert.strictEqual(status.state, 'authenticated')
+      assert.strictEqual(status.source, 'local-mode')
+      assert.strictEqual(status.mustChangePassword, false)
+      assert.strictEqual(status.user.emailVerified, true, 'no unverified hint in local mode')
+    })
+
+    // --------------------------------------------------------------- 13b ----
+    const rejectedUrl = makeController({
+      config: readAuthConfig({
+        config: { auth: { accountServerUrl: 'http://id.ecliptrix.app' } },
+        env: {},
+        isDev: false,
+        userDataPath,
+        hostname: 'SMOKE-HOST',
+        appVersion: '1.0.1',
+      }),
+    })
+    await rejectedUrl.start()
+    check('13b. rejected (plain http remote) URL → blocked / server-not-configured', () => {
+      const status = rejectedUrl.status()
       assert.strictEqual(status.state, 'blocked')
       assert.strictEqual(status.reason, 'server-not-configured')
     })
@@ -681,7 +723,7 @@ async function main() {
     fs.rmSync(userDataPath, { recursive: true, force: true })
   }
 
-  console.log(`\n[auth-smoke] ${passed}/20 checks passed`)
+  console.log(`\n[auth-smoke] ${passed}/22 checks passed`)
   if (failures.length > 0) {
     console.error('[auth-smoke] FAIL')
     for (const failure of failures) {

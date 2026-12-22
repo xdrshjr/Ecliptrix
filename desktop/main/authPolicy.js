@@ -120,7 +120,7 @@ function detectClockRollback(session, now) {
  *   heartbeat: { status: string, mustChangePassword?: boolean }|null,
  * }} input
  * @returns {{ state: 'authenticated'|'unauthenticated'|'blocked',
- *             source: 'server'|'offline-cache'|'gate-disabled'|null,
+ *             source: 'server'|'offline-cache'|'gate-disabled'|'local-mode'|null,
  *             reason: string|null, mustChangePassword?: boolean }}
  */
 function decideStartup(input) {
@@ -131,9 +131,18 @@ function decideStartup(input) {
     return { state: 'authenticated', source: 'gate-disabled', reason: null }
   }
   if (!config || !config.serverUrl) {
-    // Keeping the session file here matters: filling in the URL later must not
-    // need a fresh login. The UI only offers the break-glass entry (§2.13).
-    return { state: 'blocked', source: null, reason: 'server-not-configured' }
+    // A missing config object is a wiring bug, not "not configured": fail closed
+    // exactly as before. Likewise a URL that was given but rejected (http on a
+    // remote host, unparseable) is a configuration error and stays visible —
+    // never silently treated as "not configured".
+    if (!config || config.serverUrlRejected === true) {
+      return { state: 'blocked', source: null, reason: 'server-not-configured' }
+    }
+    // No account server configured at all: a first-class local single-user mode
+    // (fresh install, or an upgrade whose half-written `auth` object has no
+    // accountServerUrl). The cached session file is kept untouched: filling in
+    // the URL later must not need a fresh login.
+    return { state: 'authenticated', source: 'local-mode', reason: null }
   }
   if (!session) {
     return { state: 'unauthenticated', source: null, reason: 'no-session' }

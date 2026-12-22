@@ -260,6 +260,10 @@ npm run dev:attach     # Electron 直连 http://localhost:3000,不拉起任何�
   `ACCOUNT_SERVER_URL` 是**可选覆盖**：打包版主进程会读这个文件，一旦那里非空就会
   盖掉配置文件（`desktop/ npm run dev` 不读它）。随包模板把它留空，请保持留空，否则
   「改配置文件看不到反应」。
+- **未配置账号服务器 = 本地单机模式（`local-mode`）**：全新安装（`auth.accountServerUrl` 为空）
+  会直接进入工作台，顶部显示琥珀条「本地模式：未配置账号服务器」，账号胶囊显示「本地用户」。
+  这只在「未填」时成立：**填了但非法**（例如非回环的 `http://`）仍会停在阻断屏
+  `server-not-configured`，并写一条 warn 日志。
 - **`localAdmin` 不联网、不写会话文件**：口令改完重启即生效，旧口令立即失效。安装包
   发布前**必须**改掉默认的 `admin`／`adminjr`，否则登录屏会一直显示红字告警。
 - **`auth.offlineGraceDays`**（1–30，默认 7）：断网后仍可进入应用的天数，同时受刷新
@@ -275,18 +279,19 @@ npm run dev:attach     # Electron 直连 http://localhost:3000,不拉起任何�
 | 在 dev 下验证闸门本身 | `ECLIPTRIX_AUTH_GATE=on npm run dev`（dev 未设置时闸门默认关闭，只显示琥珀条） |
 | 解除破窗失败锁定 | 删除 `%APPDATA%\Ecliptrix\auth-attempts.json`（5 次失败锁 60s，之后每次翻倍到 900s 上限） |
 | 会话状态在哪 | `%APPDATA%\Ecliptrix\auth-session.json`（safeStorage 加密；无法加密时降级为明文并在界面显示黄条），删除即登出 |
-| 账号服务器地址改错了 | 闸门显示「未配置账号服务器」阻断屏时，仍可用本地管理员进入后修配置 |
+| 账号服务器地址改错了 | 把 `auth.accountServerUrl` 改成合法 https 地址后重启；被拒 URL 会停在阻断屏，仍可用本地管理员进入后修配置 |
 | 日志 | `%APPDATA%\Ecliptrix\logs\main.log` 里 `[auth]` 类别的行（WARN 及以上同时进 `error.log`）：只记通道名／路径／状态码／错误码／请求号，不记口令与令牌 |
 
 > 打包冒烟（`node scripts/smoke-test.js`）在拉起 exe 时带 `ECLIPTRIX_AUTH_GATE=off`：
-> 无账号服务器的零配置跑批必须显式关闸，否则会停在「未配置账号服务器」阻断屏。
+> 无账号服务器的零配置跑批用紧急阀显式关闸，`source='gate-disabled'` 是这一步的可执行证明。
+> 未配置账号服务器时默认就是本地单机模式（`local-mode`），不再阻断。
 > 闸门自身的行为由 `npm run test:auth` 与 `scripts/auth-smoke.js` 覆盖。
 
 ### 自检
 
 ```bash
 npm run test:auth          # 主进程六个模块的单元测试（纯 node，不需要 Electron）
-node scripts/auth-smoke.js # 假账号服务器上的 14 条端到端断言
+node scripts/auth-smoke.js # 假账号服务器上的 22 条端到端断言
 ```
 
 ## 常见问题

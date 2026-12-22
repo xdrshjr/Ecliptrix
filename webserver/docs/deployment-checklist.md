@@ -101,7 +101,10 @@ they are ordered by "how bad is it if you skip it".
 
 ## 6. Desktop client contract
 
-- [ ] `ACCOUNT_SERVER_URL` in `env.template.desktop` matches `PUBLIC_BASE_URL`.
+- [ ] `env.template.desktop` leaves `ACCOUNT_SERVER_URL=` empty (the desktop ships as
+      local-mode by default); a deployed/public server URL is supplied through
+      `desktop-config.json` → `auth.accountServerUrl` or the `ACCOUNT_SERVER_URL` override,
+      and must match `PUBLIC_BASE_URL`.
 - [ ] `client=desktop` login returns tokens and sets **no** cookies (curl check in
       `docs/api.md`).
 - [ ] Break-glass: `desktop-config.json` still has a `localAdmin` entry, and its

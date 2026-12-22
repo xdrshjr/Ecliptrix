@@ -253,9 +253,9 @@ v1 把 `ACCOUNT_SERVER_URL` 写进 `userData/.env`。**主进程读不到那个�
 
 | 来源 | 键 | 规则 | 默认 |
 |---|---|---|---|
-| **config（权威）** | `auth.accountServerUrl` | trim；去尾斜杠；必须 `https://`（`http://` 仅在 `isDev === true` 或主机为 `127.0.0.1`/`localhost` 时接受）；非法 → 视为 `''` 并 warn | `''` |
+| **config（权威）** | `auth.accountServerUrl` | trim；去尾斜杠；必须 `https://`（`http://` 仅在 `isDev === true` 或主机为 `127.0.0.1`/`localhost` 时接受）；非法 → 视为 `''` 并 warn，同时 `serverUrlRejected=true`（判定层据此保留阻断） | `''`（未配置 → 本地单机模式 `authenticated / local-mode`） |
 | **config（权威）** | `auth.offlineGraceDays` | 整数 1..30，越界夹取 | `7` |
-| env（可选覆盖） | `ACCOUNT_SERVER_URL` | 同 config 的 URL 规则；**仅当调用方把 `state.userEnv` 显式传进 `readAuthConfig` 时生效**（覆盖 config）。`index.js` 直接传 `{ ...process.env, ...state.userEnv }` 以同时吃到两种来源 | 不参与 |
+| env（可选覆盖） | `ACCOUNT_SERVER_URL` | 同 config 的 URL 规则；**仅当调用方把 `state.userEnv` 显式传进 `readAuthConfig` 时生效**（覆盖 config）。`index.js` 经 `mergeGateEnv()` 合并：继承的 `process.env` **优先**于 `state.userEnv`（运维显式设置的 `ECLIPTRIX_AUTH_GATE=off` / `ACCOUNT_SERVER_URL` 不被随包模板覆盖），随包模板只填继承环境未设的键 | 不参与 |
 | env（可选覆盖） | `ACCOUNT_OFFLINE_GRACE_DAYS` | 整数 1..30 | 不参与 |
 | env | `ECLIPTRIX_AUTH_GATE` | `on` / `off`；未设置时按 `resolveGate()` 推断 | 见下 |
 | config | `localAdmin.username` | trim，非空，≤ 64 | `admin` |
@@ -267,7 +267,7 @@ v1 把 `ACCOUNT_SERVER_URL` 写进 `userData/.env`。**主进程读不到那个�
 
 > 为什么 dev 默认关闭：`desktop/ npm run dev` 会在 `main()` 里**早退**（`index.js:135-141`），且 `createMainWindow()` **无条件注入 preload**（`window.js:113-121`）。v1 假设「dev 没有 preload 所以天然放行」是错的（P0-2）。正确做法是让主进程**在 dev 下自己宣布** `gate-disabled`，而渲染进程的降级判据只认「主进程状态」，不认「桥在不在」。
 
-> `serverUrl === ''` 时的行为：闸门**不阻断整个应用**，而是 `blocked / server-not-configured`，渲染一张只保留「使用本地管理员登录」的提示屏，并在日志里 warn 一次。理由：开发版与内部构建本来就没有服务器；把开发机锁死比漏配更糟。（该分支已并入 §2.4.2 判定表的第 2.5 行。）
+> `serverUrl === ''` 时的行为（**评审结论 B′**）：**未配置账号服务器 = 本地单机模式**，判定为 `authenticated / source:'local-mode'`，直进工作台并显示一条琥珀色提示条；只有「**填了但被 `normaliseServerUrl` 拒绝**」（`serverUrlRejected === true`，例如非回环 `http://`）才仍是 `blocked / server-not-configured`。理由：`id.ecliptrix.app` 实测 NXDOMAIN，仓库也没有任何已上线账号服务器（`docs/diagnoses/desktop-no-account-server-configured/analysis.md` 证据 J/K）——默认写一个不存在的域名只会把一屏报错换成一屏「登录不了」；把未配置定性为本地模式，安装版才是开箱即用。
 
 #### 2.4.2 `authPolicy.js`（本文件的核心算法，必须逐函数实现）
 
@@ -306,7 +306,7 @@ function detectClockRollback(session, now) {
  *                user?: object, permissions?: string[], expiresAt?: string, serverTimeAt?: number },
  * }} input
  * @returns {{ state: 'authenticated'|'unauthenticated'|'blocked',
- *             source: 'server'|'offline-cache'|'local-root'|'gate-disabled'|null,
+ *             source: 'server'|'offline-cache'|'local-root'|'gate-disabled'|'local-mode'|null,
  *             reason: string|null, mustChangePassword?: boolean }}
  */
 function decideStartup(input)
@@ -319,7 +319,7 @@ function decideStartup(input)
 | # | 条件 | 结果 |
 |---|---|---|
 | 1 | `config.gateEnabled === false` | `authenticated / gate-disabled / null` |
-| 2 | `config.serverUrl === ''` | `blocked / null / 'server-not-configured'`（**保留**会话文件；界面只留破窗入口）。**v2 新增行**：v1 缺这一行，导致漏配服务器时 `meta()`/`heartbeat()` 都算「网络错误」，被 #10 放行成 `offline-cache` —— 一个连不上的服务器被伪装成「离线可用」 |
+| 2 | `config.serverUrl === ''` | **B′ 修订**：`config.serverUrlRejected === true` → `blocked / null / 'server-not-configured'`（**保留**会话文件；界面只留破窗入口）；否则 → `authenticated / 'local-mode' / null`（未配置 = 本地单机模式，直进工作台；保留会话文件）。v1 曾把空 URL 一律放过并被 #10 伪装成 `offline-cache`；v2 改成一律阻断；B′ 按「是否被拒」二分 |
 | 3 | `session == null` | `unauthenticated / null / 'no-session'` |
 | 4 | `detectClockRollback(session, now)` | `unauthenticated / null / 'clock-rollback'`（**不清空**会话文件） |
 | 5 | `heartbeat.status === 'ok'` | `authenticated / server / null` |
@@ -456,7 +456,7 @@ app.whenReady()
      ├─ initUserData()                       // 新增 localAdmin / auth 默认值（已存在不覆盖）
      ├─ logger
      ├─ loadUserEnv(envPath) → state.userEnv  // ★ 提前到 dev 早退之前；纯读取，无副作用
-     ├─ authConfig = readAuthConfig({ config, env: { ...process.env, ...state.userEnv },
+     ├─ authConfig = readAuthConfig({ config, env: mergeGateEnv({ processEnv: process.env, userEnv: state.userEnv, isDev }),
      │                                isDev, userDataPath, hostname })
      ├─ store = createSessionStore({ dir: userDataPath, safeStorage })
      ├─ client = createAccountClient({ baseUrl: config.serverUrl, clientVersion: app.getVersion() })
@@ -535,7 +535,7 @@ function withTokenLock(fn) {
 
 ```ts
 type AuthState = 'booting' | 'unauthenticated' | 'authenticated' | 'blocked'
-type AuthSource = 'server' | 'offline-cache' | 'local-root' | 'gate-disabled'
+type AuthSource = 'server' | 'offline-cache' | 'local-root' | 'gate-disabled' | 'local-mode'
 type AuthReason =
   | 'no-session' | 'session-expired' | 'session-revoked' | 'account-suspended'
   | 'account-locked' | 'password-change-required' | 'grace-expired' | 'clock-rollback'
@@ -682,7 +682,8 @@ export function replaceDeviceSession(
 | 浏览器直开 `localhost:3000` | `window.ecliptrixDesktop === undefined` | 非生产构建：`authenticated / gate-disabled` + 琥珀条「浏览器直开：闸门未启用」。生产构建：`blocked / bridge-unavailable`（调试路径不是产品形态，但也不能静默放行） |
 | 打包产物但 preload 缺失 | `window.ecliptrixDesktop` 存在但**没有** `.auth`，或 `ecliptrixDesktop` 不存在且 `NODE_ENV === 'production'` | `blocked / bridge-unavailable`（fail-closed），阻断屏给「查看日志目录」「重试」 |
 | `ECLIPTRIX_AUTH_GATE=off` | 主进程 `resolveGate`（继承的 `process.env`） | 闸门关闭，`gate-disabled`，界面常驻红条「身份闸门已关闭」；主进程每次启动 `logger.warn` 一条 |
-| 未配置账号服务器 | `readAuthConfig` → `serverUrl === ''`（`auth.accountServerUrl` 与 env 都为空） | `blocked / server-not-configured`（判定表 #2），只保留破窗入口 |
+| 未配置账号服务器 | `readAuthConfig` → `serverUrl === ''` 且 `serverUrlRejected === false`（`auth.accountServerUrl` 与 env 都为空） | `authenticated / local-mode`（判定表 #2，B′）：直进工作台 + 琥珀条「本地模式：未配置账号服务器」；账号胶囊显示本地用户 |
+| 账号服务器地址被拒 | 非空 `auth.accountServerUrl` / `ACCOUNT_SERVER_URL` 被 `normaliseServerUrl` 判为 `null`（`serverUrlRejected === true`） | `blocked / server-not-configured`（判定表 #2，保留非法 URL 阻断），只保留破窗入口 |
 | 维护模式 | `client.meta()` 的 `maintenanceMessage !== ''`（**不**靠心跳，心跳不受维护影响） | `blocked / maintenance`，保留破窗入口与「重试」 |
 | 服务端不可达且宽限未过 | `decideStartup` #11 | `authenticated / offline-cache`，标题栏离线角标 |
 | 服务端不可达且宽限已过 | `decideStartup` #12 | `unauthenticated / grace-expired`，登录屏顶部显示「已超过 N 天未联网验证，请重新登录」 |
@@ -984,12 +985,12 @@ X-Request-Id: 6f1a…（uuid v4）
 
 | 名称 | 位置 | 作用 | 默认 |
 |---|---|---|---|
-| **`auth.accountServerUrl`** | `userData/desktop-config.json`（**权威**） | 账号服务器基址 | `''`（未配置 → 阻断屏 + 破窗入口） |
+| **`auth.accountServerUrl`** | `userData/desktop-config.json`（**权威**） | 账号服务器基址 | `''`（未配置 → 本地模式 `local-mode`，不再阻断；仅被拒 URL → `blocked / server-not-configured`） |
 | **`auth.offlineGraceDays`** | 同上 | 离线宽限天数（1–30） | `7` |
 | `localAdmin.username` / `.password` / `.enabled` | 同上 | 破窗凭据 | `admin` / `adminjr` / `true` |
 | `ACCOUNT_SERVER_URL` | 可选覆盖：`desktop/scripts/env.template.desktop` → `userData/.env`，仅打包版由 `index.js` 注入 `readAuthConfig` | 临时改指向（灰度/自建服务器） | 不参与 |
 | `ACCOUNT_OFFLINE_GRACE_DAYS` | 同上 | 覆盖宽限天数 | 不参与 |
-| `ECLIPTRIX_AUTH_GATE` | 继承的 `process.env`（打包版另有 `userData/.env` 注入） | `on` / `off` 紧急阀；dev 未设置时默认 `off` | `on`（打包） |
+| `ECLIPTRIX_AUTH_GATE` | 继承的 `process.env`（打包版另有 `userData/.env` 注入，**继承的 `process.env` 优先**——`mergeGateEnv()`） | `on` / `off` 紧急阀；dev 未设置时默认 `off` | `on`（打包） |
 
 > **为什么权威值不在 env 里（P0-1，v1 的错误）**：`userData/.env` 是**后端/前端子进程**的环境文件（`desktop/scripts/env.template.desktop` 87 行，键全是 `LLM_*` / `ARK_*` / `VOLCANO_TTS_*`），主进程只在 `index.js:153-158` 解析成 `state.userEnv` 后**往下传**，自己从不读它（没有 dotenv、没有 `process.env.X = …`）。把 `ACCOUNT_SERVER_URL` 写进那里，打包后主进程拿到的永远是 `''`。
 >
@@ -1046,7 +1047,7 @@ X-Request-Id: 6f1a…（uuid v4）
 
 - 回填规则：`initUserData()` 先取 `defaultConfig()` 再 `{...defaults, ...parsed}`，解析结果里没有 `localAdmin` / `auth` 时默认值自动补上并写回。**已存在时不覆盖**（用户改过的口令与服务器地址不会被升级重置）。
 - **这是浅合并，不是深合并（P2-5）**：`config.js:43` 是 `{ ...config, ...parsed }`，顶层整键缺失才会补默认值；磁盘上若是半截 `"auth": { "accountServerUrl": "https://x" }`（缺 `offlineGraceDays`），默认值**不会**补进嵌套字段。因此 `readAuthConfig()` 必须逐字段用 `??` 兜底，不能假设 config 里的嵌套对象是完整的。
-- 若用户手工删除 `localAdmin` 键，下次启动会被重新补成默认值——这是刻意的：破窗通道不能被「删掉一行 JSON」变成不可用（要禁用请写 `"enabled": false`）。`auth.accountServerUrl` 被删掉则回到「未配置」阻断屏（可接受，因为它是运维配置而非救援通道）。
+- 若用户手工删除 `localAdmin` 键，下次启动会被重新补成默认值——这是刻意的：破窗通道不能被「删掉一行 JSON」变成不可用（要禁用请写 `"enabled": false`）。`auth.accountServerUrl` 被删掉则回到「未配置」= 本地单机模式 `authenticated / local-mode`（可接受：这是运维配置而非救援通道，删掉等于不启用账号服务器）。
 
 ### 5.3 `userData/auth-attempts.json`
 
@@ -1142,7 +1143,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_device
 10. 破窗登录 → `authenticated / local-root`，且**不产生**任何 HTTP 请求（假服务器计数为 0）；
 11. 破窗失败 5 次 → `local_admin_locked` 且 `lockedUntil` 有值；
 12. `ECLIPTRIX_AUTH_GATE=off` → `gate-disabled`；
-13. `ACCOUNT_SERVER_URL` 为空 → `server-not-configured`；
+13. `ACCOUNT_SERVER_URL` 为空 → `authenticated / local-mode`；13b. 非法（非 https 远程）URL → `blocked / server-not-configured`；
 14. `auth:status` 的 JSON 里不含 `accessToken`/`refreshToken` 两个键（递归查找断言）。
 
 **手工清单（打包后必须逐条走，记录在 PR 里）**
@@ -1423,7 +1424,7 @@ auth.dev.badge
 
 | 编号 | 级别 | 问题（对照本文件／真实行为） | 修复 |
 |---|---|---|---|
-| **R-01** | P0 | **打包冒烟被自己的闸门打死**。`desktop/scripts/smoke-test.js` 用「全新 userData + 空 `.env` + 继承环境」拉起 exe，而 `auth.accountServerUrl` 缺省为空 → `decideStartup()` 第 2 行 `blocked / server-not-configured` → `SessionGate` 只渲染 `AuthBlocker` → 工作台永不挂载 → `until('editor workbench')` 60s 超时；`desktop/build.ps1` 默认执行它，即**发布门禁是红的**，而 §3.5 P5 只写了「扩展 smoke-test.js」没写它依赖闸门 | 子进程环境加 `ECLIPTRIX_AUTH_GATE: 'off'`（§2.13 的紧急阀正是为无账号服务器的跑批准备）；并在 `coverSmoke` 的 CDP 会话建立处加 3 条断言：preload `auth` 命名空间存在、`state='authenticated'/source='gate-disabled'`、`securityWarning='gate-disabled'` 且 `status` 文本不含 `accessToken`/`refreshToken`（AC-19 + AC-05 在打包产物内的可执行证明） |
+| **R-01** | P0 | **打包冒烟被自己的闸门打死**。`desktop/scripts/smoke-test.js` 用「全新 userData + 空 `.env` + 继承环境」拉起 exe，而 `auth.accountServerUrl` 缺省为空 → `decideStartup()` 第 2 行 `blocked / server-not-configured` → `SessionGate` 只渲染 `AuthBlocker` → 工作台永不挂载 → `until('editor workbench')` 60s 超时；`desktop/build.ps1` 默认执行它，即**发布门禁是红的**，而 §3.5 P5 只写了「扩展 smoke-test.js」没写它依赖闸门 | 子进程环境加 `ECLIPTRIX_AUTH_GATE: 'off'`（§2.13 的紧急阀正是为无账号服务器的跑批准备）；并在 `coverSmoke` 的 CDP 会话建立处加 3 条断言：preload `auth` 命名空间存在、`state='authenticated'/source='gate-disabled'`、`securityWarning='gate-disabled'` 且 `status` 文本不含 `accessToken`/`refreshToken`（AC-19 + AC-05 在打包产物内的可执行证明）。**B′ 更新**：空 URL 默认已是 `authenticated / local-mode`，即使不带 `off` 也不会再停在 `AuthBlocker`；冒烟仍带 `off` 以保留对紧急阀本身的覆盖 |
 | **R-02** | P1 | **心跳续期失败被当成「会话已被撤销」**，且会**删除 90 天刷新令牌**。`handleHeartbeatError()` 在 `session_expired` 分支 `try { rotateTokens() } catch { return EXPIRED }`——网络错误（`network_unreachable` / `request_timeout` / 5xx）也被吞成 `EXPIRED`，`decideStartup()` 把它翻译成 `unauthenticated / session-revoked`，`SESSION_CLEARING_REASONS` 于是 `clearSession()`——AC-09 的离线宽限被整条绕过（笔记本休眠过 12h 后唤醒、网络未就绪即触发） | catch 改为 `heartbeatStatusFor(err)` 按码分流：401/`unauthorized` → `revoked`（真被撤销，仍清会话），传输错误 → `network`（走宽限）。`desktop/main/authBridge.test.js` 加一条双向用例（网络失败保会话且刷新令牌不丢／401 真撤销才删文件），`npm run test:auth` 106 → **107** 条 |
 | **R-03** | P1 | **`POST /auth/register` 的 desktop 分支少了 `refreshExpiresAt`**（以及对齐 login 的 `user` 四键），违反 §4.2「201 返回与登录同形的会话」。桌面端 login/register 共用 `sessionFromLogin()`，于是注册后的 `auth-session.json` 里 `refreshExpiresAt = null` → `graceDeadline()` 只受 `graceDays` 约束 → D2-08「宽限同时受刷新令牌寿命约束」在新注册会话上失效 | 路由内统一 `user` 形状（`avatarUrl`/`planTag`/`mustChangePassword`/`lastLoginAt`）+ 补 `refreshExpiresAt`；`tests/integration/desktop-login.test.ts` 加**逐键比对**（login 200 vs register 201，`data` 与 `data.user` 两级），防止再次漂移；`docs/api.md` 与 `docs/desktop-integration.md` 新增「2.1b 注册」契约段 |
 | **R-04** | P1 | **随包 `.env` 让 `auth.offlineGraceDays` 永久失效**：`env.template.desktop` 写死 `ACCOUNT_OFFLINE_GRACE_DAYS=7`，而 `readAuthConfig()` 里 env 覆盖优先于 config（`envGrace !== ''` 即生效），于是用户按 `desktop/README.md` 把 `offlineGraceDays` 改成 3 或 30 **不生效** | 模板改为 `ACCOUNT_OFFLINE_GRACE_DAYS=`（留空 = 用配置文件），注释写明「写死数字以后配置文件就改不动了」；与上一行 `ACCOUNT_SERVER_URL=` 保持一致 |
