@@ -74,31 +74,54 @@
   35 `webserver/` test files, 15 `desktop/main` node:test suites, packaged-app smoke test
 
 ## Index Settings
-- Generated: 2026-11-27
+- Generated: 2026-12-16
 - Project Root: M:/takoAI/Ecliptrix
-- Index Version: 3.2
+- Index Version: 3.4
 - Environments Configured: No
 
-> Regeneration notes (2026-11-27): refreshed end-to-end against disk. Counts now
-> recorded in `index.md`: **2,809** source files, **141** Next.js API routes under
-> `src/app/api`, **43** feature modules in `app/routers/` behind **43**
+> Regeneration notes (2026-12-16): refreshed end-to-end against disk. Counts now
+> recorded in `index.md`: **2,809** application source files (`.ts` 1,504, `.tsx` 606,
+> `.py` 535, `.js` 147, `.mjs` 17), **142** Next.js API routes under `src/app/api`,
+> **43** feature modules in `app/routers/` (44 `*.py` incl. `__init__.py`) behind **43**
 > `include_router` calls + 1 `register(app)`, **22** ORM tables across 5 model
-> modules, **178** `*.py` in `app/services/` (77 top-level + 9 subpackages), **673**
-> frontend test files under `src/`, **223** backend `test_*.py`, **35** `webserver/`
-> test files, **16** service YAML configs, **93** plan folders under `docs/plans/`.
+> modules, **180** `*.py` in `app/services/` (79 top-level + 9 subpackages), **704**
+> frontend `*.test.*` / `*.spec.*` files under `src/` (716 files inside `__tests__/`),
+> **228** backend `test_*.py` (242 `*.py` total), **39** `webserver/` test files,
+> **16** service YAML configs, **96** plan folders under `docs/plans/` (91 with a
+> `spec.md`), **88** diagnosis folders under `docs/diagnoses/`, **30** `*.test.js`
+> under `desktop/main/` (15 top-level + 15 in `browserWorkspace/`).
 >
-> Areas added or rewritten since the 2026-11-22 build: **Agent browser workspace**
-> (frontend `src/components/browser/` 30 files, main process
-> `desktop/main/browserWorkspace/` 44 files, backend `app/services/browser_workspace/`
-> 11 modules, `browser_workspace_router.py`, `browser-workspace-config.yaml`),
-> a `### Measurement Basis` table in `index.md` recording every count that drifted,
-> and the effects/agent sections re-verified against the new tool catalog
-> (**91 tool names across 23 categories**, 71 files under `tools/`).
+> Drift since the 2026-12-06 build: application source files 2,798 -> 2,809;
+> frontend tests 695 -> 704; backend tests 227 -> 228; `src/components/video/`
+> source 1,005 -> 1,014; `desktop/main/browserWorkspace/` files 46 -> 47;
+> `docs/plans/` folders 98 -> 96 (git shows 95 tracked folders at `3ed7dbc9` and 96 at
+> `HEAD` — +1 `timeline-detach-audio-entry`, nothing deleted — so the earlier 98 used a
+> different counting basis);
+> JavaScript/ESM share 6.1% -> 5.8% (still below the 10% override threshold).
+> Unchanged: routes 142, routers 43 modules (+`__init__`), ORM tables 22, service
+> YAML 16, `include_router` 43, `app/services/` 180, `app/models/` 42, `webserver/`
+> 314 files / 53 routes / 25 pages / 7 migrations / 39 tests.
 >
-> Caveat recorded deliberately: the working tree contains a *stale full snapshot*
-> of an older checkout at `backend-services/basic-service/data/ark-video-acceptance/
-> review-index-20261105/`. It is excluded here, and any scan that reports ~4,700
-> source files instead of ~2,800 is reading that copy instead of the tree.
+> Structural changes this build: the indexed browser in-editor panel
+> `src/components/video/browser/` and `workbench/useBrowserWiring.ts` recorded on
+> 2026-12-06 **no longer exist on disk**. The browser panel state now lives in
+> `src/contexts/BrowserWorkspaceContext.tsx` (139 lines; `BrowserWorkspaceProvider`,
+> `useBrowserWorkspace`, `useBrowserDockActions`, `useBrowserBridge`) and is rendered
+> by `workbench/EditorWorkbench.tsx` (`<BrowserDock />`) + `workbench/FooterToolbar.tsx`
+> (`<BrowserFooterButton />`); a dedicated BFF catch-all
+> `src/app/api/browser-workspace/[...path]/route.ts` exists. `src/hooks/` now holds
+> `useSetupStatus` + `useOpenSettingsEvent` (the indexed `useLlmConfigStatus` is gone).
+> Nine commits (`3ed7dbc9..990a726a`, all 2026-12-15) landed since the last build:
+> detach-audio entry wiring, playback end-state, export gate/diagnostics, cut & watermark
+> space-toggle, uncategorised project save, reload recovery, timeline JSON export
+> passthrough, script async write-back — see `## Current Branch Context` in `index.md`.
+>
+> **Basis note.** All figures come from a disk walk on 2026-12-16 with this file's
+> exclusion list applied (`backend-services/basic-service/data` holds 51,709 files
+> and `static` 1,143, incl. 1,066 vendored `yt_dlp` files — all excluded). A raw walk
+> that skips these exclusions reports ~4,000+ files — a different measurement basis.
+> `desktop/` is counted excluding `node_modules/`, `build/`, `release/`, `cache/`,
+> `logs/` (159 files, 145 source).
 
 ## Clean Code Settings
 - Enabled: Yes
@@ -114,9 +137,11 @@
 > minimum for the detected primary languages, so the block in `CLAUDE.md` is
 > never looser than the language baseline: Python caps files at 800 and methods
 > at 50, and the polyglot `MAX_LINE_LENGTH` is `min(TypeScript 100, Python 80)`
-> = 80. Language mix at this build: TypeScript 2,087 files (~74.3%), Python 541
-> (~19.3%), JavaScript/ESM 181 (~6.4%). JavaScript stays below the 10% threshold,
-> so it does not contribute to the merge.
+> = 80. Language mix at this build (2026-12-16): TypeScript 2,110 files (~75.1%),
+> Python 535 (~19.0%), JavaScript/ESM 164 (~5.8%) of 2,809 application source files.
+> JavaScript stays below the 10% threshold, so it does not contribute to the merge.
+> The block was refreshed in place: version marker unchanged at v1.2.0, one begin
+> marker and one end marker present, no `{{placeholder}}` left in the rendered text.
 
 ## Scratch & Run Settings
 - Enabled: Yes (directories not present yet)
@@ -149,10 +174,13 @@
 > the same rules as Claude Code.
 
 ## CLAUDE.md Budget
-- Measured: 42739 chars / 44744 bytes / 503 lines / 7 top-level units (2026-11-27, before this run's edits)
+- Measured: 45,221 chars (44,709 normalized, LF) / 47,241 bytes / 512 lines / 7 top-level units, 19 split units (2026-12-16, after this run's two managed-section edits)
 - Tier: watch (lean <= 40000 < watch <= 60000 < over)
 - Compaction: Enabled (nothing compacted — `watch` changes nothing by design)
-- Largest units: `## Architecture` 29,740 chars · `### Frontend Structure` 5,931 · `### Agent browser workspace (desktop/main/browserWorkspace/)` 5,596 · `### Account server (webserver/)` 4,834 · `### Desktop identity gate (desktop/main/auth*.js)` 4,343
-- Note: the 43,241-char figure in the launch prompt was measured before this run; the
-  measurement above is this run's own reading of the file, taken before the two
-  managed sections were rewritten.
+- Gate check: `git check-ignore -q .claude-index/notes/.keep` exits 1 (not ignored) — irrelevant this run because the `watch` tier runs no compaction pass
+- Largest units: `### Frontend Structure` 6,847 · `### Agent browser workspace (desktop/main/browserWorkspace/)` 6,464 · `## Clean Code Guidelines` 5,961 (Tier A: managed marker) · `### Account server (webserver/)` 4,834 · `### Desktop identity gate (desktop/main/auth*.js)` 4,343
+- Note: the launch prompt measured 45,221 chars / 47,241 bytes / 512 lines / 19 units;
+  this run re-read the file after its own edits and measures the same (every replacement
+  kept its length). Both readings are `watch`, so the tier decision is identical and
+  the figure above is the post-edit one for the next build. Nothing was compacted and
+  no notes file was written (`.claude-index/notes/` does not exist).

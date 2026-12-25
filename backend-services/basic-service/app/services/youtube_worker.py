@@ -162,12 +162,37 @@ def dispatch(message):
             import yt_dlp_ejs.yt.solver as solver
             challenge = dict(type="preprocessed", preprocessed_player='_result.sig = x => x.split("").reverse().join("");',
                              requests=[dict(type="sig", challenges=["abc"])])
-            script = solver.lib() + "\nObject.assign(globalThis, lib);\n" + solver.core()
-            script += "\nconsole.log(JSON.stringify(jsc(" + json.dumps(challenge) + ")));"
+            # 拼装契约随 yt-dlp-ejs 演进：旧版 lib 直接导出 {meriyah, astring} 且 jsc 可直接调用；
+            # 0.9.0 起 lib 包一层命名空间、core 走 require 垫片注入依赖并只暴露 jsc.default。
+            # 两种形状都要能跑通，模板对齐 yt_dlp/extractor/youtube/jsc/_builtin/ejs.py::_construct_stdin。
+            script = solver.lib() + """
+if (typeof lib !== "undefined") {
+  Object.assign(globalThis, (lib && lib.lib) || lib);
+}
+function require(name) {
+  const result = ((typeof lib !== "undefined" && ((lib && lib.lib) || lib)) || {})[name];
+  if (!result) {
+    throw new Error(`Missing library: ${name}`);
+  }
+  return result;
+}
+if (typeof structuredClone !== "function") {
+  function structuredClone(x) { return JSON.parse(JSON.stringify(x)); }
+}
+""" + solver.core()
+            script += "\nconst solve = typeof jsc === \"function\" ? jsc : jsc.default;"
+            script += "\nconsole.log(JSON.stringify(solve(" + json.dumps(challenge) + ")));"
             result = subprocess.run([node, "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=15,
                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-            challenge_ok = result.returncode == 0 and json.loads(result.stdout)["responses"][0]["data"]["abc"] == "cba"
+            challenge_ok = False
+            if result.returncode == 0:
+                try:
+                    challenge_ok = json.loads(result.stdout)["responses"][0]["data"]["abc"] == "cba"
+                except (ValueError, KeyError, IndexError, TypeError):
+                    challenge_ok = False
             if not challenge_ok:
+                sys.stderr.write(
+                    f"EJS 自检失败: rc={result.returncode} stdout={result.stdout[:300]!r} stderr={result.stderr[-500:]!r}\n")
                 raise ValueError("EJS 挑战脚本自检失败")
         return {"version": yt_dlp.version.__version__, "ejs_version": ejs, "node_available": node_ok, "ejs_challenge_ok": challenge_ok,
                 "module_path": str(Path(yt_dlp.__file__).resolve())}

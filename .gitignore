@@ -130,3 +130,9 @@ coverage/
 
 # vitest's JSON reporter leaves this behind; it is a run artifact, never source.
 webserver/.tmp-vitest.json
+
+# === yt-dlp runtime bundle (downloaded at runtime, ~21MB, never source) ===
+backend-services/basic-service/static/youtube-runtime/
+
+# ruff cache is a tool artifact.
+.ruff_cache/
